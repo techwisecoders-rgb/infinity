@@ -124,28 +124,90 @@ export async function GET(request: Request) {
     const viewerIdParam = String(url.searchParams.get("viewer_id") ?? "").trim();
     const isValidViewerUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(viewerIdParam);
     const effectiveViewerId = isValidViewerUuid ? viewerIdParam : (user && !authError ? user.id : "");
-    let supportedSet = new Set<string>();
-    const liveCountMap = new Map<string, number>();
-    const { data: allSupportRows } = await admin
-      .from("network_supporters")
-      .select("network_id, user_id");
+
+    const ownerMetaMap = new Map<string, { displayName: string; username: string }>();
+    try {
+      const { data: profMeta } = await admin
+        .from("profiles")
+        .select("id, username, display_name");
+      if (Array.isArray(profMeta)) {
+        for (const p of profMeta as Array<{ id?: string; username?: string | null; display_name?: string | null }>) {
+          if (p?.id) {
+            ownerMetaMap.set(String(p.id), {
+              displayName: String(p.display_name || "").trim().toLowerCase(),
+              username: String(p.username || "").replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase(),
+            });
+          }
+        }
+      }
+    } catch {}
+
+    const [{ data: allSupportRows }, { data: allFollowRows }, { data: allTargetSupRows }] = await Promise.all([
+      admin.from("network_supporters").select("network_id, user_id"),
+      admin.from("follows").select("follower_id, following_id"),
+      admin.from("target_supporters").select("target_key, user_id"),
+    ]);
+
+    const netSupUsersMap = new Map<string, Set<string>>();
     if (Array.isArray(allSupportRows)) {
       for (const row of allSupportRows as Array<{ network_id: string; user_id: string }>) {
         const nid = String(row.network_id || "");
-        if (!nid) continue;
-        liveCountMap.set(nid, (liveCountMap.get(nid) || 0) + 1);
-        if (effectiveViewerId && String(row.user_id) === String(effectiveViewerId)) {
-          supportedSet.add(nid);
-        }
+        const uid = String(row.user_id || "");
+        if (!nid || !uid) continue;
+        if (!netSupUsersMap.has(nid)) netSupUsersMap.set(nid, new Set());
+        netSupUsersMap.get(nid)!.add(uid);
       }
     }
 
-    const enriched = (networks ?? []).map((n: any) => ({
-      ...n,
-      image_url: ownerAvatarMap.get(String(n.owner_id)) || handleAvatarMap.get(normalizeNetworkUsername(n.username)) || (isRealImageUrl(n.image_url) ? n.image_url : null),
-      supporters_count: liveCountMap.has(n.id) ? liveCountMap.get(n.id)! : Number(n.supporters_count ?? 0),
-      is_supported: supportedSet.has(n.id),
-    }));
+    const followUsersByOwner = new Map<string, Set<string>>();
+    if (Array.isArray(allFollowRows)) {
+      for (const row of allFollowRows as Array<{ follower_id: string; following_id: string }>) {
+        const following = String(row.following_id || "");
+        const follower = String(row.follower_id || "");
+        if (!following || !follower) continue;
+        if (!followUsersByOwner.has(following)) followUsersByOwner.set(following, new Set());
+        followUsersByOwner.get(following)!.add(follower);
+      }
+    }
+
+    const targetSupUsersByKey = new Map<string, Set<string>>();
+    if (Array.isArray(allTargetSupRows)) {
+      for (const row of allTargetSupRows as Array<{ target_key: string; user_id: string }>) {
+        const tk = String(row.target_key || "").trim().toLowerCase();
+        const uid = String(row.user_id || "");
+        if (!tk || !uid) continue;
+        if (!targetSupUsersByKey.has(tk)) targetSupUsersByKey.set(tk, new Set());
+        targetSupUsersByKey.get(tk)!.add(uid);
+      }
+    }
+
+    const enriched = (networks ?? []).map((n: any) => {
+      const mergedSupporters = new Set<string>();
+      const directSet = netSupUsersMap.get(String(n.id));
+      if (directSet) directSet.forEach(u => mergedSupporters.add(u));
+      const ownerId = String(n.owner_id || "");
+      const followSet = ownerId ? followUsersByOwner.get(ownerId) : null;
+      if (followSet) followSet.forEach(u => mergedSupporters.add(u));
+      const meta = ownerId ? ownerMetaMap.get(ownerId) : null;
+      const candidateKeys = Array.from(new Set([
+        String(n.name || "").trim().toLowerCase(),
+        String(n.username || "").replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase(),
+        meta?.displayName || "",
+        meta?.username || "",
+      ].filter(Boolean)));
+      for (const ck of candidateKeys) {
+        const tkSet = targetSupUsersByKey.get(ck);
+        if (tkSet) tkSet.forEach(u => mergedSupporters.add(u));
+      }
+      if (ownerId) mergedSupporters.delete(ownerId);
+      const count = mergedSupporters.size > 0 ? mergedSupporters.size : Number(n.supporters_count ?? 0);
+      return {
+        ...n,
+        image_url: ownerAvatarMap.get(ownerId) || handleAvatarMap.get(normalizeNetworkUsername(n.username)) || (isRealImageUrl(n.image_url) ? n.image_url : null),
+        supporters_count: count,
+        is_supported: Boolean(effectiveViewerId && mergedSupporters.has(effectiveViewerId)),
+      };
+    });
 
     return NextResponse.json({ success: true, data: enriched });
   }

@@ -479,33 +479,62 @@
             }
         });
 
+        function applyLikeStateToMatchingCards(postId, liked, likeCountNum) {
+            const formatted = formatCommentCount(Math.max(0, Number(likeCountNum) || 0));
+            document.querySelectorAll(`.social-post-card[data-post-id="${postId}"]`).forEach(card => {
+                const likeBtn = Array.from(card.querySelectorAll('.action-btn')).find(b => b.querySelector('i.fa-heart'));
+                if (!likeBtn) return;
+                likeBtn.classList.toggle('liked', Boolean(liked));
+                const icon = likeBtn.querySelector('i');
+                if (icon) icon.className = liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+                const countEl = likeBtn.querySelector('.action-count');
+                if (countEl) countEl.textContent = formatted;
+            });
+        }
+
         function toggleLike(btn) {
             if (!requireRegistrationForPostAction()) return;
             const icon = btn.querySelector('i');
             const count = btn.querySelector('.action-count');
             if (!count) return;
             const post = btn.closest('.social-post-card');
-            const nextLiked = !btn.classList.contains('liked');
-            btn.classList.toggle('liked', nextLiked);
-            if (icon) icon.className = nextLiked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+            const wasLiked = btn.classList.contains('liked');
+            const nextLiked = !wasLiked;
             const current = parseActionCount(count.textContent);
             const nextCount = Math.max(0, current + (nextLiked ? 1 : -1));
+
+            btn.classList.toggle('liked', nextLiked);
+            if (icon) icon.className = nextLiked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
             count.textContent = formatCommentCount(nextCount);
 
             if (post) {
-                const key = getPostKey(post);
-                const store = loadSocialStore();
-                store.posts[key] = store.posts[key] || {};
-                store.posts[key].liked = nextLiked;
-                store.posts[key].likeCount = count.textContent;
-                saveSocialStore(store);
-
                 const postId = post.dataset.postId;
                 if (postId && UUID_REGEX.test(postId)) {
+                    applyLikeStateToMatchingCards(postId, nextLiked, nextCount);
                     fetch(`/api/posts/${postId}/like`, {
                         method: nextLiked ? 'POST' : 'DELETE',
                         credentials: 'include'
-                    }).catch(() => {});
+                    })
+                        .then(async res => {
+                            const json = await res.json().catch(() => null);
+                            if (!res.ok || !json?.success) {
+                                applyLikeStateToMatchingCards(postId, wasLiked, current);
+                                return;
+                            }
+                            if (json.data && typeof json.data.like_count === 'number') {
+                                applyLikeStateToMatchingCards(postId, Boolean(json.data.liked), json.data.like_count);
+                            }
+                        })
+                        .catch(() => {
+                            applyLikeStateToMatchingCards(postId, wasLiked, current);
+                        });
+                } else {
+                    const key = getPostKey(post);
+                    const store = loadSocialStore();
+                    store.posts[key] = store.posts[key] || {};
+                    store.posts[key].liked = nextLiked;
+                    store.posts[key].likeCount = count.textContent;
+                    saveSocialStore(store);
                 }
             }
         }
@@ -656,12 +685,27 @@
         };
 
         async function toggleFollow(btn) {
+            const post = btn?.closest('.social-post-card');
+            const activeIdentity = typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity() : null;
+            const activeUid = activeIdentity?.id || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : null);
+            const postAuthorId = String(post?.dataset?.authorId || post?.dataset?.userId || '').trim();
+            const activeName = String(activeIdentity?.display_name || activeIdentity?.username || '').trim().toLowerCase();
+            const postAuthorName = (post?.querySelector('.post-author-info h4')?.textContent || btn?.dataset?.author || '').trim().toLowerCase();
+            const isOwnPost = Boolean(
+                (activeUid && postAuthorId && activeUid === postAuthorId) ||
+                (post && (post.closest('#userFeed') || post.closest('#workerUserFeed'))) ||
+                (activeUid && activeName && postAuthorName && activeName === postAuthorName && !postAuthorId)
+            );
+            if (isOwnPost) {
+                alert('You cannot support your own account.');
+                return;
+            }
+
             const targetKey = getFollowButtonTargetKey(btn);
             const nextSupported = !btn.classList.contains('following');
             applySupportStateToAllButtons(targetKey, nextSupported);
 
             if (targetKey) {
-                const activeUid = (typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity()?.id : null) || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : null);
                 const acctKey = activeUid || 'anon';
                 const store = loadSocialStore();
                 store.followsByAccount = store.followsByAccount || {};
@@ -674,7 +718,11 @@
                         method: 'POST',
                         credentials: 'include',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ target_key: targetKey, user_id: activeUid || undefined })
+                        body: JSON.stringify({
+                            target_key: targetKey,
+                            user_id: activeUid || undefined,
+                            author_id: postAuthorId || undefined
+                        })
                     });
                     if (res.status === 401) {
                         applySupportStateToAllButtons(targetKey, !nextSupported);
@@ -684,12 +732,27 @@
                     const json = await res.json().catch(() => ({}));
                     if (res.ok && json?.success && json?.data) {
                         const confirmed = Boolean(json.data.supported);
+                        const newCount = Number(json.data.supporters_count ?? 0);
                         applySupportStateToAllButtons(targetKey, confirmed);
                         const updatedStore = loadSocialStore();
                         updatedStore.followsByAccount = updatedStore.followsByAccount || {};
                         updatedStore.followsByAccount[acctKey] = updatedStore.followsByAccount[acctKey] || {};
                         updatedStore.followsByAccount[acctKey][targetKey] = confirmed;
                         saveSocialStore(updatedStore);
+                        if (typeof getCachedNetworks === 'function' && typeof setCachedNetworks === 'function') {
+                            const updatedNets = getCachedNetworks().map(item => {
+                                if (!item) return item;
+                                const matchOwner = postAuthorId && String(item.owner_id || '') === postAuthorId;
+                                const matchName = String(item.name || '').replace(/^@+/, '').trim().toLowerCase() === targetKey;
+                                return (matchOwner || matchName) ? { ...item, is_supported: confirmed, supporters_count: newCount } : item;
+                            });
+                            setCachedNetworks(updatedNets);
+                            if (typeof renderJoinNetworkList === 'function' && document.getElementById('joinNetworkOverlay')?.style.display !== 'none') {
+                                renderJoinNetworkList(updatedNets);
+                            }
+                        }
+                    } else {
+                        applySupportStateToAllButtons(targetKey, !nextSupported);
                     }
                 } catch {}
             }
@@ -740,7 +803,7 @@
             const store = loadSocialStore();
             document.querySelectorAll('.social-post-card').forEach(post => {
                 const key = getPostKey(post);
-                const saved = store.posts?.[key];
+                const saved = post.dataset.dbSynced === 'true' ? null : store.posts?.[key];
                 if (saved) {
                     const likeBtn = Array.from(post.querySelectorAll('.action-btn')).find(b => b.querySelector('i.fa-heart'));
                     if (likeBtn && typeof saved.liked === 'boolean') {
@@ -838,6 +901,21 @@
         // ── PROFILE / FEED TOGGLE LOGIC ──
         let activeView = 'home'; // 'home', 'user', or 'company'
 
+
+        function syncUserCategoryHeaderHeight() {
+            const hdr = document.querySelector('#userProfilePage > .company-category-header');
+            if (hdr) {
+                const h = hdr.getBoundingClientRect().height;
+                if (h > 0) {
+                    document.documentElement.style.setProperty('--user-cat-header-h', h + 'px');
+                }
+            }
+        }
+        window.addEventListener('resize', syncUserCategoryHeaderHeight);
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(syncUserCategoryHeaderHeight).catch(() => {});
+        }
+
         function toggleUserPage() {
             if (typeof window.renderDbFeedInto === 'function') { void window.renderDbFeedInto('userFeed', 'mine'); }
             setHomeFeedFloatingActionsVisible(false);
@@ -863,6 +941,7 @@
                 homeFeed.style.display = 'none';
                 footer.style.display = 'none';
                 header.classList.add('hidden'); // Completely removes header from layout flow
+                syncUserCategoryHeaderHeight();
                 window.scrollTo(0, 0);
             }
         }
@@ -936,6 +1015,7 @@
             } else if (category === 'feed') {
                 if (infoSection) infoSection.style.display = 'none';
                 if (feedSection) feedSection.style.display = 'block';
+                syncUserCategoryHeaderHeight();
                 if (typeof window.syncBusinessFeedHeader === 'function') {
                     window.syncBusinessFeedHeader();
                 }
@@ -955,8 +1035,7 @@
 
             const posts = activeDivisionFeed.querySelectorAll('.social-post-card');
             posts.forEach(post => {
-                const postType = post.getAttribute('data-type');
-                if (type === 'all' || postType === type) {
+                if (postCardMatchesType(post, type)) {
                     post.style.display = 'flex';
                 } else {
                     post.style.display = 'none';
@@ -1015,6 +1094,186 @@
             if (typeof window.closeNetworkRecipientMenu === 'function') window.closeNetworkRecipientMenu();
         }
 
+
+        let homeHeaderSelectedType = 'job';
+        let homeHeaderSearchQuery = '';
+        let homeHeaderUserSearchTimer = null;
+
+        window.toggleHomeHeaderFilterDropdown = function (event) {
+            if (event) event.stopPropagation();
+            const dd = document.getElementById('homeHeaderFilterDropdown');
+            if (!dd) return;
+            dd.style.display = dd.style.display === 'none' || !dd.style.display ? 'block' : 'none';
+        };
+
+        document.addEventListener('click', function (event) {
+            const combo = document.getElementById('headerSearchCombo');
+            const dd = document.getElementById('homeHeaderFilterDropdown');
+            if (dd && dd.style.display !== 'none' && combo && !combo.contains(event.target)) {
+                dd.style.display = 'none';
+            }
+        });
+
+        window.selectHomeHeaderFilterType = function (type, label, btnEl) {
+            homeHeaderSelectedType = type || 'all';
+            const dd = document.getElementById('homeHeaderFilterDropdown');
+            if (dd) {
+                dd.querySelectorAll('.header-filter-option').forEach(opt => {
+                    opt.classList.toggle('active', opt === btnEl || opt.dataset.filterType === homeHeaderSelectedType);
+                });
+                dd.style.display = 'none';
+            }
+            const input = document.getElementById('homeHeaderSearchInput');
+            if (input) {
+                input.placeholder = homeHeaderSelectedType === 'all'
+                    ? 'Search @username...'
+                    : `Filter: ${label} (or @username)...`;
+            }
+            if (typeof window.ensureHomeFilteredTypeLoaded === 'function' && homeHeaderSelectedType !== 'all') { void window.ensureHomeFilteredTypeLoaded(homeHeaderSelectedType); }
+            window.applyHomeHeaderFilters();
+        };
+
+        window.handleHomeHeaderSearch = function (value) {
+            homeHeaderSearchQuery = String(value || '').trim().toLowerCase().replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
+            window.applyHomeHeaderFilters();
+            if (homeHeaderUserSearchTimer) clearTimeout(homeHeaderUserSearchTimer);
+            const resultsEl = document.getElementById('homeHeaderUserResults');
+            if (!homeHeaderSearchQuery) {
+                if (resultsEl) {
+                    resultsEl.innerHTML = '';
+                    resultsEl.style.display = 'none';
+                }
+                return;
+            }
+            homeHeaderUserSearchTimer = setTimeout(async () => {
+                try {
+                    const res = await fetch('/api/teams/search-users?q=' + encodeURIComponent(homeHeaderSearchQuery), {
+                        credentials: 'include',
+                        cache: 'no-store'
+                    });
+                    if (!res.ok) return;
+                    const json = await res.json();
+                    const users = (json && json.success && Array.isArray(json.data)) ? json.data : [];
+                    if (!resultsEl || !homeHeaderSearchQuery) return;
+                    if (users.length === 0) {
+                        resultsEl.innerHTML = '';
+                        resultsEl.style.display = 'none';
+                        return;
+                    }
+                    resultsEl.innerHTML = '';
+                    users.slice(0, 8).forEach(u => {
+                        const row = document.createElement('div');
+                        row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;background:#11131a;border:1px solid rgba(0,240,255,0.28);border-radius:10px;cursor:pointer;';
+                        const displayName = String(u.display_name || u.username || 'User').trim();
+                        const username = String(u.username || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
+                        const initial = displayName.charAt(0).toUpperCase() || 'U';
+                        const avatarHtml = u.avatar_url
+                            ? `<img src="${escapeHtml(u.avatar_url)}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;" />`
+                            : `<div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#00f0ff,#ff007f);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${escapeHtml(initial)}</div>`;
+                        row.innerHTML = `${avatarHtml}<div style="min-width:0;flex:1;"><div style="color:#fff;font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</div><div style="color:rgba(0,240,255,0.85);font-size:0.78rem;">@${escapeHtml(username)}</div></div>`;
+                        row.addEventListener('click', () => {
+                            if (String(u.account_type || '').toLowerCase() === 'creator' && u.id && typeof window.openReadOnlyWorkerProfile === 'function') {
+                                window.openReadOnlyWorkerProfile(u.id);
+                                return;
+                            }
+                            if (typeof window.openAuthorProfileFromPost === 'function') {
+                                const synth = document.createElement('div');
+                                synth.dataset.authorId = String(u.id || '');
+                                synth.dataset.authorUsername = username.toLowerCase();
+                                synth.dataset.authorAccountType = String(u.account_type || 'personal').toLowerCase();
+                                synth.innerHTML = `<div class="post-author-info"><h4>${escapeHtml(displayName)} <span>♾️${escapeHtml(username)}</span></h4></div>`;
+                                window.openAuthorProfileFromPost(synth);
+                            }
+                        });
+                        resultsEl.appendChild(row);
+                    });
+                    resultsEl.style.display = 'block';
+                } catch {}
+            }, 200);
+        };
+
+
+        window.ensureHomeFilteredTypeLoaded = async function (filterType) {
+            const typeKey = String(filterType || '').trim().toLowerCase();
+            if (!typeKey || typeKey === 'all') return;
+            const feedEl = document.getElementById('socialFeed');
+            if (!feedEl) return;
+            try {
+                const res = await fetch(`/api/posts/feed?feed_type=home&post_type=${encodeURIComponent(typeKey)}&limit=all`, {
+                    credentials: 'include',
+                    cache: 'no-store'
+                });
+                if (!res.ok) return;
+                const json = await res.json();
+                if (!json || !json.success || !Array.isArray(json.data)) return;
+                const fragment = document.createDocumentFragment();
+                json.data.forEach(post => {
+                    if (!post || !post.id) return;
+                    if (feedEl.querySelector(`.social-post-card[data-post-id="${post.id}"]`)) return;
+                    fragment.appendChild(buildDbPostCard(post));
+                });
+                if (fragment.childNodes.length > 0) {
+                    feedEl.appendChild(fragment);
+                }
+                if (typeof window.applyHomeHeaderFilters === 'function' && activeView === 'home' && !feedEl.classList.contains('matrix-grid') && document.getElementById('spaceCategoryHeader')?.style.display !== 'flex') {
+                    window.applyHomeHeaderFilters();
+                }
+            } catch {}
+        };
+
+
+        function postCardMatchesType(post, targetType) {
+            if (!post || !targetType || targetType === 'all') return true;
+            const t = String(targetType).toLowerCase().trim();
+            const rawTypes = String(post.dataset.types || post.getAttribute('data-type') || 'text').toLowerCase();
+            const list = rawTypes.split(',').map(s => s.trim()).filter(Boolean);
+            if (list.includes(t)) return true;
+            if (t === 'job') {
+                const txt = String(post.querySelector('.post-text')?.textContent || '').toLowerCase();
+                if (txt.includes('#jobrelated')) return true;
+            }
+            return false;
+        }
+
+        window.applyHomeHeaderFilters = function () {
+            const feed = document.getElementById('socialFeed');
+            if (!feed) return;
+            feed.classList.remove('matrix-grid');
+            feed.style.display = 'flex';
+            const posts = feed.querySelectorAll('.social-post-card');
+            let visibleCount = 0;
+            posts.forEach(post => {
+                const matchesType = postCardMatchesType(post, homeHeaderSelectedType);
+
+                let matchesUser = true;
+                if (homeHeaderSearchQuery) {
+                    const dsUser = String(post.dataset.authorUsername || '').toLowerCase();
+                    const h4Text = String(post.querySelector('.post-author-info h4')?.textContent || '')
+                        .toLowerCase()
+                        .replace(/(?:♾️|♾|∞|@)/gu, '');
+                    matchesUser = dsUser.includes(homeHeaderSearchQuery) || h4Text.includes(homeHeaderSearchQuery);
+                }
+
+                const show = matchesType && matchesUser;
+                post.style.display = show ? 'flex' : 'none';
+                if (show) visibleCount++;
+            });
+
+            let emptyEl = document.getElementById('homeHeaderEmptyState');
+            if (visibleCount === 0) {
+                if (!emptyEl) {
+                    emptyEl = document.createElement('p');
+                    emptyEl.id = 'homeHeaderEmptyState';
+                    emptyEl.style.cssText = 'padding:24px 16px;color:#aaa;text-align:center;';
+                    feed.after(emptyEl);
+                }
+                emptyEl.textContent = 'No matching posts found.';
+                emptyEl.style.display = 'block';
+            } else if (emptyEl) {
+                emptyEl.style.display = 'none';
+            }
+        };
+
         function filterFeed(type, element) {
             closeAllAppOverlaysForFooter();
             activeView = 'home';
@@ -1025,6 +1284,23 @@
             const _sp = document.getElementById('socialMediaPage'); if (_sp) _sp.style.display = 'flex';
             const _mh = document.getElementById('mainHeader'); if (_mh) _mh.classList.remove('hidden');
             restoreFeedOriginalOrder(document.getElementById('socialFeed'));
+            if (type === 'all') {
+                homeHeaderSelectedType = 'all';
+                homeHeaderSearchQuery = '';
+                const _hi = document.getElementById('homeHeaderSearchInput');
+                if (_hi) { _hi.value = ''; _hi.placeholder = 'Search @username...'; }
+                const _hr = document.getElementById('homeHeaderUserResults');
+                if (_hr) { _hr.innerHTML = ''; _hr.style.display = 'none'; }
+                const _he = document.getElementById('homeHeaderEmptyState');
+                if (_he) _he.style.display = 'none';
+                const _hdd = document.getElementById('homeHeaderFilterDropdown');
+                if (_hdd) {
+                    _hdd.style.display = 'none';
+                    _hdd.querySelectorAll('.header-filter-option').forEach(opt => {
+                        opt.classList.toggle('active', opt.dataset.filterType === 'all');
+                    });
+                }
+            }
             const homeSelected = type === 'all' &&
                 element?.querySelector('.footer-label')?.textContent.trim().toUpperCase() === 'HOME';
             setHomeFeedFloatingActionsVisible(homeSelected);
@@ -1086,8 +1362,7 @@
             }
 
             posts.forEach(post => {
-                const postType = post.getAttribute('data-type');
-                if (type === 'all' || postType === type) {
+                if (type === 'all' || postCardMatchesType(post, type)) {
                     post.style.display = 'flex';
                 } else {
                     post.style.display = 'none';
@@ -1269,7 +1544,7 @@
                 emptyMessage.style.cssText = 'padding:24px 16px;color:#aaa;text-align:center;';
                 feed.after(emptyMessage);
             }
-            const anyShown = posts.some(post => post.dataset.type === subType);
+            const anyShown = posts.some(post => postCardMatchesType(post, subType));
             emptyMessage.textContent = anyShown ? '' : `No ${title.toLowerCase()} posts yet.`;
             emptyMessage.style.display = anyShown ? 'none' : 'block';
             feed.style.display = 'flex';
@@ -1335,7 +1610,7 @@
 
             const posts = [...feed.querySelectorAll('.social-post-card')];
             posts.forEach(post => {
-                post.style.display = post.dataset.type === type ? 'flex' : 'none';
+                post.style.display = postCardMatchesType(post, type) ? 'flex' : 'none';
             });
 
             let emptyMessage = document.getElementById('spaceCategoryEmpty');
@@ -1345,8 +1620,8 @@
                 emptyMessage.style.cssText = 'padding:24px 16px;color:#aaa;text-align:center;';
                 feed.after(emptyMessage);
             }
-            emptyMessage.textContent = posts.some(post => post.dataset.type === type) ? '' : `No ${title.toLowerCase()} posts yet.`;
-            emptyMessage.style.display = posts.some(post => post.dataset.type === type) ? 'none' : 'block';
+            emptyMessage.textContent = posts.some(post => postCardMatchesType(post, type)) ? '' : `No ${title.toLowerCase()} posts yet.`;
+            emptyMessage.style.display = posts.some(post => postCardMatchesType(post, type)) ? 'none' : 'block';
             feed.style.display = 'flex';
             document.querySelector('.fixed-footer').style.display = 'flex';
             window.scrollTo(0, 0);
@@ -1574,8 +1849,7 @@
             }
 
             posts.forEach(post => {
-                const postType = post.getAttribute('data-type');
-                if (type === 'all' || postType === type) {
+                if (type === 'all' || postCardMatchesType(post, type)) {
                     post.style.display = 'flex';
                 } else {
                     post.style.display = 'none';
@@ -1603,8 +1877,7 @@
             if (!activeFeed) return;
 
             activeFeed.querySelectorAll('.social-post-card').forEach(post => {
-                const postType = post.getAttribute('data-type');
-                if (postType === mediaType) {
+                if (postCardMatchesType(post, mediaType)) {
                     post.style.display = 'flex';
                 } else {
                     post.style.display = 'none';
@@ -1821,8 +2094,7 @@
 
             const posts = feedContainer.querySelectorAll('.social-post-card');
             posts.forEach(post => {
-                const postType = post.getAttribute('data-type');
-                if (postType === 'job') {
+                if (postCardMatchesType(post, 'job')) {
                     post.style.display = 'flex';
                 } else {
                     post.style.display = 'none';
@@ -1932,6 +2204,7 @@
             window.populatePostAuthorSelector();
             editingSocialPostCard = null;
             document.getElementById('newPostType').disabled = false;
+            resetAdditionalPostTypes();
             document.getElementById('submitSocialPostButton').textContent = 'Publish Post';
             document.getElementById('postCreatorModal').style.display = 'flex';
         }
@@ -2323,6 +2596,94 @@
             return json.data.url;
         };
 
+
+        let selectedExtraPostTypes = [];
+
+        function resetAdditionalPostTypes() {
+            selectedExtraPostTypes = [];
+            const chipsEl = document.getElementById('selectedPostTypesChips');
+            const pickerEl = document.getElementById('additionalPostTypesPicker');
+            if (chipsEl) { chipsEl.innerHTML = ''; chipsEl.style.display = 'none'; }
+            if (pickerEl) { pickerEl.innerHTML = ''; pickerEl.style.display = 'none'; }
+        }
+
+        function renderSelectedPostTypeChips() {
+            const chipsEl = document.getElementById('selectedPostTypesChips');
+            const selectEl = document.getElementById('newPostType');
+            if (!chipsEl || !selectEl) return;
+            const primary = selectEl.value;
+            selectedExtraPostTypes = selectedExtraPostTypes.filter(t => t !== primary);
+            if (selectedExtraPostTypes.length === 0) {
+                chipsEl.innerHTML = '';
+                chipsEl.style.display = 'none';
+                return;
+            }
+            chipsEl.innerHTML = '';
+            selectedExtraPostTypes.forEach(t => {
+                const opt = Array.from(selectEl.options).find(o => o.value === t);
+                const label = opt ? opt.textContent : t;
+                const chip = document.createElement('span');
+                chip.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:rgba(139,92,246,0.18);border:1px solid rgba(139,92,246,0.55);color:#e9d5ff;font-size:0.78rem;font-weight:700;';
+                const txt = document.createElement('span');
+                txt.textContent = '+ ' + label;
+                const rm = document.createElement('button');
+                rm.type = 'button';
+                rm.textContent = '×';
+                rm.style.cssText = 'background:none;border:none;color:#e9d5ff;cursor:pointer;font-size:0.95rem;line-height:1;padding:0;';
+                rm.onclick = () => {
+                    selectedExtraPostTypes = selectedExtraPostTypes.filter(x => x !== t);
+                    renderSelectedPostTypeChips();
+                    renderAdditionalPostTypesPickerOptions();
+                };
+                chip.append(txt, rm);
+                chipsEl.appendChild(chip);
+            });
+            chipsEl.style.display = 'flex';
+        }
+
+        function renderAdditionalPostTypesPickerOptions() {
+            const pickerEl = document.getElementById('additionalPostTypesPicker');
+            const selectEl = document.getElementById('newPostType');
+            if (!pickerEl || !selectEl) return;
+            const primary = selectEl.value;
+            pickerEl.innerHTML = '';
+            Array.from(selectEl.options).forEach(opt => {
+                const val = opt.value;
+                const isPrimary = val === primary;
+                const isSelected = isPrimary || selectedExtraPostTypes.includes(val);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = opt.textContent;
+                btn.disabled = isPrimary;
+                btn.style.cssText = isSelected
+                    ? 'padding:5px 10px;border-radius:999px;border:1px solid #00f0ff;background:rgba(0,240,255,0.2);color:#fff;font-size:0.78rem;font-weight:700;cursor:' + (isPrimary ? 'default' : 'pointer') + ';opacity:' + (isPrimary ? '0.65' : '1') + ';'
+                    : 'padding:5px 10px;border-radius:999px;border:1px solid #333;background:#1f212b;color:#ccc;font-size:0.78rem;font-weight:600;cursor:pointer;';
+                btn.onclick = () => {
+                    if (isPrimary) return;
+                    if (selectedExtraPostTypes.includes(val)) {
+                        selectedExtraPostTypes = selectedExtraPostTypes.filter(x => x !== val);
+                    } else {
+                        selectedExtraPostTypes.push(val);
+                    }
+                    renderSelectedPostTypeChips();
+                    renderAdditionalPostTypesPickerOptions();
+                };
+                pickerEl.appendChild(btn);
+            });
+        }
+
+        window.toggleAdditionalPostTypesPicker = function () {
+            const pickerEl = document.getElementById('additionalPostTypesPicker');
+            if (!pickerEl) return;
+            const isOpen = pickerEl.style.display === 'flex';
+            if (isOpen) {
+                pickerEl.style.display = 'none';
+            } else {
+                renderAdditionalPostTypesPickerOptions();
+                pickerEl.style.display = 'flex';
+            }
+        };
+
         window.toggleNewPostMediaInputs = function () {
             const typeEl = document.getElementById('newPostType');
             const imgWrap = document.getElementById('newPostImageUploadWrap');
@@ -2341,6 +2702,8 @@
             if (audWrap) audWrap.style.display = isAudio ? 'block' : 'none';
             if (fileWrap) fileWrap.style.display = isFile ? 'block' : 'none';
             urlWrap.style.display = 'none';
+            renderSelectedPostTypeChips();
+            if (document.getElementById('additionalPostTypesPicker')?.style.display === 'flex') renderAdditionalPostTypesPickerOptions();
         };
 
         window.revealNewPostVideoOptions = function () {
@@ -2698,7 +3061,21 @@
                     syncBusinessListingEdit(listing, type, title, subtitle, text, image, false);
                 }
             } else {
+                const allSelectedTypes = [type, ...selectedExtraPostTypes.filter(t => t && t !== type)];
+                const feedContainer = document.getElementById('socialFeed');
+                const dbContent = richHtml
+                    ? (richBg && richBg.toLowerCase() !== '#ffffff'
+                        ? `<div class="infinity-rich-post" style="background-color:${richBg}; padding:10px; border-radius:8px; color:#111;">${richHtml}</div>`
+                        : richHtml)
+                    : text;
+
                 const newCard = buildSocialPostCard(type, author, text, mediaUrl);
+                newCard.dataset.types = allSelectedTypes.join(',');
+                const h4El = newCard.querySelector('.post-author-info h4');
+                if (h4El && allSelectedTypes.length > 1) {
+                    const tagsHtml = allSelectedTypes.map(t => `<span style="font-size:0.7rem;color:#00f0ff;">#${escapeHtml(t)}</span>`).join(' ');
+                    h4El.innerHTML = `${escapeHtml(author)} ${tagsHtml}`;
+                }
                 if (richHtml) {
                     const postTextEl = newCard.querySelector('.post-text');
                     if (postTextEl) {
@@ -2710,26 +3087,23 @@
                         }
                     }
                 }
-                const feedContainer = document.getElementById('socialFeed');
                 feedContainer.prepend(newCard);
-                const dbContent = richHtml
-                    ? (richBg && richBg.toLowerCase() !== '#ffffff'
-                        ? `<div class="infinity-rich-post" style="background-color:${richBg}; padding:10px; border-radius:8px; color:#111;">${richHtml}</div>`
-                        : richHtml)
-                    : text;
-                void savePostCardToDatabase(newCard, postType, dbContent, mediaUrl || null).then(() => {
+
+                allSelectedTypes.forEach((eachType) => {
+                    if (['service', 'product', 'vacancy'].includes(eachType)) {
+                        const title = text.split(/\r?\n/)[0].slice(0, 60) || `${getCategoryTitle(eachType)} by ${author}`;
+                        const subtitle = `${getCategoryTitle(eachType)} • Added from home`;
+                        const placeholderImage = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
+                        newCard.dataset.businessListingId = addBusinessListing(eachType, title, subtitle, text, mediaUrl || placeholderImage);
+                    }
+                });
+
+                void savePostCardToDatabase(newCard, allSelectedTypes, dbContent, mediaUrl || null).then(() => {
                     if (typeof window.renderDbFeedInto === 'function') {
                         void window.renderDbFeedInto('visitorFeed', 'mine');
                         void window.renderDbFeedInto('userFeed', 'mine');
                     }
                 });
-
-                if (['service', 'product', 'vacancy'].includes(type)) {
-                    const title = text.split(/\r?\n/)[0].slice(0, 60) || `${getCategoryTitle(type)} by ${author}`;
-                    const subtitle = `${getCategoryTitle(type)} • Added from home`;
-                    const placeholderImage = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
-                    newCard.dataset.businessListingId = addBusinessListing(type, title, subtitle, text, mediaUrl || placeholderImage);
-                }
             }
 
             activeView = 'home';
@@ -2778,6 +3152,9 @@
             document.getElementById('productHubOverlay').style.display = 'block';
             document.getElementById('marketMatrixPage').style.display = 'none';
             window.scrollTo(0, 0);
+            if (typeof window.loadJobsCatalogFromDatabase === 'function') {
+                void window.loadJobsCatalogFromDatabase('product');
+            }
         }
 
         function closeProductHub() {
@@ -2943,6 +3320,9 @@
             document.getElementById('serviceHubOverlay').style.display = 'block';
             document.getElementById('marketMatrixPage').style.display = 'none';
             window.scrollTo(0, 0);
+            if (typeof window.loadJobsCatalogFromDatabase === 'function') {
+                void window.loadJobsCatalogFromDatabase('service');
+            }
         }
 
         function closeServiceHub() {
@@ -3103,6 +3483,9 @@
             document.getElementById('vacancyHubOverlay').style.display = 'block';
             document.getElementById('marketMatrixPage').style.display = 'none';
             window.scrollTo(0, 0);
+            if (typeof window.loadJobsCatalogFromDatabase === 'function') {
+                void window.loadJobsCatalogFromDatabase('vacancy');
+            }
         }
 
         function closeVacancyHub() {
@@ -3425,8 +3808,11 @@
             if (!card) return null;
             const existingId = card.dataset.postId;
             const validTypes = ['text', 'image', 'video', 'audio', 'file', 'service', 'product', 'vacancy', 'job', 'poll'];
-            const safeType = validTypes.includes(postType) ? postType : 'text';
-            if (safeType === 'text' && !String(contentText || '').trim()) {
+            const typesList = Array.isArray(postType)
+                ? postType.map(t => String(t || '').trim().toLowerCase()).filter(Boolean)
+                : [String(postType || 'text').trim().toLowerCase()];
+            const safeType = typesList.find(t => validTypes.includes(t)) || 'text';
+            if (safeType === 'text' && !String(contentText || '').trim() && !mediaUrl) {
                 return null;
             }
 
@@ -3453,6 +3839,7 @@
                         credentials: 'include',
                         body: JSON.stringify({
                             type: safeType,
+                            types: typesList,
                             content: contentText || '',
                             media_url: mediaUrl || null,
                             visibility: 'public'
@@ -3980,7 +4367,7 @@
 
             visitorFeed.classList.toggle('matrix-grid', type !== 'all');
             visitorFeed.querySelectorAll('.social-post-card').forEach(post => {
-                post.style.display = type === 'all' || post.getAttribute('data-type') === type ? 'flex' : 'none';
+                post.style.display = type === 'all' || postCardMatchesType(post, type) ? 'flex' : 'none';
             });
 
             bindMatrixClickHandlers(visitorFeed);
@@ -4208,9 +4595,6 @@
             const views = businessListingViews[type];
             if (!views) throw new Error(`Unknown business listing type: ${type}`);
             const listingId = explicitId || `business-listing-${++nextBusinessListingId}`;
-            if (document.querySelector(`.item-card[data-business-listing-id="${listingId}"]`)) {
-                return listingId;
-            }
             const entry = {
                 id: listingId,
                 title,
@@ -4218,8 +4602,14 @@
                 description,
                 image
             };
-            document.getElementById(views.info)?.appendChild(createBusinessListingCard(type, entry, 'info'));
-            document.getElementById(views.catalog)?.appendChild(createBusinessListingCard(type, entry, 'catalog'));
+            const infoContainer = document.getElementById(views.info);
+            if (infoContainer && !infoContainer.querySelector(`.item-card[data-business-listing-id="${listingId}"]`)) {
+                infoContainer.appendChild(createBusinessListingCard(type, entry, 'info'));
+            }
+            const catalogContainer = document.getElementById(views.catalog);
+            if (catalogContainer && !catalogContainer.querySelector(`.item-card[data-business-listing-id="${listingId}"]`)) {
+                catalogContainer.appendChild(createBusinessListingCard(type, entry, 'catalog'));
+            }
             filterAllInfoItems();
             if (type === 'product') filterProductItems();
             else if (type === 'service') filterServiceItems();
@@ -4309,11 +4699,53 @@
             });
         }
 
+        function exitAllInfoHubToBusinessTab(tabName) {
+            closeAllInfoHub();
+            const apOverlay = document.getElementById('authorProfileOverlay');
+            if (apOverlay && apOverlay.style.display !== 'none' && typeof window.__activeClonedBizTabSwitch === 'function') {
+                window.__activeClonedBizTabSwitch(tabName === 'staff' ? 'staff' : 'home');
+                return;
+            }
+            const targetBtn = document.getElementById(tabName === 'staff' ? 'btn-business-staff' : 'btn-business-home');
+            if (typeof switchBusinessTab === 'function') {
+                switchBusinessTab(tabName === 'staff' ? 'staff' : 'home', targetBtn);
+            }
+        }
+        window.exitAllInfoHubToBusinessTab = exitAllInfoHubToBusinessTab;
+
+        function openBusinessFeedFromInfoHub() {
+            const overlay = document.getElementById('allInfoHubOverlay');
+            const isReadOnly = Boolean(overlay && overlay.dataset.readonlyAuthorId);
+            closeAllInfoHub();
+            if (isReadOnly) {
+                if (typeof window.switchAuthorProfileTab === 'function') {
+                    window.switchAuthorProfileTab('feed', document.getElementById('apTabFeed'));
+                }
+                return;
+            }
+            const feedBtn = document.querySelector('#userProfilePage > .company-category-header .company-cat-btn:nth-child(2)');
+            if (typeof switchUserCategory === 'function') {
+                switchUserCategory('feed', feedBtn);
+            }
+        }
+        window.openBusinessFeedFromInfoHub = openBusinessFeedFromInfoHub;
+
         async function openAllInfoHub(options) {
             const overlay = document.getElementById('allInfoHubOverlay');
             if (!overlay) return;
             const targetUid = options && options.userId ? String(options.userId) : '';
             const isReadOnly = Boolean(options && options.readonly && targetUid);
+            const requestedTab = options && options.initialTab ? String(options.initialTab) : 'info-view-all';
+            const tabBtnMap = {
+                'info-view-all': 'btn-info-tab-all',
+                'info-view-services': 'btn-info-tab-services',
+                'info-view-vacancies': 'btn-info-tab-vacancies'
+            };
+            const targetTab = tabBtnMap[requestedTab] ? requestedTab : 'info-view-all';
+            const targetTabBtn = document.getElementById(tabBtnMap[targetTab]);
+            if (typeof switchAllInfoTab === 'function') {
+                switchAllInfoTab(targetTab, targetTabBtn);
+            }
 
             if (isReadOnly) {
                 overlay.style.zIndex = '4700';
@@ -4581,11 +5013,58 @@
             filterAllInfoItems();
         }
 
+        window.loadJobsCatalogFromDatabase = async function (onlyType) {
+            try {
+                const targetType = onlyType && businessListingViews[onlyType] ? onlyType : '';
+                const url = targetType
+                    ? '/api/business/catalog?all=true&item_type=' + encodeURIComponent(targetType)
+                    : '/api/business/catalog?all=true';
+                const res = await fetch(url, {
+                    credentials: 'include',
+                    cache: 'no-store'
+                });
+                if (!res.ok) return;
+                const json = await res.json();
+                if (!json || !json.success || !Array.isArray(json.data)) return;
+
+                const typesToClear = targetType ? [targetType] : Object.keys(businessListingViews);
+                typesToClear.forEach(t => {
+                    const c = document.getElementById(businessListingViews[t].catalog);
+                    if (c) c.querySelectorAll('[data-business-listing-id]').forEach(el => el.remove());
+                });
+
+                const defaultImg = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
+                json.data.forEach(item => {
+                    if (!item || !item.id || !item.item_type) return;
+                    const views = businessListingViews[item.item_type];
+                    if (!views) return;
+                    if (targetType && item.item_type !== targetType) return;
+                    const catalogContainer = document.getElementById(views.catalog);
+                    if (!catalogContainer) return;
+                    if (catalogContainer.querySelector(`.item-card[data-business-listing-id="${item.id}"]`)) return;
+                    const entry = {
+                        id: item.id,
+                        title: item.title || '',
+                        subtitle: item.subtitle || '',
+                        description: item.description || '',
+                        image: item.image_url || defaultImg
+                    };
+                    catalogContainer.appendChild(createBusinessListingCard(item.item_type, entry, 'catalog'));
+                });
+
+                if (!targetType || targetType === 'product') filterProductItems();
+                if (!targetType || targetType === 'service') filterServiceItems();
+                if (!targetType || targetType === 'vacancy') filterVacancyItems();
+            } catch (err) {
+                console.warn('Could not load jobs catalog items:', err);
+            }
+        };
+
         window.loadBusinessCatalogFromDatabase = async function () {
             try {
                 const catalogUid = getBusinessCatalogUserId();
                 if (!catalogUid) return;
-                document.querySelectorAll('[data-business-listing-id]').forEach(el => el.remove());
+                document.querySelectorAll('#allInfoHubOverlay [data-business-listing-id]').forEach(el => el.remove());
                 const res = await fetch('/api/business/catalog?user_id=' + encodeURIComponent(catalogUid), {
                     credentials: 'include',
                     cache: 'no-store'
@@ -4611,9 +5090,13 @@
         };
 
         if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', () => { void window.loadBusinessCatalogFromDatabase(); });
+            document.addEventListener('DOMContentLoaded', () => {
+                void window.loadBusinessCatalogFromDatabase();
+                void window.loadJobsCatalogFromDatabase();
+            });
         } else {
             void window.loadBusinessCatalogFromDatabase();
+            void window.loadJobsCatalogFromDatabase();
         }
 
         function openAllInfoEditCardModal(e, btn) {
@@ -5288,6 +5771,10 @@
             if (handleEl) {
                 handleEl.textContent = handle;
             }
+            const infoUsernameEl = document.getElementById('display-prof-username');
+            if (infoUsernameEl) {
+                infoUsernameEl.textContent = handle;
+            }
             if (isBusinessAccount && typeof window.syncBusinessFeedHeader === 'function') {
                 window.syncBusinessFeedHeader();
             }
@@ -5674,7 +6161,14 @@
     function buildDbPostCard(post) {
         const card = document.createElement('div');
         card.className = 'social-post-card';
-        card.dataset.type = post.type || 'text';
+        const _typeColTokens = String(post.type || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);
+        const _typesArrTokens = Array.isArray(post.types)
+            ? post.types.map(t => String(t).toLowerCase().trim()).filter(Boolean)
+            : [];
+        const _dbTypes = Array.from(new Set([..._typeColTokens, ..._typesArrTokens]));
+        if (_dbTypes.length === 0) _dbTypes.push('text');
+        card.dataset.type = _dbTypes[0] || post.type || 'text';
+        card.dataset.types = _dbTypes.join(',');
         card.dataset.postId = post.id;
         card.dataset.dbSynced = 'true';
         if (post.created_at) card.dataset.createdAt = String(post.created_at);
@@ -5702,9 +6196,10 @@
             <div class="post-header">
                 <div class="post-avatar" style="overflow:hidden;">${post.author?.avatar_url ? `<img src="${escapeHtmlSafe(post.author.avatar_url)}" alt="${escapeHtmlSafe(authorName)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />` : escapeHtmlSafe(initial)}</div>
                 <div class="post-author-info">
-                    <h4>${escapeHtmlSafe(authorName)} ${handle ? `<span style="font-size:0.72rem; color:#39e8f4;">${escapeHtmlSafe(handle)}</span>` : ''}</h4>
+                    <h4>${escapeHtmlSafe(authorName)}</h4>
                     <span>${escapeHtmlSafe(dateLabel)}</span>
                 </div>
+                <button type="button" class="follow-btn${post.user_is_supporting ? ' following' : ''}" onclick="toggleFollow(this)">${post.user_is_supporting ? 'Supporting...' : '+ SUPPORT'}</button>
             </div>
             ${post.content ? `<div class="post-text">${sanitizeRichPostHtml(post.content)}</div>` : ''}
             ${buildDbMediaHtml(post)}
@@ -5740,6 +6235,9 @@
                 </div>
             </div>
         `;
+        if (typeof post.user_is_supporting !== 'boolean' && typeof window.syncSupportButtonElement === 'function') {
+            window.syncSupportButtonElement(card.querySelector('.follow-btn'));
+        }
         return card;
     }
 
@@ -5749,7 +6247,7 @@
         const feedEl = document.getElementById(feedId);
         if (!feedEl) return;
         try {
-            const res = await fetch(`/api/posts/feed?feed_type=${encodeURIComponent(feedType)}&limit=30`, {
+            const res = await fetch(`/api/posts/feed?feed_type=${encodeURIComponent(feedType)}&limit=all`, {
                 credentials: 'include',
                 cache: 'no-store'
             });
@@ -5768,6 +6266,15 @@
                 fragment.appendChild(buildDbPostCard(post));
             });
             feedEl.prepend(fragment);
+            if (typeof window.syncTargetSupportsFromDatabase === 'function') {
+                void window.syncTargetSupportsFromDatabase();
+            }
+            if (feedId === 'socialFeed' && typeof window.ensureHomeFilteredTypeLoaded === 'function' && typeof homeHeaderSelectedType !== 'undefined' && homeHeaderSelectedType !== 'all') {
+                void window.ensureHomeFilteredTypeLoaded(homeHeaderSelectedType);
+            }
+            if (feedId === 'socialFeed' && typeof window.applyHomeHeaderFilters === 'function' && activeView === 'home' && !feedEl.classList.contains('matrix-grid') && document.getElementById('spaceCategoryHeader')?.style.display !== 'flex') {
+                window.applyHomeHeaderFilters();
+            }
             if (feedId === 'userFeed' && typeof window.syncBusinessFeedHeader === 'function') {
                 window.syncBusinessFeedHeader();
             }
@@ -5785,8 +6292,12 @@
     };
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => { void window.refreshInfinityDatabaseFeeds(); });
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof window.applyHomeHeaderFilters === 'function') window.applyHomeHeaderFilters();
+            void window.refreshInfinityDatabaseFeeds();
+        });
     } else {
+        if (typeof window.applyHomeHeaderFilters === 'function') window.applyHomeHeaderFilters();
         void window.refreshInfinityDatabaseFeeds();
     }
 })();
@@ -6058,15 +6569,7 @@
 
         const aboutTag = userFeedSection.querySelector('.profile-about-tag');
         if (aboutTag) {
-            let aboutSpan = aboutTag.querySelector('.business-feed-about-text');
-            if (!aboutSpan) {
-                aboutTag.textContent = 'About:';
-                aboutSpan = document.createElement('span');
-                aboutSpan.className = 'business-feed-about-text';
-                aboutSpan.style.cssText = 'color: rgba(255,255,255,0.88); font-weight: 400; text-transform: none; margin-left: 6px; white-space: pre-line;';
-                aboutTag.appendChild(aboutSpan);
-            }
-            aboutSpan.textContent = aboutText;
+            aboutTag.textContent = 'About:';
         }
 
         const initials = businessName
@@ -7496,6 +7999,9 @@
                     btn.classList.toggle('supported', supported);
                     btn.textContent = supported ? 'Supporting...' : '+ SUPPORT';
                 }
+                if (typeof syncTargetSupportsFromDatabase === 'function') {
+                    void syncTargetSupportsFromDatabase();
+                }
 
                 const cached = getCachedNetworks().map(item =>
                     item && item.id === network.id ? { ...item, supporters_count: count, is_supported: supported } : item
@@ -8480,7 +8986,7 @@
             if (!rawHtml) return;
 
             const readonlyScript = `<style>
-.header-image-btn, .header-ellipse-btn, .section-edit, .edit-btn, .upload-btn, input[type="file"] {
+.header-image-btn, .header-ellipse-btn, .section-edit, .edit-btn, .edit-button, .upload-btn, input[type="file"] {
   display: none !important;
 }
 </style>
@@ -8573,6 +9079,7 @@
 
             // 1. WORK ACCOUNT (creator) -> open exact Work Profile in read-only mode
             if (authorAccountType === 'creator' && authorId) {
+                window.__lastReadonlyWorkerUsername = authorHandle || '';
                 window.openReadOnlyWorkerProfile(authorId);
                 return;
             }
@@ -8693,6 +9200,8 @@
                 infoClone.querySelectorAll('[onclick*="openBusinessEditor"], .business-profile-banner-edit-btn, .business-profile-header-edit-btn, .business-edit-btn, [data-edit-only="true"]').forEach(el => el.remove());
                 infoClone.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
                 const cloneNameEl = infoClone.querySelector('#display-prof-name');
+                const cloneUsernameEl = infoClone.querySelector('#display-prof-username');
+                if (cloneUsernameEl) cloneUsernameEl.textContent = handleLabel || '♾️username';
                 const cloneTaglineEl = infoClone.querySelector('#display-prof-tagline');
                 const cloneAboutEl = infoClone.querySelector('#display-prof-about');
                 const cloneOwnerEl = infoClone.querySelector('#display-prof-owner');
@@ -8753,9 +9262,11 @@
                 const btnHome = infoClone.querySelector('[data-orig-id="btn-business-home"]');
                 const btnStaff = infoClone.querySelector('[data-orig-id="btn-business-staff"]');
                 const btnInfo = infoClone.querySelector('[data-orig-id="btn-business-info"]');
+                const btnServices = infoClone.querySelector('[data-orig-id="btn-business-services"]');
+                const btnVacancies = infoClone.querySelector('[data-orig-id="btn-business-vacancies"]');
 
                 const switchClonedBizTab = (tabName) => {
-                    [btnHome, btnStaff, btnInfo].forEach(b => { if (b) b.classList.remove('active'); });
+                    [btnHome, btnStaff, btnInfo, btnServices, btnVacancies].forEach(b => { if (b) b.classList.remove('active'); });
                     if (homeContent) {
                         homeContent.querySelectorAll('.business-info-card').forEach(c => {
                             c.style.display = tabName === 'home' ? 'block' : 'none';
@@ -8769,11 +9280,14 @@
                     const apInfoEl = document.getElementById('apInfoSection');
                     if (apInfoEl) apInfoEl.scrollTop = 0;
                 };
+                window.__activeClonedBizTabSwitch = switchClonedBizTab;
 
-                [btnHome, btnStaff, btnInfo].forEach(b => { if (b) b.removeAttribute('onclick'); });
+                [btnHome, btnStaff, btnInfo, btnServices, btnVacancies].forEach(b => { if (b) b.removeAttribute('onclick'); });
                 if (btnHome) btnHome.addEventListener('click', () => switchClonedBizTab('home'));
                 if (btnStaff) btnStaff.addEventListener('click', () => switchClonedBizTab('staff'));
-                if (btnInfo) btnInfo.addEventListener('click', () => { openAllInfoHub({ userId: authorId, readonly: true }); });
+                if (btnInfo) btnInfo.addEventListener('click', () => { openAllInfoHub({ userId: authorId, readonly: true, initialTab: 'info-view-all' }); });
+                if (btnServices) btnServices.addEventListener('click', () => { openAllInfoHub({ userId: authorId, readonly: true, initialTab: 'info-view-services' }); });
+                if (btnVacancies) btnVacancies.addEventListener('click', () => { openAllInfoHub({ userId: authorId, readonly: true, initialTab: 'info-view-vacancies' }); });
 
                 apInfoSec.appendChild(infoClone);
 

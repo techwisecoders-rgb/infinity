@@ -99,14 +99,14 @@ export async function POST(
   const admin = createAdminClient();
   let { data: network, error: netError } = await admin
     .from("networks")
-    .select("id")
+    .select("id, owner_id, name")
     .eq("id", id)
     .maybeSingle();
 
   if (isMissingSchemaError(netError) && (await ensureNetworksSchema())) {
     ({ data: network, error: netError } = await admin
       .from("networks")
-      .select("id")
+      .select("id, owner_id, name")
       .eq("id", id)
       .maybeSingle());
   }
@@ -175,6 +175,62 @@ export async function POST(
     .from("networks")
     .update({ supporters_count: supportersCount })
     .eq("id", id);
+
+  if (network.owner_id && network.owner_id !== effectiveUserId) {
+    try {
+      if (supported) {
+        await admin.from("follows").upsert(
+          { follower_id: effectiveUserId, following_id: network.owner_id },
+          { onConflict: "follower_id,following_id" }
+        );
+      } else {
+        await admin
+          .from("follows")
+          .delete()
+          .eq("follower_id", effectiveUserId)
+          .eq("following_id", network.owner_id);
+      }
+      await admin
+        .from("profiles")
+        .update({ follower_count: supportersCount })
+        .eq("id", network.owner_id);
+
+      const { data: ownerProf } = await admin
+        .from("profiles")
+        .select("display_name, username")
+        .eq("id", network.owner_id)
+        .maybeSingle();
+      const targetKeys = Array.from(new Set([
+        String(ownerProf?.display_name || "").trim().toLowerCase(),
+        String(ownerProf?.username || "").trim().toLowerCase(),
+        String(network.name || "").replace(/^@+/, "").trim().toLowerCase(),
+      ].filter(Boolean)));
+      for (const tk of targetKeys) {
+        if (supported) {
+          const { data: exTk } = await admin
+            .from("target_supporters")
+            .select("id")
+            .eq("target_key", tk)
+            .eq("user_id", effectiveUserId)
+            .maybeSingle();
+          if (!exTk) {
+            await admin.from("target_supporters").insert({
+              id: uuidv4(),
+              target_key: tk,
+              user_id: effectiveUserId,
+              user_email: user.email || null,
+            });
+          }
+        } else {
+          await admin
+            .from("target_supporters")
+            .delete()
+            .eq("target_key", tk)
+            .eq("user_id", effectiveUserId);
+        }
+      }
+    } catch {}
+  }
 
   return NextResponse.json({
     success: true,

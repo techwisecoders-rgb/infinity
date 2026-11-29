@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureProfileContactSchema, isMissingProfileContactSchemaError } from "@/lib/supabase/ensure-profile-contact-schema";
+import { ensurePostTypesSchema, isMissingPostTypesSchemaError } from "@/lib/supabase/ensure-post-types-schema";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -9,8 +10,13 @@ export async function GET(request: Request) {
   const admin = createAdminClient();
 
   const { searchParams } = new URL(request.url);
-  const limit = Math.min(parseInt(searchParams.get("limit") || "30", 10), 50);
+  const rawLimit = String(searchParams.get("limit") ?? "all").trim().toLowerCase();
+  const parsedLimit = rawLimit === "all" ? null : parseInt(rawLimit, 10);
+  const limit = parsedLimit && Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : null;
   const feedType = searchParams.get("feed_type") || "home";
+  const postTypeParam = String(searchParams.get("post_type") ?? "").trim().toLowerCase();
+  const ENUM_POST_TYPES = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll"]);
+  const ALLOWED_POST_TYPES = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll", "work", "join", "hire", "marketing", "freelancing", "ads", "payments"]);
   const authorIdParam = String(searchParams.get("author_id") ?? "").trim();
   const isAuthorUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(authorIdParam);
 
@@ -28,6 +34,7 @@ export async function GET(request: Request) {
         id,
         author_id,
         type,
+        types,
         content,
         media_url,
         visibility,
@@ -39,8 +46,10 @@ export async function GET(request: Request) {
         author:profiles!posts_author_id_fkey(${authorCols})
       `)
       .is("deleted_at", null)
-      .order("created_at", { ascending: false })
-      .limit(limit);
+      .order("created_at", { ascending: false });
+    if (limit !== null) {
+      q = q.limit(limit);
+    }
 
     if (feedType === "mine" && user) {
       q = q.eq("author_id", user.id);
@@ -49,15 +58,43 @@ export async function GET(request: Request) {
     } else {
       q = q.eq("visibility", "public");
     }
+    if (postTypeParam === "job") {
+      q = q.or("type.eq.job,type.ilike.job\\,%,type.ilike.%\\,job,type.ilike.%\\, job,type.ilike.%\\,job\\,%,type.ilike.%\\, job\\,%,types.cs.{job},content.ilike.%#jobrelated%");
+    } else if (ALLOWED_POST_TYPES.has(postTypeParam)) {
+      q = q.or(`type.eq.${postTypeParam},type.ilike.${postTypeParam}\\,%,type.ilike.%\\,${postTypeParam},type.ilike.%\\, ${postTypeParam},type.ilike.%\\,${postTypeParam}\\,%,type.ilike.%\\, ${postTypeParam}\\,%,types.cs.{${postTypeParam}}`);
+    }
     return q;
   };
 
-  let { data: posts, error } = await runFeedQuery(true);
+  const fetchAllOrLimited = async (withContactCols: boolean) => {
+    if (limit !== null) {
+      return runFeedQuery(withContactCols);
+    }
+    const allRows: any[] = [];
+    const pageSize = 1000;
+    let offset = 0;
+    while (true) {
+      const { data: pageData, error: pageErr } = await runFeedQuery(withContactCols).range(offset, offset + pageSize - 1);
+      if (pageErr) return { data: null, error: pageErr };
+      if (Array.isArray(pageData) && pageData.length > 0) {
+        allRows.push(...pageData);
+      }
+      if (!pageData || pageData.length < pageSize) break;
+      offset += pageSize;
+    }
+    return { data: allRows, error: null };
+  };
+
+  let { data: posts, error } = await fetchAllOrLimited(true);
+  if (error && isMissingPostTypesSchemaError(error)) {
+    await ensurePostTypesSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true));
+  }
   if (error && isMissingProfileContactSchemaError(error)) {
     const ensured = await ensureProfileContactSchema();
-    ({ data: posts, error } = await runFeedQuery(ensured));
+    ({ data: posts, error } = await fetchAllOrLimited(ensured));
     if (error && isMissingProfileContactSchemaError(error)) {
-      ({ data: posts, error } = await runFeedQuery(false));
+      ({ data: posts, error } = await fetchAllOrLimited(false));
     }
   }
   if (error) {
@@ -68,16 +105,34 @@ export async function GET(request: Request) {
   let likedSet = new Set<string>();
   let bookmarkedSet = new Set<string>();
   let repostedSet = new Set<string>();
+  let followedAuthorIds = new Set<string>();
+  let supportedTargetKeys = new Set<string>();
 
   if (user && postIds.length > 0) {
-    const [{ data: likes }, { data: bookmarks }, { data: reposts }] = await Promise.all([
-      admin.from("post_likes").select("post_id").eq("user_id", user.id).in("post_id", postIds),
-      admin.from("bookmarks").select("post_id").eq("user_id", user.id).in("post_id", postIds),
-      admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost").in("post_id", postIds),
+    const [{ data: likes }, { data: bookmarks }, { data: reposts }, { data: followsRes }, { data: targetSupRes }, { data: netSupRes }] = await Promise.all([
+      admin.from("post_likes").select("post_id").eq("user_id", user.id),
+      admin.from("bookmarks").select("post_id").eq("user_id", user.id),
+      admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost"),
+      admin.from("follows").select("following_id").eq("follower_id", user.id),
+      admin.from("target_supporters").select("target_key").eq("user_id", user.id),
+      admin.from("network_supporters").select("network_id").eq("user_id", user.id),
     ]);
     likedSet = new Set((likes || []).map((r: any) => r.post_id));
     bookmarkedSet = new Set((bookmarks || []).map((r: any) => r.post_id));
     repostedSet = new Set((reposts || []).map((r: any) => r.post_id));
+    followedAuthorIds = new Set((followsRes || []).map((r: any) => String(r.following_id || "")).filter(Boolean));
+    supportedTargetKeys = new Set((targetSupRes || []).map((r: any) => String(r.target_key || "").trim().toLowerCase()).filter(Boolean));
+    const supNetIds = (netSupRes || []).map((r: any) => String(r.network_id || "")).filter(Boolean);
+    if (supNetIds.length > 0) {
+      try {
+        const { data: supNets } = await admin.from("networks").select("owner_id, name, username").in("id", supNetIds);
+        for (const sn of supNets || []) {
+          if (sn?.owner_id) followedAuthorIds.add(String(sn.owner_id));
+          if (sn?.name) supportedTargetKeys.add(String(sn.name).trim().toLowerCase());
+          if (sn?.username) supportedTargetKeys.add(String(sn.username).replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase());
+        }
+      } catch {}
+    }
   }
 
   const repostIds = Array.from(new Set((posts || []).map((p: any) => p.reposted_post_id).filter(Boolean)));
@@ -134,6 +189,10 @@ export async function GET(request: Request) {
     user_has_liked: likedSet.has(p.id),
     user_has_bookmarked: bookmarkedSet.has(p.id),
     user_has_reposted: repostedSet.has(p.id),
+    user_is_supporting: Boolean(
+      followedAuthorIds.has(String(p.author?.id || p.author_id || "")) ||
+      supportedTargetKeys.has(String(p.author?.display_name || p.author?.username || "").trim().toLowerCase())
+    ),
   }));
 
   return NextResponse.json({

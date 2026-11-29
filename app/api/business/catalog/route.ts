@@ -17,6 +17,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const fetchAll = url.searchParams.get("all") === "true";
   const requestedUserId = String(url.searchParams.get("user_id") ?? "").trim();
+  const requestedItemType = String(url.searchParams.get("item_type") ?? "").trim().toLowerCase();
 
   const supabase = await createClient();
   const {
@@ -35,6 +36,9 @@ export async function GET(request: Request) {
     if (!fetchAll) {
       const targetId = isValidUuid(requestedUserId) ? requestedUserId : user!.id;
       q = q.eq("user_id", targetId);
+    }
+    if (ALLOWED_TYPES.has(requestedItemType)) {
+      q = q.eq("item_type", requestedItemType);
     }
     return q;
   };

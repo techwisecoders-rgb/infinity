@@ -50,6 +50,32 @@ export async function GET(request: Request) {
     }
   }
 
+  if (uid) {
+    try {
+      const [{ data: fRows }, { data: nsRows }] = await Promise.all([
+        admin.from("follows").select("following_id").eq("follower_id", uid),
+        admin.from("network_supporters").select("network_id").eq("user_id", uid),
+      ]);
+      const followedIds = new Set((fRows || []).map((r: any) => String(r.following_id || "")).filter(Boolean));
+      const supNetIds = (nsRows || []).map((r: any) => String(r.network_id || "")).filter(Boolean);
+      if (supNetIds.length > 0) {
+        const { data: nets } = await admin.from("networks").select("owner_id, name, username").in("id", supNetIds);
+        for (const n of nets || []) {
+          if (n?.owner_id) followedIds.add(String(n.owner_id));
+          if (n?.name) supportedTargets.push(String(n.name).trim().toLowerCase());
+          if (n?.username) supportedTargets.push(String(n.username).replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase());
+        }
+      }
+      if (followedIds.size > 0) {
+        const { data: fProfs } = await admin.from("profiles").select("display_name, username").in("id", Array.from(followedIds));
+        for (const fp of fProfs || []) {
+          if (fp?.display_name) supportedTargets.push(String(fp.display_name).trim().toLowerCase());
+          if (fp?.username) supportedTargets.push(String(fp.username).replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase());
+        }
+      }
+    } catch {}
+  }
+
   return NextResponse.json({
     success: true,
     data: {
@@ -76,6 +102,14 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const requestedUserId = String(body?.user_id ?? "").trim();
   const effectiveUserId = UUID_REGEX.test(requestedUserId) ? requestedUserId : user.id;
+  const rawAuthorId = String(body?.author_id ?? "").trim();
+  const targetAuthorId = UUID_REGEX.test(rawAuthorId) ? rawAuthorId : "";
+  if (targetAuthorId && targetAuthorId === effectiveUserId) {
+    return NextResponse.json(
+      { success: false, error: { code: "FORBIDDEN", message: "You cannot support your own account." } },
+      { status: 400 }
+    );
+  }
   const targetKey = normalizeTargetKey(body?.target_key);
   if (!targetKey) {
     return NextResponse.json(
@@ -137,12 +171,75 @@ export async function POST(request: Request) {
     .select("id", { count: "exact", head: true })
     .eq("target_key", targetKey);
 
+  const supportersCount = count ?? 0;
+  if (targetAuthorId && targetAuthorId !== effectiveUserId) {
+    try {
+      if (supported) {
+        await admin.from("follows").upsert(
+          { follower_id: effectiveUserId, following_id: targetAuthorId },
+          { onConflict: "follower_id,following_id" }
+        );
+      } else {
+        await admin
+          .from("follows")
+          .delete()
+          .eq("follower_id", effectiveUserId)
+          .eq("following_id", targetAuthorId);
+      }
+      await admin
+        .from("profiles")
+        .update({ follower_count: supportersCount })
+        .eq("id", targetAuthorId);
+
+      // Also sync owner's official channel(s) in network_supporters & networks.supporters_count
+      const { data: ownerNets } = await admin
+        .from("networks")
+        .select("id")
+        .eq("owner_id", targetAuthorId);
+      if (Array.isArray(ownerNets)) {
+        for (const net of ownerNets) {
+          if (!net?.id) continue;
+          if (supported) {
+            const { data: exNetSup } = await admin
+              .from("network_supporters")
+              .select("id")
+              .eq("network_id", net.id)
+              .eq("user_id", effectiveUserId)
+              .maybeSingle();
+            if (!exNetSup) {
+              await admin.from("network_supporters").insert({
+                id: uuidv4(),
+                network_id: net.id,
+                user_id: effectiveUserId,
+                user_email: user.email || null,
+              });
+            }
+          } else {
+            await admin
+              .from("network_supporters")
+              .delete()
+              .eq("network_id", net.id)
+              .eq("user_id", effectiveUserId);
+          }
+          const { count: netCount } = await admin
+            .from("network_supporters")
+            .select("id", { count: "exact", head: true })
+            .eq("network_id", net.id);
+          await admin
+            .from("networks")
+            .update({ supporters_count: netCount ?? 0 })
+            .eq("id", net.id);
+        }
+      }
+    } catch {}
+  }
+
   return NextResponse.json({
     success: true,
     data: {
       target_key: targetKey,
       supported,
-      supporters_count: count ?? 0,
+      supporters_count: supportersCount,
     },
   });
 }

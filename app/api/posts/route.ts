@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { v4 as uuidv4 } from "uuid";
 import { ensureRepostSchema, isMissingRepostSchemaError } from "@/lib/supabase/ensure-repost-schema";
+import { ensurePostTypesSchema, isMissingPostTypesSchemaError } from "@/lib/supabase/ensure-post-types-schema";
 
 function normalizeMediaUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -22,11 +23,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   }
 
-  const { type, content, media_url, visibility = "public", location, latitude, longitude, media_ids = [], scheduled_at, reposted_post_id = null } = await request.json();
+  const { type, types, content, media_url, visibility = "public", location, latitude, longitude, media_ids = [], scheduled_at, reposted_post_id = null } = await request.json();
   const validTypes = ["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll"];
-  if (!type || !validTypes.includes(type)) {
+  const allAllowedTypes = new Set([...validTypes, "work", "join", "hire", "marketing", "freelancing", "ads", "payments"]);
+  const rawTypesList = Array.isArray(types)
+    ? types
+    : (typeof type === "string" ? type.split(",") : []);
+  const normalizedTypes = Array.from(new Set(
+    rawTypesList.map((t: unknown) => String(t ?? "").trim().toLowerCase()).filter((t: string) => allAllowedTypes.has(t))
+  ));
+  if (normalizedTypes.length === 0) {
     return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid post type" } }, { status: 400 });
   }
+  const primaryEnumType = normalizedTypes.find((t) => validTypes.includes(t)) || "text";
+  const joinedType = normalizedTypes.join(",");
   if (content && content.length > 50000) {
     return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Post too long. Max 50000 characters" } }, { status: 400 });
   }
@@ -57,26 +67,37 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
   const publishedAt = scheduled_at ? null : now;
 
-  const { data: post, error: postError } = await adminClient
-    .from("posts")
-    .insert({
-      id: postId,
-      author_id: user.id,
-      type,
-      content: content || null,
-      media_url: normalizedMediaUrl,
-      visibility,
-      location: location || null,
-      latitude: latitude || null,
-      longitude: longitude || null,
-      scheduled_at: scheduled_at || null,
-      published_at: publishedAt,
-    })
-    .select(`
-      *,
-      author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified)
-    `)
-    .single();
+  const runInsert = (includeTypesCol: boolean, useJoinedType: boolean) =>
+    adminClient
+      .from("posts")
+      .insert({
+        id: postId,
+        author_id: user.id,
+        type: useJoinedType ? joinedType : primaryEnumType,
+        ...(includeTypesCol ? { types: normalizedTypes } : {}),
+        content: content || null,
+        media_url: normalizedMediaUrl,
+        visibility,
+        location: location || null,
+        latitude: latitude || null,
+        longitude: longitude || null,
+        scheduled_at: scheduled_at || null,
+        published_at: publishedAt,
+      })
+      .select(`
+        *,
+        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified)
+      `)
+      .single();
+
+  let { data: post, error: postError } = await runInsert(true, true);
+  if (postError && isMissingPostTypesSchemaError(postError)) {
+    const ensured = await ensurePostTypesSchema();
+    ({ data: post, error: postError } = await runInsert(ensured, ensured));
+    if (postError && isMissingPostTypesSchemaError(postError)) {
+      ({ data: post, error: postError } = await runInsert(false, false));
+    }
+  }
 
   if (postError) {
     return NextResponse.json({ success: false, error: { code: "DATABASE_ERROR", message: postError.message } }, { status: 500 });

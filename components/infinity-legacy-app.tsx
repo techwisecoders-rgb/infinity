@@ -23,9 +23,12 @@ export default function InfinityLegacyApp() {
 
     const scriptId = "infinity-legacy-script";
     if (!document.getElementById(scriptId)) {
+      const buildId = process.env.NEXT_PUBLIC_BUILD_ID;
       const script = document.createElement("script");
       script.id = scriptId;
-      script.src = "/legacy.js";
+      script.src = buildId
+        ? `/legacy.js?v=${encodeURIComponent(buildId)}`
+        : "/legacy.js";
       script.async = false;
       script.onerror = () => {
         console.error("Infinity interaction script failed to load from /legacy.js");
@@ -46,4 +49,3 @@ export default function InfinityLegacyApp() {
     </>
   );
 }
-
