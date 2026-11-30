@@ -1095,7 +1095,7 @@
         }
 
 
-        let homeHeaderSelectedType = 'job';
+        let homeHeaderSelectedType = 'all';
         let homeHeaderSearchQuery = '';
         let homeHeaderUserSearchTimer = null;
 
@@ -1267,7 +1267,7 @@
                     emptyEl.style.cssText = 'padding:24px 16px;color:#aaa;text-align:center;';
                     feed.after(emptyEl);
                 }
-                emptyEl.textContent = 'No matching posts found.';
+                emptyEl.textContent = 'Social Media Website Is Loading...';
                 emptyEl.style.display = 'block';
             } else if (emptyEl) {
                 emptyEl.style.display = 'none';
