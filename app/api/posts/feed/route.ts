@@ -230,7 +230,7 @@ export async function GET(request: Request) {
     const origCreatorIdsMissingAvatar = Array.from(
       new Set(
         (origPosts || [])
-          .map((op: any) => op?.author)
+          .map((op: any) => (Array.isArray(op?.author) ? (op.author[0] ?? null) : op?.author))
           .filter((a: any) => a && a.id && !a.avatar_url && String(a.account_type || "").toLowerCase() === "creator")
           .map((a: any) => String(a.id))
       )
@@ -252,9 +252,10 @@ export async function GET(request: Request) {
       } catch {}
     }
     for (const op of origPosts ?? []) {
-      const enrichedOrigAuthor = op.author && !op.author.avatar_url && origWorkerAvatarMap.has(String(op.author.id))
-        ? { ...op.author, avatar_url: origWorkerAvatarMap.get(String(op.author.id)) }
-        : op.author;
+      const origAuthor = Array.isArray(op.author) ? (op.author[0] ?? null) : op.author;
+      const enrichedOrigAuthor = origAuthor && !origAuthor.avatar_url && origWorkerAvatarMap.has(String(origAuthor.id))
+        ? { ...origAuthor, avatar_url: origWorkerAvatarMap.get(String(origAuthor.id)) }
+        : origAuthor;
       repostMap.set(String(op.id), {
         ...op,
         author: enrichedOrigAuthor,
