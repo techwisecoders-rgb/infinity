@@ -17,11 +17,16 @@
                     if (profile) {
                         const name = profile.display_name || profile.username || 'User';
                         const initial = String(name).replace(/^(?:♾️|♾|∞|@)+/u, '').trim().charAt(0).toUpperCase() || 'U';
-                        return { name, initial };
+                        return {
+                            id: profile.id ? String(profile.id) : '',
+                            name,
+                            initial,
+                            avatarUrl: profile.avatar_url || ''
+                        };
                     }
                 }
             } catch {}
-            return { name: 'Visitor', initial: 'V' };
+            return { id: '', name: 'Visitor', initial: 'V', avatarUrl: '' };
         }
 
         function loadSocialStore() {
@@ -71,6 +76,47 @@
             if (safe >= 1000000) return `${(safe / 1000000).toFixed(safe % 1000000 ? 1 : 0).replace(/\.0$/, '')}M`;
             if (safe >= 1000) return `${(safe / 1000).toFixed(safe % 1000 ? 1 : 0).replace(/\.0$/, '')}K`;
             return String(safe);
+        }
+
+        function countCommentsRecursive(list) {
+            if (!Array.isArray(list)) return 0;
+            let total = 0;
+            for (const c of list) {
+                total += 1;
+                if (Array.isArray(c.replies) && c.replies.length > 0) {
+                    total += countCommentsRecursive(c.replies);
+                }
+            }
+            return total;
+        }
+
+        function syncPostCommentCount(post, totalCount) {
+            if (!post) return;
+            const safeCount = Math.max(0, Number(totalCount) || 0);
+            const formatted = formatCommentCount(safeCount);
+            const countHeading = document.getElementById('postCommentsCount');
+            if (countHeading && activeCommentPost === post) {
+                countHeading.textContent = `${formatted} ${safeCount === 1 ? 'Comment' : 'Comments'}`;
+            }
+            const updateCardButton = (card) => {
+                if (!card) return;
+                const btn = getPostCommentButton(card);
+                const countEl = btn?.querySelector('.action-count');
+                if (countEl) countEl.textContent = formatted;
+            };
+            updateCardButton(post);
+            if (activeCommentButton && activeCommentPost === post) {
+                const btnCountEl = activeCommentButton.querySelector('.action-count');
+                if (btnCountEl) btnCountEl.textContent = formatted;
+            }
+            const previewCard = document.querySelector('#postCommentsPreview .social-post-card');
+            if (previewCard && activeCommentPost === post) {
+                updateCardButton(previewCard);
+            }
+            const postId = post.dataset?.postId;
+            if (postId && UUID_REGEX.test(postId)) {
+                document.querySelectorAll(`.social-post-card[data-post-id="${postId}"]`).forEach(updateCardButton);
+            }
         }
 
         function getPostComments(post) {
@@ -129,6 +175,17 @@
             document.getElementById('postCommentsSortLabel').textContent = 'Sort by';
             postCommentSort = 'recent';
 
+            const currentAuthor = getCurrentAuthorInfo();
+            const currentAvatarEl = document.getElementById('postCommentsCurrentAvatar');
+            if (currentAvatarEl) {
+                currentAvatarEl.style.overflow = 'hidden';
+                if (currentAuthor.avatarUrl) {
+                    currentAvatarEl.innerHTML = `<img src="${escapeHtml(currentAuthor.avatarUrl)}" alt="${escapeHtml(currentAuthor.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`;
+                } else {
+                    currentAvatarEl.textContent = currentAuthor.initial || 'U';
+                }
+            }
+
             const postId = post.dataset.postId;
             if (postId && UUID_REGEX.test(postId)) {
                 try {
@@ -142,6 +199,8 @@
                                 const authorName = row.author?.display_name || row.author?.username || 'User';
                                 const item = {
                                     id: row.id,
+                                    authorId: row.author_id || row.author?.id || '',
+                                    avatarUrl: row.author?.avatar_url || '',
                                     author: authorName,
                                     initial: String(authorName).replace(/^(?:♾️|♾|∞|@)+/u, '').trim().charAt(0).toUpperCase() || 'U',
                                     text: row.content,
@@ -168,6 +227,8 @@
                 } catch {}
             }
 
+            const totalLoadedComments = countCommentsRecursive(getPostComments(post));
+            syncPostCommentCount(post, totalLoadedComments);
             renderPostComments();
 
             const overlay = document.getElementById('postCommentsOverlay');
@@ -188,46 +249,126 @@
             renderPostComments();
         }
 
-        function buildCommentElement(comment, depth = 0) {
+        function buildCommentElement(comment, depth = 0, hasNextSibling = false, parentAuthor = '') {
+            const thread = document.createElement('div');
+            thread.className = 'post-comment-thread';
+
             const row = document.createElement('article');
             row.className = 'post-comment';
             row.dataset.commentId = String(comment.id);
+            if (comment.authorId) row.dataset.authorId = String(comment.authorId);
+            if (comment.author) row.dataset.postAuthor = String(comment.author);
+            if (comment.text) row.dataset.postCaption = String(comment.text);
+
+            const repliesArr = Array.isArray(comment.replies) ? comment.replies : [];
+
+            const rail = document.createElement('div');
+            rail.className = 'post-comment-rail';
             if (depth > 0) {
-                row.style.marginLeft = Math.min(depth, 4) * 18 + 'px';
-                row.style.borderLeft = '2px solid rgba(57, 232, 244, 0.25)';
-                row.style.paddingLeft = '10px';
+                const topLine = document.createElement('div');
+                topLine.className = 'post-comment-top-line';
+                rail.appendChild(topLine);
             }
 
             const avatar = document.createElement('div');
             avatar.className = 'post-comments-avatar';
-            avatar.textContent = comment.initial || String(comment.author || 'V').replace(/^(?:♾️|♾|∞|@)+/u, '').trim().charAt(0).toUpperCase() || 'V';
+            avatar.style.overflow = 'hidden';
+            if (comment.avatarUrl) {
+                avatar.innerHTML = `<img src="${escapeHtml(comment.avatarUrl)}" alt="${escapeHtml(comment.author || 'User')}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`;
+            } else {
+                avatar.textContent = comment.initial || String(comment.author || 'V').replace(/^(?:♾️|♾|∞|@)+/u, '').trim().charAt(0).toUpperCase() || 'V';
+            }
+            rail.appendChild(avatar);
+
+            if (repliesArr.length > 0 || hasNextSibling) {
+                const connector = document.createElement('div');
+                connector.className = 'post-comment-connector';
+                rail.appendChild(connector);
+            }
 
             const body = document.createElement('div');
             body.className = 'post-comment-body';
+            if (depth > 0) body.style.paddingTop = '12px';
             const meta = document.createElement('div');
             meta.className = 'post-comment-meta';
-            meta.textContent = `${comment.author} · ${comment.time || ''}`;
+            meta.textContent = parentAuthor
+                ? `${comment.author} · ${comment.time || ''} · ↳ ${parentAuthor}`
+                : `${comment.author} · ${comment.time || ''}`;
             const text = document.createElement('div');
             text.textContent = comment.text;
 
             const actions = document.createElement('div');
-            actions.className = 'post-comment-actions';
-            const likeButton = createCommentAction(comment.liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart', comment.likes || 0, 'Like comment');
-            likeButton.classList.toggle('liked', Boolean(comment.liked));
+            actions.className = 'post-actions';
+
+            const leftGroup = document.createElement('div');
+            leftGroup.className = 'action-group-left';
+
+            const likeButton = document.createElement('button');
+            likeButton.type = 'button';
+            likeButton.className = 'action-btn' + (comment.liked ? ' liked' : '');
+            likeButton.setAttribute('aria-label', 'Like comment');
+            likeButton.innerHTML = `<i class="${comment.liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart'}"></i><span class="action-count">${comment.likes || 0}</span>`;
             likeButton.addEventListener('click', () => toggleCommentLike(comment.id));
 
-            const repliesArr = Array.isArray(comment.replies) ? comment.replies : [];
-            const replyButton = createCommentAction('fa-regular fa-comment', repliesArr.length, 'Reply to comment');
+            const replyButton = document.createElement('button');
+            replyButton.type = 'button';
+            replyButton.className = 'action-btn';
+            replyButton.setAttribute('aria-label', 'Reply to comment');
+            replyButton.innerHTML = `<i class="fa-regular fa-comment"></i><span class="action-count">${repliesArr.length}</span>`;
             replyButton.addEventListener('click', () => showCommentReplyForm(comment.id));
 
-            const shareButton = createCommentAction('fa-regular fa-paper-plane', comment.shares || 0, 'Share comment');
-            shareButton.addEventListener('click', () => shareComment(comment.id));
-
-            const repostButton = createCommentAction('fa-solid fa-retweet', comment.reposts || 0, 'Repost comment');
-            repostButton.classList.toggle('reposted', Boolean(comment.reposted));
+            const repostButton = document.createElement('button');
+            repostButton.type = 'button';
+            repostButton.className = 'action-btn' + (comment.reposted ? ' reposted' : '');
+            repostButton.setAttribute('aria-label', 'Repost comment');
+            repostButton.innerHTML = `<i class="fa-solid fa-retweet"></i><span class="action-count">${comment.reposts || 0}</span>`;
             repostButton.addEventListener('click', () => toggleCommentRepost(comment.id));
 
-            const downloadButton = createCommentAction('fa-solid fa-download', null, 'Download comment');
+            leftGroup.append(likeButton, replyButton, repostButton);
+
+            const rightGroup = document.createElement('div');
+            rightGroup.className = 'action-group-right';
+
+            const phoneButton = document.createElement('button');
+            phoneButton.type = 'button';
+            phoneButton.className = 'action-btn';
+            phoneButton.title = 'Phone';
+            phoneButton.innerHTML = '<i class="fa-solid fa-phone"></i>';
+            phoneButton.addEventListener('click', () => handlePostContactAction('phone', phoneButton));
+
+            const emailButton = document.createElement('button');
+            emailButton.type = 'button';
+            emailButton.className = 'action-btn';
+            emailButton.title = 'Mail';
+            emailButton.innerHTML = '<i class="fa-solid fa-envelope"></i>';
+            emailButton.addEventListener('click', () => handlePostContactAction('email', emailButton));
+
+            const locationButton = document.createElement('button');
+            locationButton.type = 'button';
+            locationButton.className = 'action-btn';
+            locationButton.title = 'Location';
+            locationButton.innerHTML = '<i class="fa-solid fa-location-dot"></i>';
+            locationButton.addEventListener('click', () => handlePostContactAction('location', locationButton));
+
+            const whatsappButton = document.createElement('button');
+            whatsappButton.type = 'button';
+            whatsappButton.className = 'action-btn';
+            whatsappButton.title = 'WhatsApp';
+            whatsappButton.innerHTML = '<i class="fa-brands fa-whatsapp"></i>';
+            whatsappButton.addEventListener('click', () => handlePostContactAction('whatsapp', whatsappButton));
+
+            const shareButton = document.createElement('button');
+            shareButton.type = 'button';
+            shareButton.className = 'action-btn';
+            shareButton.title = 'Share';
+            shareButton.innerHTML = '<i class="fa-regular fa-paper-plane"></i>';
+            shareButton.addEventListener('click', () => shareComment(comment.id, shareButton));
+
+            const downloadButton = document.createElement('button');
+            downloadButton.type = 'button';
+            downloadButton.className = 'action-btn';
+            downloadButton.title = 'Download';
+            downloadButton.innerHTML = '<i class="fa-solid fa-download"></i>';
             downloadButton.addEventListener('click', () => {
                 const blob = new Blob([`${comment.author}: ${comment.text}`], { type: 'text/plain' });
                 const a = document.createElement('a');
@@ -236,35 +377,28 @@
                 a.click();
                 URL.revokeObjectURL(a.href);
             });
-            actions.append(likeButton, replyButton, shareButton, repostButton, downloadButton);
+
+            rightGroup.append(phoneButton, emailButton, locationButton, whatsappButton, shareButton, downloadButton);
+            actions.append(leftGroup, rightGroup);
 
             body.append(meta, text, actions);
+
+            row.append(rail, body);
+            thread.appendChild(row);
 
             if (repliesArr.length > 0) {
                 const repliesWrap = document.createElement('div');
                 repliesWrap.className = 'post-comment-replies';
-                repliesWrap.style.cssText = 'display:flex; flex-direction:column; gap:8px; margin-top:8px;';
-                repliesArr.forEach(reply => {
-                    const normalizedReply = reply.id ? reply : {
-                        id: 'reply_' + Math.random().toString(36).slice(2, 9),
-                        author: reply.author || 'User',
-                        initial: String(reply.author || 'U').charAt(0).toUpperCase(),
-                        text: reply.text || '',
-                        time: reply.time || '',
-                        likes: 0,
-                        liked: false,
-                        replies: Array.isArray(reply.replies) ? reply.replies : [],
-                        shares: 0,
-                        reposts: 0,
-                        reposted: false
-                    };
-                    repliesWrap.appendChild(buildCommentElement(normalizedReply, depth + 1));
+                repliesArr.forEach((reply, idx) => {
+                    if (!reply.id) reply.id = 'reply_' + Math.random().toString(36).slice(2, 9);
+                    if (!Array.isArray(reply.replies)) reply.replies = [];
+                    const replyHasSibling = idx < repliesArr.length - 1 || hasNextSibling;
+                    repliesWrap.appendChild(buildCommentElement(reply, depth + 1, replyHasSibling, comment.author || ''));
                 });
-                body.appendChild(repliesWrap);
+                thread.appendChild(repliesWrap);
             }
 
-            row.append(avatar, body);
-            return row;
+            return thread;
         }
 
         function renderPostComments() {
@@ -349,19 +483,36 @@
             renderPostComments();
         }
 
-        function shareComment(commentId) {
+        function shareComment(commentId, buttonEl = null) {
             const comment = findPostComment(commentId);
             if (!comment) return;
 
             comment.shares = (comment.shares || 0) + 1;
             persistPostComments(activeCommentPost);
             renderPostComments();
-            openShareModal();
+            openShareModal(buttonEl);
+        }
+
+        function updateCommentRowDomId(oldId, newId) {
+            const listEl = document.getElementById('postCommentsList');
+            if (!listEl) return;
+            const row = Array.from(listEl.querySelectorAll('.post-comment')).find(el => el.dataset.commentId === String(oldId));
+            if (row) row.dataset.commentId = String(newId);
         }
 
         function showCommentReplyForm(commentId) {
-            const row = document.querySelector(`.post-comment[data-comment-id="${commentId}"]`);
-            if (!row || row.querySelector('.post-comment-reply-form')) return;
+            const listEl = document.getElementById('postCommentsList');
+            const row = listEl
+                ? Array.from(listEl.querySelectorAll('.post-comment')).find(el => el.dataset.commentId === String(commentId))
+                : null;
+            if (!row) return;
+            const bodyEl = row.querySelector(':scope > .post-comment-body');
+            if (!bodyEl) return;
+            const existingForm = bodyEl.querySelector(':scope > .post-comment-reply-form');
+            if (existingForm) {
+                existingForm.querySelector('.post-comment-reply-input')?.focus();
+                return;
+            }
 
             const form = document.createElement('form');
             form.className = 'post-comment-reply-form';
@@ -378,27 +529,72 @@
 
             form.addEventListener('submit', async event => {
                 event.preventDefault();
+                event.stopPropagation();
                 const text = input.value.trim();
-                const comment = findPostComment(commentId);
-                if (!text || !comment) return;
-                const { name } = getCurrentAuthorInfo();
-                comment.replies.push({ author: name, text });
-                persistPostComments(activeCommentPost);
+                const targetPost = activeCommentPost;
+                const currentRowId = row.dataset.commentId || commentId;
+                const comment = findCommentRecursive(getPostComments(targetPost), currentRowId) || findCommentRecursive(getPostComments(targetPost), commentId);
+                if (!text || !comment || !targetPost) return;
+                const { id: authorId, name, initial, avatarUrl } = getCurrentAuthorInfo();
+                if (!Array.isArray(comment.replies)) comment.replies = [];
+                const tempReplyId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+                const newReply = {
+                    id: tempReplyId,
+                    authorId,
+                    avatarUrl,
+                    author: name,
+                    initial,
+                    text,
+                    time: 'now',
+                    likes: 0,
+                    liked: false,
+                    replies: [],
+                    shares: 0,
+                    reposts: 0,
+                    reposted: false,
+                    bookmarked: false
+                };
+                comment.replies.push(newReply);
+                syncPostCommentCount(targetPost, countCommentsRecursive(getPostComments(targetPost)));
+                persistPostComments(targetPost);
                 renderPostComments();
 
-                const postId = activeCommentPost?.dataset?.postId;
-                if (postId && UUID_REGEX.test(postId) && UUID_REGEX.test(String(commentId))) {
-                    fetch(`/api/posts/${postId}/comments`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        credentials: 'include',
-                        body: JSON.stringify({ content: text, parent_comment_id: commentId })
-                    }).catch(() => {});
+                const postId = targetPost.dataset?.postId;
+                if (postId && UUID_REGEX.test(postId)) {
+                    newReply._savePromise = (async () => {
+                        try {
+                            if (comment._savePromise) {
+                                await comment._savePromise;
+                            }
+                            const resolvedParentId = String(comment.id || '');
+                            if (!UUID_REGEX.test(resolvedParentId)) return;
+                            const res = await fetch(`/api/posts/${postId}/comments`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                credentials: 'include',
+                                body: JSON.stringify({ content: text, parent_comment_id: resolvedParentId })
+                            });
+                            if (res.ok) {
+                                const json = await res.json();
+                                if (json.success && json.data?.id) {
+                                    const oldId = newReply.id;
+                                    newReply.id = json.data.id;
+                                    updateCommentRowDomId(oldId, newReply.id);
+                                    persistPostComments(targetPost);
+                                }
+                            }
+                        } catch {}
+                    })();
                 }
             });
 
             form.append(input, submit);
-            row.querySelector('.post-comment-body').appendChild(form);
+            const repliesWrap = bodyEl.querySelector(':scope > .post-comment-replies');
+            if (repliesWrap) {
+                bodyEl.insertBefore(form, repliesWrap);
+            } else {
+                bodyEl.appendChild(form);
+            }
             input.focus();
         }
 
@@ -408,10 +604,13 @@
             const text = input.value.trim();
             if (!text || !activeCommentPost) return;
 
-            const { name, initial } = getCurrentAuthorInfo();
-            const comments = getPostComments(activeCommentPost);
+            const targetPost = activeCommentPost;
+            const { id: authorId, name, initial, avatarUrl } = getCurrentAuthorInfo();
+            const comments = getPostComments(targetPost);
             const newComment = {
                 id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+                authorId,
+                avatarUrl,
                 author: name,
                 initial,
                 text,
@@ -426,44 +625,40 @@
             };
             comments.push(newComment);
 
-            const countElement = activeCommentButton?.querySelector('.action-count');
-            if (countElement) {
-                const currentCount = parseActionCount(countElement.textContent);
-                const formatted = formatCommentCount(currentCount + 1);
-                countElement.textContent = formatted;
-                document.getElementById('postCommentsCount').textContent = `${formatted} Comments`;
-            } else {
-                document.getElementById('postCommentsCount').textContent = `${comments.length} Comments`;
-            }
+            syncPostCommentCount(targetPost, countCommentsRecursive(comments));
 
-            persistPostComments(activeCommentPost);
+            persistPostComments(targetPost);
             input.value = '';
             renderPostComments();
 
-            const postId = activeCommentPost.dataset.postId;
+            const postId = targetPost.dataset.postId;
             if (postId && UUID_REGEX.test(postId)) {
-                try {
-                    const res = await fetch(`/api/posts/${postId}/comments`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        credentials: 'include',
-                        body: JSON.stringify({ content: text })
-                    });
-                    if (res.ok) {
-                        const json = await res.json();
-                        if (json.success && json.data?.id) {
-                            newComment.id = json.data.id;
-                            persistPostComments(activeCommentPost);
+                newComment._savePromise = (async () => {
+                    try {
+                        const res = await fetch(`/api/posts/${postId}/comments`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'include',
+                            body: JSON.stringify({ content: text })
+                        });
+                        if (res.ok) {
+                            const json = await res.json();
+                            if (json.success && json.data?.id) {
+                                const oldId = newComment.id;
+                                newComment.id = json.data.id;
+                                updateCommentRowDomId(oldId, newComment.id);
+                                persistPostComments(targetPost);
+                            }
                         }
-                    }
-                } catch {}
+                    } catch {}
+                })();
             }
         }
 
         document.addEventListener('click', event => {
             const target = event.target instanceof Element ? event.target : null;
             const button = target?.closest('button.action-btn');
-            if (!button?.querySelector('i.fa-comment') || button.closest('#postCommentsPreview')) return;
+            if (!button?.querySelector('i.fa-comment') || button.closest('#postCommentsPreview') || button.closest('#postCommentsList')) return;
 
             const post = button.closest('.social-post-card');
             if (!post) return;
@@ -596,6 +791,107 @@
             }
         }
 
+        function getCurrentUserRepostIdentity() {
+            let profile = null;
+            try {
+                const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                profile = ud?.profile || null;
+            } catch {}
+            const activeIdentity = typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity() : null;
+            const uid = activeIdentity?.id || profile?.id || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : '') || '';
+            const rawName = profile?.display_name || profile?.username || activeIdentity?.username || 'You';
+            const displayName = String(rawName).trim() || 'You';
+            let avatarUrl = String(profile?.avatar_url || '').trim();
+            if (!avatarUrl) {
+                const domAvatar = document.querySelector('#userFeedSection [data-feed-avatar-img], #personalProfilePage [data-feed-avatar-img], [data-feed-avatar-img]');
+                if (domAvatar && domAvatar.getAttribute('src')) {
+                    avatarUrl = domAvatar.getAttribute('src');
+                }
+            }
+            const initial = displayName.replace(/^(?:♾️|♾|∞|@)+/u, '').trim().charAt(0).toUpperCase() || 'U';
+            return { id: String(uid), displayName, avatarUrl, initial };
+        }
+
+        function buildRepostCardFromSource(sourcePost, origPostId, originKey) {
+            const me = getCurrentUserRepostIdentity();
+            const originBlock = sourcePost.querySelector('.repost-origin-block');
+            const origHeader = originBlock ? originBlock.querySelector('.repost-origin-header') : sourcePost.querySelector('.post-header');
+            const origAvatarEl = origHeader?.querySelector('.post-avatar');
+            const origAvatarHtml = origAvatarEl ? origAvatarEl.innerHTML : 'U';
+            const origAuthorName = (origHeader?.querySelector('.post-author-info h4')?.textContent || 'User').trim();
+            const origDateLabel = (origHeader?.querySelector('.post-author-info span')?.textContent || '').trim();
+            const origAuthorId = String(origHeader?.dataset?.authorId || sourcePost.dataset.authorId || '').trim();
+            const origFollowBtn = origHeader?.querySelector('.follow-btn');
+            const origIsFollowing = Boolean(origFollowBtn?.classList.contains('following'));
+
+            const origTextEl = originBlock ? originBlock.querySelector('.repost-origin-content .post-text') : sourcePost.querySelector(':scope > .post-text');
+            const origMediaEl = originBlock ? originBlock.querySelector('.repost-origin-content .post-media-container') : sourcePost.querySelector(':scope > .post-media-container');
+            const origTextHtml = origTextEl ? origTextEl.outerHTML : '';
+            const origMediaHtml = origMediaEl ? origMediaEl.outerHTML : '';
+
+            const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            const card = document.createElement('div');
+            card.className = 'social-post-card';
+            card.dataset.type = sourcePost.dataset.type || 'text';
+            card.dataset.types = sourcePost.dataset.types || sourcePost.dataset.type || 'text';
+            card.dataset.createdAt = new Date().toISOString();
+            card.dataset.repostedOriginKey = originKey;
+            if (origPostId) card.dataset.repostedPostId = String(origPostId);
+            if (me.id) card.dataset.authorId = me.id;
+
+            const myAvatarHtml = me.avatarUrl
+                ? `<img src="${esc(me.avatarUrl)}" alt="${esc(me.displayName)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`
+                : esc(me.initial);
+
+            card.innerHTML = `
+                <div class="post-header">
+                    <div class="post-avatar" style="overflow:hidden;">${myAvatarHtml}</div>
+                    <div class="post-author-info">
+                        <h4>${esc(me.displayName)}</h4>
+                        <span>Just Now • 1 min read</span>
+                    </div>
+                    <button type="button" class="follow-btn" data-author="${esc(me.displayName)}"${me.id ? ` data-author-id="${esc(me.id)}"` : ''} onclick="toggleFollow(this)">+ SUPPORT</button>
+                </div>
+                <div class="repost-origin-block">
+                    <div class="repost-connector-row">
+                        <svg class="repost-connector-arrow" viewBox="0 0 24 60" fill="none" aria-hidden="true">
+                            <path d="M 3 0 L 3 44 Q 3 48 7 48 L 21 48" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M 17 44 L 22 48 L 17 52" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span class="repost-label">Reposted</span>
+                    </div>
+                    <div class="post-header repost-origin-header"${origAuthorId ? ` data-author-id="${esc(origAuthorId)}"` : ''}>
+                        <div class="post-avatar" style="overflow:hidden;">${origAvatarHtml}</div>
+                        <div class="post-author-info">
+                            <h4>${esc(origAuthorName)}</h4>
+                            <span>${esc(origDateLabel)}</span>
+                        </div>
+                        <button type="button" class="follow-btn${origIsFollowing ? ' following' : ''}" data-author="${esc(origAuthorName)}"${origAuthorId ? ` data-author-id="${esc(origAuthorId)}"` : ''} onclick="toggleFollow(this)">${origIsFollowing ? 'Supporting...' : '+ SUPPORT'}</button>
+                    </div>
+                    <div class="repost-origin-content">
+                        ${origTextHtml}
+                        ${origMediaHtml}
+                    </div>
+                </div>
+                <div class="post-actions">
+                    <div class="action-group-left">
+                        <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">0</span></button>
+                        <button class="action-btn" onclick="openPostComments(this.closest('.social-post-card'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">0</span></button>
+                        <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">0</span></button>
+                    </div>
+                    <div class="action-group-right">
+                        <button class="action-btn" onclick="handlePostContactAction('phone', this)" title="Phone"><i class="fa-solid fa-phone"></i></button>
+                        <button class="action-btn" onclick="handlePostContactAction('email', this)" title="Mail"><i class="fa-solid fa-envelope"></i></button>
+                        <button class="action-btn" onclick="handlePostContactAction('location', this)" title="Location"><i class="fa-solid fa-location-dot"></i></button>
+                        <button class="action-btn" onclick="handlePostContactAction('whatsapp', this)" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
+                        <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
+                        <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                    </div>
+                </div>
+            `;
+            return card;
+        }
+
         function toggleRepost(btn) {
             if (!requireRegistrationForPostAction()) return;
             const count = btn.querySelector('.action-count');
@@ -615,21 +911,135 @@
                 store.posts[key].repostCount = count.textContent;
                 saveSocialStore(store);
 
-                const postId = post.dataset.postId;
-                if (nextReposted && postId && UUID_REGEX.test(postId)) {
-                    fetch(`/api/posts/${postId}/share`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        credentials: 'include',
-                        body: JSON.stringify({ share_type: 'repost' })
-                    }).catch(() => {});
+                const origPostId = String(post.dataset.repostedPostId || post.dataset.postId || '').trim();
+                const originKey = origPostId || key;
+                const me = getCurrentUserRepostIdentity();
+
+                if (nextReposted) {
+                    const insertedCards = [];
+                    ['userFeed', 'visitorFeed', 'socialFeed'].forEach((feedId) => {
+                        const feedEl = document.getElementById(feedId);
+                        if (!feedEl) return;
+                        const already = Array.from(feedEl.querySelectorAll('.social-post-card')).find((c) => {
+                            const cOrig = String(c.dataset.repostedPostId || '').trim();
+                            const cKey = String(c.dataset.repostedOriginKey || '').trim();
+                            const cAuthor = String(c.dataset.authorId || '').trim();
+                            return (cKey && cKey === originKey) || (origPostId && cOrig === origPostId && (!me.id || !cAuthor || cAuthor === me.id));
+                        });
+                        if (already) return;
+                        const newCard = buildRepostCardFromSource(post, origPostId, originKey);
+                        newCard.style.display = 'flex';
+                        feedEl.prepend(newCard);
+                        insertedCards.push(newCard);
+                    });
+
+                    if (origPostId && UUID_REGEX.test(origPostId)) {
+                        const rawTypes = String(post.dataset.types || post.dataset.type || 'text')
+                            .split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+                        const validTypes = ['text', 'image', 'video', 'audio', 'file', 'service', 'product', 'vacancy', 'job', 'poll'];
+                        const primaryType = rawTypes.find(t => validTypes.includes(t)) || 'text';
+                        const typesList = rawTypes.length ? rawTypes : [primaryType];
+
+                        fetch(`/api/posts/${origPostId}/share`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'include',
+                            body: JSON.stringify({ share_type: 'repost' })
+                        })
+                        .then(res => res.ok ? res.json().catch(() => null) : null)
+                        .then(json => {
+                            if (typeof json?.repost_count === 'number') {
+                                const formatted = formatCommentCount(json.repost_count);
+                                document.querySelectorAll(`.social-post-card[data-post-id="${origPostId}"]`).forEach(c => {
+                                    const rb = Array.from(c.querySelectorAll('.action-btn')).find(b => b.querySelector('i.fa-retweet'));
+                                    const rc = rb?.querySelector('.action-count');
+                                    if (rc) rc.textContent = formatted;
+                                    if (rb) rb.classList.add('reposted');
+                                });
+                                const s = loadSocialStore();
+                                s.posts[key] = s.posts[key] || {};
+                                s.posts[key].reposted = true;
+                                s.posts[key].repostCount = formatted;
+                                saveSocialStore(s);
+                            }
+                        })
+                        .catch(() => {});
+
+                        fetch('/api/posts', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'include',
+                            body: JSON.stringify({
+                                type: primaryType,
+                                types: typesList,
+                                content: '',
+                                media_url: null,
+                                visibility: 'public',
+                                reposted_post_id: origPostId
+                            })
+                        })
+                        .then(res => {
+                            if (res.status === 401) {
+                                window.location.href = '/login?type=personal&register=true';
+                                return null;
+                            }
+                            return res.ok ? res.json().catch(() => null) : null;
+                        })
+                        .then(json => {
+                            const createdId = json?.data?.id;
+                            if (!createdId) return;
+                            insertedCards.forEach(c => {
+                                c.dataset.postId = String(createdId);
+                                c.dataset.dbSynced = 'true';
+                            });
+                        })
+                        .catch(() => {});
+                    }
+                } else {
+                    ['userFeed', 'visitorFeed', 'socialFeed'].forEach((feedId) => {
+                        const feedEl = document.getElementById(feedId);
+                        if (!feedEl) return;
+                        feedEl.querySelectorAll('.social-post-card').forEach((c) => {
+                            const cOrig = String(c.dataset.repostedPostId || '').trim();
+                            const cKey = String(c.dataset.repostedOriginKey || '').trim();
+                            const cAuthor = String(c.dataset.authorId || '').trim();
+                            if ((cKey && cKey === originKey) || (origPostId && cOrig === origPostId && (!me.id || !cAuthor || cAuthor === me.id))) {
+                                c.remove();
+                            }
+                        });
+                    });
+                    if (origPostId && UUID_REGEX.test(origPostId)) {
+                        fetch(`/api/posts/${origPostId}/share`, {
+                            method: 'DELETE',
+                            credentials: 'include'
+                        })
+                        .then(res => res.ok ? res.json().catch(() => null) : null)
+                        .then(json => {
+                            if (typeof json?.repost_count === 'number') {
+                                const formatted = formatCommentCount(json.repost_count);
+                                document.querySelectorAll(`.social-post-card[data-post-id="${origPostId}"]`).forEach(c => {
+                                    const rb = Array.from(c.querySelectorAll('.action-btn')).find(b => b.querySelector('i.fa-retweet'));
+                                    const rc = rb?.querySelector('.action-count');
+                                    if (rc) rc.textContent = formatted;
+                                    if (rb) rb.classList.remove('reposted');
+                                });
+                                const s = loadSocialStore();
+                                s.posts[key] = s.posts[key] || {};
+                                s.posts[key].reposted = false;
+                                s.posts[key].repostCount = formatted;
+                                saveSocialStore(s);
+                            }
+                        })
+                        .catch(() => {});
+                    }
                 }
             }
         }
 
         function getFollowButtonTargetKey(btn) {
+            const header = btn?.closest('.post-header');
             const post = btn?.closest('.social-post-card');
-            const author = (post?.querySelector('.post-author-info h4')?.textContent || btn?.dataset?.author || '').trim();
+            const author = (header?.querySelector('.post-author-info h4')?.textContent || post?.querySelector('.post-author-info h4')?.textContent || btn?.dataset?.author || '').trim();
             return author.toLowerCase();
         }
 
@@ -686,14 +1096,16 @@
 
         async function toggleFollow(btn) {
             const post = btn?.closest('.social-post-card');
+            const header = btn?.closest('.post-header');
+            const isNestedOrigin = Boolean(header?.classList.contains('repost-origin-header'));
             const activeIdentity = typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity() : null;
             const activeUid = activeIdentity?.id || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : null);
-            const postAuthorId = String(post?.dataset?.authorId || post?.dataset?.userId || '').trim();
+            const postAuthorId = String(btn?.dataset?.authorId || header?.dataset?.authorId || (!isNestedOrigin ? (post?.dataset?.authorId || post?.dataset?.userId) : '') || '').trim();
             const activeName = String(activeIdentity?.display_name || activeIdentity?.username || '').trim().toLowerCase();
-            const postAuthorName = (post?.querySelector('.post-author-info h4')?.textContent || btn?.dataset?.author || '').trim().toLowerCase();
+            const postAuthorName = (header?.querySelector('.post-author-info h4')?.textContent || post?.querySelector('.post-author-info h4')?.textContent || btn?.dataset?.author || '').trim().toLowerCase();
             const isOwnPost = Boolean(
                 (activeUid && postAuthorId && activeUid === postAuthorId) ||
-                (post && (post.closest('#userFeed') || post.closest('#workerUserFeed'))) ||
+                (!isNestedOrigin && post && (post.closest('#userFeed') || post.closest('#workerUserFeed'))) ||
                 (activeUid && activeName && postAuthorName && activeName === postAuthorName && !postAuthorId)
             );
             if (isOwnPost) {
@@ -814,9 +1226,13 @@
                         if (count && saved.likeCount !== undefined) count.textContent = saved.likeCount;
                     }
                     const commentBtn = getPostCommentButton(post);
-                    if (commentBtn && saved.commentCount !== undefined) {
+                    if (commentBtn && (Array.isArray(saved.comments) || saved.commentCount !== undefined)) {
                         const count = commentBtn.querySelector('.action-count');
-                        if (count) count.textContent = saved.commentCount;
+                        if (count) {
+                            count.textContent = Array.isArray(saved.comments)
+                                ? formatCommentCount(countCommentsRecursive(saved.comments))
+                                : saved.commentCount;
+                        }
                     }
                     const shareBtn = Array.from(post.querySelectorAll('.action-btn')).find(b => b.querySelector('i.fa-paper-plane'));
                     if (shareBtn && saved.shareCount !== undefined) {
@@ -899,7 +1315,7 @@
         }
 
         // ── PROFILE / FEED TOGGLE LOGIC ──
-        let activeView = 'home'; // 'home', 'user', or 'company'
+        let activeView = 'home'; // 'home' or 'user'
 
 
         function syncUserCategoryHeaderHeight() {
@@ -944,14 +1360,6 @@
                 syncUserCategoryHeaderHeight();
                 window.scrollTo(0, 0);
             }
-        }
-
-        function toggleCompanyPage() {
-            return;
-        }
-
-        function switchCompanyCategory() {
-            return;
         }
 
         function switchUserCategory(category, element) {
@@ -1024,25 +1432,6 @@
                 return;
             }
         }
-
-        function filterPersonalTab(type, element) {
-            document.querySelectorAll('#personalProfilePage .profile-tab-btn').forEach(btn => btn.classList.remove('active'));
-            if (element) element.classList.add('active');
-
-            const activeDivisionFeed = document.getElementById('softwareSection')?.style.display !== 'none' ?
-                document.getElementById('softwareFeed') :
-                document.getElementById('edutechFeed');
-
-            const posts = activeDivisionFeed.querySelectorAll('.social-post-card');
-            posts.forEach(post => {
-                if (postCardMatchesType(post, type)) {
-                    post.style.display = 'flex';
-                } else {
-                    post.style.display = 'none';
-                }
-            });
-        }
-
 
         function closeAllAppOverlaysForFooter() {
             document.body.classList.remove('viewing-other-profile');
@@ -1343,10 +1732,7 @@
             let activeFeedSelector = '#socialFeed';
             if (activeView === 'user') {
                 activeFeedSelector = '#userFeed';
-            } else if (activeView === 'company') {
-                activeFeedSelector = document.getElementById('softwareSection')?.style.display !== 'none' ?
-                    '#softwareFeed' :
-                    '#edutechFeed';
+
             }
 
             const feedContainer = document.querySelector(activeFeedSelector);
@@ -1378,57 +1764,32 @@
             });
         }
 
-        // Helper to bind click and touch events on cards when in matrix grid mode
-        function bindMatrixClickHandlers(container) {
-            container.querySelectorAll('.social-post-card').forEach(card => {
-                // Clear any existing listeners to prevent duplication
-                card.onclick = null;
-                card.ontouchend = null;
-
-                // Handle both normal clicks and mobile taps
-                const triggerOpen = (e) => {
-                    if (container.classList.contains('matrix-grid')) {
-                        if (e.target.closest('.profile-feed-media-editor, .profile-feed-caption')) return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openFullScreenViewer(card);
-                    }
-                };
-
-                card.onclick = triggerOpen;
-                card.ontouchend = triggerOpen;
-            });
+        // Delegated click handler for matrix grid items AND clicking any image/video inside normal feed posts
+        if (!window.__infinityMatrixClickDelegated) {
+            window.__infinityMatrixClickDelegated = true;
+            document.addEventListener('click', (e) => {
+                const mediaTarget = e.target?.closest?.('.social-post-card .post-media-container img, .social-post-card .post-media-container video');
+                const matrixCard = e.target?.closest?.('.social-feed.matrix-grid .social-post-card');
+                const card = matrixCard || mediaTarget?.closest?.('.social-post-card');
+                if (!card) return;
+                if (e.target.closest('.profile-feed-media-editor, .profile-feed-caption, button, a, input, textarea, select')) return;
+                const hasMedia = Boolean(card.querySelector('.post-media-container img, .post-media-container video, .post-media-container iframe'));
+                if (!hasMedia) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (mediaTarget && mediaTarget.tagName === 'VIDEO') {
+                    try { mediaTarget.pause(); } catch {}
+                }
+                openFullScreenViewer(card);
+            }, true);
         }
 
-        // ── UPDATED FULL SCREEN MEDIA RENDERER FOR IMAGES & VIDEOS ──
-        function renderFullScreenMedia() {
-            const container = document.getElementById('fullScreenContent');
-            if (mediaListItems.length === 0 || currentMediaIndex < 0) return;
-
-            const card = mediaListItems[currentMediaIndex];
-            renderFullScreenActionRail(card);
-            const img = card.querySelector('img');
-            const video = card.querySelector('video');
-
-            container.innerHTML = '';
-
-            if (img) {
-                const newImg = document.createElement('img');
-                newImg.src = img.src;
-                newImg.style.cssText = 'width: 100%; height: 100%; object-fit: contain;';
-                container.appendChild(newImg);
-            } else if (video) {
-                const source = video.querySelector('source');
-                const videoSrc = source ? source.src : video.src;
-
-                const newVideo = document.createElement('video');
-                newVideo.src = videoSrc;
-                newVideo.controls = true;
-                newVideo.autoplay = true;
-                newVideo.playsInline = true;
-                newVideo.style.cssText = 'width: 100%; height: 100%; object-fit: contain;';
-                container.appendChild(newVideo);
-            }
+        function bindMatrixClickHandlers(container) {
+            if (!container) return;
+            container.querySelectorAll('.social-post-card').forEach(card => {
+                card.onclick = null;
+                card.ontouchend = null;
+            });
         }
         let isMarketOpen = false;
         let isJobsOpen = false;
@@ -1866,10 +2227,7 @@
             let activeFeed;
             if (activeView === 'user') {
                 activeFeed = document.getElementById('userFeed');
-            } else if (activeView === 'company') {
-                activeFeed = document.getElementById('softwareSection')?.style.display !== 'none' ?
-                    document.getElementById('softwareFeed') :
-                    document.getElementById('edutechFeed');
+
             } else {
                 activeFeed = document.getElementById('socialFeed');
             }
@@ -1902,15 +2260,6 @@
             toggleUserPage();
         }
 
-        function toggleCompanyPageFromMarket() {
-            isMarketOpen = false;
-            isJobsOpen = false;
-            document.getElementById('marketMatrixPage').style.display = 'none';
-            const _jp = document.getElementById('jobsMatrixPage'); if (_jp) _jp.style.display = 'none';
-            document.getElementById('socialMediaPage').style.display = 'flex';
-            toggleCompanyPage();
-        }
-
         let currentMediaIndex = 0;
         let mediaListItems = [];
         let touchStartY = 0;
@@ -1919,45 +2268,50 @@
             let activeFeed = clickedCard.closest('.social-feed');
             if (!activeFeed && activeView === 'user') {
                 activeFeed = document.getElementById('userFeed');
-            } else if (!activeFeed && activeView === 'company') {
-                activeFeed = document.getElementById('softwareSection')?.style.display !== 'none' ?
-                    document.getElementById('softwareFeed') :
-                    document.getElementById('edutechFeed');
+
             } else if (!activeFeed) {
                 activeFeed = document.getElementById('socialFeed');
             }
 
             if (!activeFeed) return;
 
-            mediaListItems = Array.from(activeFeed.querySelectorAll('.social-post-card')).filter(card => card.style.display !== 'none');
+            mediaListItems = Array.from(activeFeed.querySelectorAll('.social-post-card')).filter(card => {
+                if (card.style.display === 'none') return false;
+                if (window.getComputedStyle(card).display === 'none') return false;
+                return Boolean(card.querySelector('.post-media-container img, .post-media-container video, .post-media-container iframe'));
+            });
             currentMediaIndex = mediaListItems.indexOf(clickedCard);
 
             if (currentMediaIndex < 0 && mediaListItems.length > 0) {
                 currentMediaIndex = 0;
             }
+            if (mediaListItems.length === 0) return;
 
             renderFullScreenMedia();
 
             const viewer = document.getElementById('fullScreenViewer');
             viewer.style.display = 'flex';
+            viewer.style.touchAction = 'none';
+            viewer.ontouchstart = null;
+            viewer.ontouchend = null;
+            document.body.style.overflow = 'hidden';
+        }
 
-            // Attach clean touch and wheel listeners directly when open
-            viewer.ontouchstart = (e) => {
-                touchStartY = e.touches[0].clientY;
-            };
-
-            viewer.ontouchend = (e) => {
-                let touchEndY = e.changedTouches[0].clientY;
-                let diff = touchStartY - touchEndY;
-
-                if (diff > 40) {
-                    // Swiped Up -> Next item
-                    nextMediaItem();
-                } else if (diff < -40) {
-                    // Swiped Down -> Previous item or close
-                    prevMediaItem();
-                }
-            };
+        function updateFullScreenNavButtons() {
+            const prevBtn = document.getElementById('fullScreenPrevBtn');
+            const nextBtn = document.getElementById('fullScreenNextBtn');
+            if (prevBtn) {
+                const atStart = currentMediaIndex <= 0;
+                prevBtn.disabled = atStart;
+                prevBtn.style.opacity = atStart ? '0.45' : '1';
+                prevBtn.style.cursor = atStart ? 'not-allowed' : 'pointer';
+            }
+            if (nextBtn) {
+                const atEnd = currentMediaIndex >= mediaListItems.length - 1;
+                nextBtn.disabled = atEnd;
+                nextBtn.style.opacity = atEnd ? '0.45' : '1';
+                nextBtn.style.cursor = atEnd ? 'not-allowed' : 'pointer';
+            }
         }
 
         function nextMediaItem() {
@@ -1971,35 +2325,49 @@
             if (currentMediaIndex > 0) {
                 currentMediaIndex--;
                 renderFullScreenMedia();
-            } else {
-                closeFullScreenViewer();
             }
         }
 
         function renderFullScreenMedia() {
             const container = document.getElementById('fullScreenContent');
-            if (mediaListItems.length === 0 || currentMediaIndex < 0) return;
+            if (!container || mediaListItems.length === 0 || currentMediaIndex < 0) return;
+
+            const prevVid = container.querySelector('video');
+            if (prevVid) { try { prevVid.pause(); } catch {} }
 
             const card = mediaListItems[currentMediaIndex];
             renderFullScreenActionRail(card);
-            const img = card.querySelector('img');
-            const video = card.querySelector('video');
+            updateFullScreenNavButtons();
+
+            const mediaScope = card.querySelector('.post-media-container') || card;
+            const img = mediaScope.querySelector('img');
+            const video = mediaScope.querySelector('video');
+            const iframe = mediaScope.querySelector('iframe');
+            const preferVideo = String(card.dataset.type || '').toLowerCase() === 'video' || Boolean(video || iframe);
 
             container.innerHTML = '';
 
-            if (img) {
-                const newImg = document.createElement('img');
-                newImg.src = img.src;
-                newImg.style.cssText = 'width: 100%; height: 100%; object-fit: contain;';
-                container.appendChild(newImg);
-            } else if (video) {
+            if (preferVideo && video) {
                 const newVideo = document.createElement('video');
                 const source = video.querySelector('source');
                 newVideo.src = source ? source.src : video.src;
                 newVideo.controls = true;
                 newVideo.autoplay = true;
+                newVideo.playsInline = true;
                 newVideo.style.cssText = 'width: 100%; height: 100%; object-fit: contain;';
                 container.appendChild(newVideo);
+            } else if (preferVideo && iframe) {
+                const newIframe = document.createElement('iframe');
+                newIframe.src = iframe.src;
+                newIframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+                newIframe.allowFullscreen = true;
+                newIframe.style.cssText = 'width: 100%; max-width: 900px; aspect-ratio: 16/9; border: 0;';
+                container.appendChild(newIframe);
+            } else if (img) {
+                const newImg = document.createElement('img');
+                newImg.src = img.src;
+                newImg.style.cssText = 'width: 100%; height: 100%; object-fit: contain;';
+                container.appendChild(newImg);
             }
         }
 
@@ -2032,25 +2400,21 @@
 
         function closeFullScreenViewer() {
             const viewer = document.getElementById('fullScreenViewer');
+            const content = document.getElementById('fullScreenContent');
+            const vid = content?.querySelector('video');
+            if (vid) { try { vid.pause(); } catch {} }
             viewer.style.display = 'none';
-            document.getElementById('fullScreenContent').innerHTML = '';
-            document.getElementById('fullScreenActionRail').replaceChildren();
+            if (content) content.innerHTML = '';
+            document.getElementById('fullScreenActionRail')?.replaceChildren();
+            document.body.style.overflow = '';
         }
 
-        // Global Mouse Wheel Listener for Desktop
-        window.addEventListener('wheel', (e) => {
-            const viewer = document.getElementById('fullScreenViewer');
-            if (viewer && viewer.style.display === 'flex') {
-                e.preventDefault(); // Prevent background body scroll
-                if (e.deltaY > 0) {
-                    nextMediaItem();
-                } else {
-                    prevMediaItem();
-                }
-            }
-        }, {
-            passive: false
-        });
+        window.openFullScreenViewer = openFullScreenViewer;
+        window.nextMediaItem = nextMediaItem;
+        window.prevMediaItem = prevMediaItem;
+        window.closeFullScreenViewer = closeFullScreenViewer;
+
+
 
         function filterJobsFeed(element) {
             setHomeFeedFloatingActionsVisible(false);
@@ -2080,10 +2444,7 @@
             let activeFeedSelector = '#socialFeed';
             if (activeView === 'user') {
                 activeFeedSelector = '#userFeed';
-            } else if (activeView === 'company') {
-                activeFeedSelector = document.getElementById('softwareSection')?.style.display !== 'none' ?
-                    '#softwareFeed' :
-                    '#edutechFeed';
+
             }
 
             const feedContainer = document.querySelector(activeFeedSelector);
@@ -2203,8 +2564,18 @@
         function openPostCreatorModal() {
             window.populatePostAuthorSelector();
             editingSocialPostCard = null;
+            newPostUploadedImageUrls = [];
+            newPostImageUploadInProgress = false;
+            if (typeof renderNewPostImagePreviews === 'function') renderNewPostImagePreviews('');
             document.getElementById('newPostType').disabled = false;
             resetAdditionalPostTypes();
+            const _t = document.getElementById('newPostItemTitle');
+            const _s = document.getElementById('newPostItemSubtitle');
+            const _d = document.getElementById('newPostItemDescription');
+            if (_t) _t.value = '';
+            if (_s) _s.value = '';
+            if (_d) _d.value = '';
+            if (typeof window.toggleNewPostMediaInputs === 'function') window.toggleNewPostMediaInputs();
             document.getElementById('submitSocialPostButton').textContent = 'Publish Post';
             document.getElementById('postCreatorModal').style.display = 'flex';
         }
@@ -2323,12 +2694,18 @@
             });
         };
 
+        const DEFAULT_INFINITY_CONTACT = {
+            phone: '9963935878',
+            email: 'universalcompanyteam@gmail.com',
+            location: 'https://maps.app.goo.gl/6jHiViFsWVCJn2sw6'
+        };
+
         window.openProfileContactRedirect = function (kind, rawValue) {
-            const val = String(rawValue || '').trim();
+            let val = String(rawValue || '').trim();
             if (!val) {
-                const label = kind === 'phone' ? 'Phone number' : (kind === 'email' ? 'Mail' : 'Location');
-                alert(label + ' not added by this account yet.');
-                return;
+                val = kind === 'phone'
+                    ? DEFAULT_INFINITY_CONTACT.phone
+                    : (kind === 'email' ? DEFAULT_INFINITY_CONTACT.email : DEFAULT_INFINITY_CONTACT.location);
             }
             if (kind === 'phone') {
                 window.location.href = 'tel:' + val.replace(/\s+/g, '');
@@ -2343,22 +2720,22 @@
         };
 
         window.handlePostContactAction = async function (kind, btnEl) {
-            const card = btnEl?.closest('.social-post-card');
+            const card = btnEl?.closest('.post-comment, .social-post-card');
             if (!card) return;
             let phone = String(card.dataset.authorPhone || '').trim();
             let email = String(card.dataset.authorEmail || '').trim();
             let loc = String(card.dataset.authorLocation || '').trim();
             const _wpOverlay = document.getElementById('workerProfileOverlay'); const _wpActiveId = (_wpOverlay && _wpOverlay.style.display !== 'none') ? _wpOverlay.dataset?.activeAuthorId : ''; const authorId = String(card.dataset.authorId || card.dataset.userId || _wpActiveId || document.getElementById('authorProfileOverlay')?.dataset?.activeAuthorId || '').trim();
 
-            if (!phone && !email && !loc && authorId && UUID_REGEX.test(authorId)) {
+            if ((!phone || !email || !loc) && authorId && UUID_REGEX.test(authorId)) {
                 try {
                     const res = await fetch('/api/profile/contact?user_id=' + encodeURIComponent(authorId), { credentials: 'include', cache: 'no-store' });
                     if (res.ok) {
                         const j = await res.json();
                         if (j?.success && j.data) {
-                            phone = String(j.data.contact_phone || '').trim();
-                            email = String(j.data.contact_email || '').trim();
-                            loc = String(j.data.contact_location || '').trim();
+                            if (!phone && j.data.contact_phone) phone = String(j.data.contact_phone).trim();
+                            if (!email && j.data.contact_email) email = String(j.data.contact_email).trim();
+                            if (!loc && j.data.contact_location) loc = String(j.data.contact_location).trim();
                             card.dataset.authorPhone = phone;
                             card.dataset.authorEmail = email;
                             card.dataset.authorLocation = loc;
@@ -2367,20 +2744,20 @@
                 } catch {}
             }
 
+            if (!phone) phone = DEFAULT_INFINITY_CONTACT.phone;
+            if (!email) email = DEFAULT_INFINITY_CONTACT.email;
+            if (!loc) loc = DEFAULT_INFINITY_CONTACT.location;
+
             if (kind === 'phone') {
-                if (!phone) { alert('Phone number not added by this account yet.'); return; }
                 window.location.href = 'tel:' + phone.replace(/\s+/g, '');
             } else if (kind === 'email') {
-                if (!email) { alert('Mail not added by this account yet.'); return; }
                 window.location.href = 'mailto:' + email;
             } else if (kind === 'location') {
-                if (!loc) { alert('Location not added by this account yet.'); return; }
                 const mapUrl = /^https?:\/\//i.test(loc)
                     ? loc
                     : ('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(loc));
                 window.open(mapUrl, '_blank', 'noopener,noreferrer');
             } else if (kind === 'whatsapp') {
-                if (!phone) { alert('WhatsApp number not added by this account yet.'); return; }
                 const rawDigits = phone.replace(/[^0-9]/g, '');
                 if (!rawDigits) { alert('WhatsApp number not valid.'); return; }
                 const digits = rawDigits.length === 10 ? ('91' + rawDigits) : rawDigits;
@@ -2454,6 +2831,13 @@
                 }
                 const saved = json.data || { contact_phone: phone, contact_email: email, contact_location: loc };
                 window.applyProfileContactToDom(saved);
+                if (activeProfileContactCtx.userId) {
+                    document.querySelectorAll(`.social-post-card[data-author-id="${activeProfileContactCtx.userId}"]`).forEach(c => {
+                        c.dataset.authorPhone = saved.contact_phone || '';
+                        c.dataset.authorEmail = saved.contact_email || '';
+                        c.dataset.authorLocation = saved.contact_location || '';
+                    });
+                }
                 try {
                     const parsed = JSON.parse(localStorage.getItem('userData') || 'null');
                     if (parsed?.profile) {
@@ -2632,8 +3016,12 @@
                 rm.style.cssText = 'background:none;border:none;color:#e9d5ff;cursor:pointer;font-size:0.95rem;line-height:1;padding:0;';
                 rm.onclick = () => {
                     selectedExtraPostTypes = selectedExtraPostTypes.filter(x => x !== t);
-                    renderSelectedPostTypeChips();
-                    renderAdditionalPostTypesPickerOptions();
+                    if (typeof window.toggleNewPostMediaInputs === 'function') {
+                        window.toggleNewPostMediaInputs();
+                    } else {
+                        renderSelectedPostTypeChips();
+                        renderAdditionalPostTypesPickerOptions();
+                    }
                 };
                 chip.append(txt, rm);
                 chipsEl.appendChild(chip);
@@ -2665,8 +3053,12 @@
                     } else {
                         selectedExtraPostTypes.push(val);
                     }
-                    renderSelectedPostTypeChips();
-                    renderAdditionalPostTypesPickerOptions();
+                    if (typeof window.toggleNewPostMediaInputs === 'function') {
+                        window.toggleNewPostMediaInputs();
+                    } else {
+                        renderSelectedPostTypeChips();
+                        renderAdditionalPostTypesPickerOptions();
+                    }
                 };
                 pickerEl.appendChild(btn);
             });
@@ -2691,12 +3083,33 @@
             const audWrap = document.getElementById('newPostAudioUploadWrap');
             const fileWrap = document.getElementById('newPostFileUploadWrap');
             const urlWrap = document.getElementById('newPostMediaUrlWrap');
+            const textWrap = document.getElementById('newPostTextWrap');
+            const catalogWrap = document.getElementById('newPostCatalogItemWrap');
+            const titleInput = document.getElementById('newPostItemTitle');
+            const subInput = document.getElementById('newPostItemSubtitle');
             if (!typeEl || !imgWrap || !urlWrap) return;
             const val = typeEl.value;
             const isVideo = val === 'video';
             const isAudio = val === 'audio';
             const isFile = val === 'file';
             const isText = val === 'text';
+            const combinedTypes = [val, ...(Array.isArray(selectedExtraPostTypes) ? selectedExtraPostTypes : [])];
+            const firstCatalogType = combinedTypes.find(t => ['product', 'service', 'vacancy'].includes(t));
+            const isCatalogItem = Boolean(firstCatalogType);
+            if (textWrap) textWrap.style.display = isCatalogItem ? 'none' : 'block';
+            if (catalogWrap) catalogWrap.style.display = isCatalogItem ? 'flex' : 'none';
+            if (isCatalogItem && titleInput && subInput) {
+                if (firstCatalogType === 'product') {
+                    titleInput.placeholder = 'e.g. Water Pump 1HP';
+                    subInput.placeholder = 'e.g. Product • ₹4,500';
+                } else if (firstCatalogType === 'service') {
+                    titleInput.placeholder = 'e.g. Electrical Fitting';
+                    subInput.placeholder = 'e.g. Service • ₹500';
+                } else if (firstCatalogType === 'vacancy') {
+                    titleInput.placeholder = 'e.g. Store Helper';
+                    subInput.placeholder = 'e.g. Salary: ₹12,000 / month';
+                }
+            }
             imgWrap.style.display = (isText || isVideo || isAudio || isFile) ? 'none' : 'block';
             if (vidWrap) vidWrap.style.display = isVideo ? 'block' : 'none';
             if (audWrap) audWrap.style.display = isAudio ? 'block' : 'none';
@@ -2849,20 +3262,96 @@
             }
         };
 
-        window.handleNewPostImageUpload = async function (input) {
-            const file = input?.files && input.files[0];
-            if (!file) return;
+        let newPostUploadedImageUrls = [];
+        let newPostImageUploadInProgress = false;
+
+        function renderNewPostImagePreviews(statusText) {
             const preview = document.getElementById('newPostImagePreview');
             const urlInput = document.getElementById('newPostMediaUrl');
-            if (preview) {
-                preview.style.display = 'block';
-                preview.innerHTML = '<span style="font-size:0.8rem;color:#00f0ff;">Uploading image...</span>';
+            if (!preview) return;
+            if (urlInput) {
+                urlInput.value = newPostUploadedImageUrls[0] || '';
             }
-            const url = await window.uploadImageToImgBB(file, 'works');
-            if (urlInput) urlInput.value = url;
-            if (preview && url) {
-                preview.style.display = 'block';
-                preview.innerHTML = `<img src="${url}" alt="Uploaded preview" style="width:100%;max-height:180px;object-fit:cover;border-radius:8px;border:1px solid #333;">`;
+            if (newPostUploadedImageUrls.length === 0 && !statusText) {
+                preview.style.display = 'none';
+                preview.innerHTML = '';
+                return;
+            }
+            preview.style.display = 'block';
+            const cardsHtml = newPostUploadedImageUrls.map((url, idx) => `
+                <div style="position:relative;border-radius:8px;overflow:hidden;border:1px solid #333;background:#0b0f17;aspect-ratio:1/1;">
+                    <img src="${escapeHtml(url)}" alt="Uploaded preview ${idx + 1}" style="width:100%;height:100%;object-fit:cover;display:block;">
+                    <button type="button" onclick="removeNewPostUploadedImage(${idx})" title="Remove image" aria-label="Remove image" style="position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:none;background:rgba(0,0,0,0.75);color:#fff;font-size:13px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;">&times;</button>
+                </div>
+            `).join('');
+            const gridHtml = newPostUploadedImageUrls.length > 0
+                ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;width:100%;">${cardsHtml}</div>`
+                : '';
+            const countNote = newPostUploadedImageUrls.length > 1
+                ? `<div style="margin-top:6px;font-size:0.78rem;color:#00ff66;">${newPostUploadedImageUrls.length} images selected — each image will publish as a separate post.</div>`
+                : '';
+            const statusHtml = statusText
+                ? `<div style="margin-top:6px;font-size:0.8rem;color:#00f0ff;">${escapeHtml(statusText)}</div>`
+                : '';
+            preview.innerHTML = gridHtml + countNote + statusHtml;
+        }
+
+        window.removeNewPostUploadedImage = function (index) {
+            if (index < 0 || index >= newPostUploadedImageUrls.length) return;
+            newPostUploadedImageUrls.splice(index, 1);
+            renderNewPostImagePreviews('');
+            const submitBtn = document.getElementById('submitSocialPostButton');
+            if (submitBtn && !editingSocialPostCard && !newPostImageUploadInProgress) {
+                submitBtn.textContent = newPostUploadedImageUrls.length > 1
+                    ? `Publish ${newPostUploadedImageUrls.length} Posts`
+                    : 'Publish Post';
+            }
+        };
+
+        window.handleNewPostImageUpload = async function (input) {
+            const files = Array.from(input?.files || []);
+            if (!files.length) return;
+            if (editingSocialPostCard) {
+                const file = files[0];
+                const preview = document.getElementById('newPostImagePreview');
+                const urlInput = document.getElementById('newPostMediaUrl');
+                if (preview) {
+                    preview.style.display = 'block';
+                    preview.innerHTML = '<span style="font-size:0.8rem;color:#00f0ff;">Uploading image...</span>';
+                }
+                const url = await window.uploadImageToImgBB(file, 'works');
+                if (urlInput) urlInput.value = url;
+                if (preview && url) {
+                    preview.style.display = 'block';
+                    preview.innerHTML = `<img src="${escapeHtml(url)}" alt="Uploaded preview" style="width:100%;height:auto;display:block;border-radius:8px;border:1px solid #333;">`;
+                }
+                return;
+            }
+
+            const submitBtn = document.getElementById('submitSocialPostButton');
+            newPostImageUploadInProgress = true;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Uploading images...';
+            }
+            try {
+                for (let i = 0; i < files.length; i++) {
+                    renderNewPostImagePreviews(`Uploading image ${i + 1} of ${files.length}...`);
+                    const url = await window.uploadImageToImgBB(files[i], 'works');
+                    if (url) {
+                        newPostUploadedImageUrls.push(url);
+                    }
+                }
+                renderNewPostImagePreviews('');
+            } finally {
+                newPostImageUploadInProgress = false;
+                if (input) input.value = '';
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = newPostUploadedImageUrls.length > 1
+                        ? `Publish ${newPostUploadedImageUrls.length} Posts`
+                        : 'Publish Post';
+                }
             }
         };
 
@@ -2883,6 +3372,8 @@
         })();
 
         function closePostCreatorModal() {
+            newPostUploadedImageUrls = [];
+            newPostImageUploadInProgress = false;
             const imgFile = document.getElementById('newPostImageFile');
             const imgPreview = document.getElementById('newPostImagePreview');
             if (imgFile) imgFile.value = '';
@@ -2895,6 +3386,12 @@
             if (vidPreview) vidPreview.innerHTML = '';
             if (vidUrlInput) vidUrlInput.value = '';
             if (vidUrlRow) vidUrlRow.style.display = 'none';
+            const _t = document.getElementById('newPostItemTitle');
+            const _s = document.getElementById('newPostItemSubtitle');
+            const _d = document.getElementById('newPostItemDescription');
+            if (_t) _t.value = '';
+            if (_s) _s.value = '';
+            if (_d) _d.value = '';
             document.getElementById('postCreatorModal').style.display = 'none';
             editingSocialPostCard = null;
             document.getElementById('newPostType').disabled = false;
@@ -2908,8 +3405,15 @@
             editingSocialPostCard = post;
             document.getElementById('newPostType').value = post.dataset.type;
             document.getElementById('newPostType').disabled = true;
+            if (typeof window.toggleNewPostMediaInputs === 'function') window.toggleNewPostMediaInputs();
             document.getElementById('newPostAuthor').value = post.dataset.postAuthor || '';
             document.getElementById('newPostText').value = post.dataset.postCaption || '';
+            const _t = document.getElementById('newPostItemTitle');
+            const _s = document.getElementById('newPostItemSubtitle');
+            const _d = document.getElementById('newPostItemDescription');
+            if (_t) _t.value = post.dataset.itemTitle || (post.dataset.postCaption || '').split(/\r?\n/)[0] || '';
+            if (_s) _s.value = post.dataset.itemSubtitle || '';
+            if (_d) _d.value = post.dataset.itemDescription || post.dataset.postCaption || '';
             document.getElementById('newPostMediaUrl').value = post.dataset.postMediaUrl || '';
             document.getElementById('submitSocialPostButton').textContent = 'Save Changes';
             document.getElementById('postCreatorModal').style.display = 'flex';
@@ -2994,6 +3498,7 @@
 
         // Build and Insert New Social Post Card Dynamically
         function submitNewSocialPost() {
+            if (newPostImageUploadInProgress) return;
             if (!window.requireInfinityAuthForPost()) return;
             const type = document.getElementById('newPostType').value;
             const authorSelect = document.getElementById('newPostAuthorSelect');
@@ -3010,11 +3515,26 @@
                 } catch {}
             }
             const textEl = document.getElementById('newPostText');
-            const text = textEl.value.trim();
-            const richHtml = textEl.dataset.richHtml || '';
-            const richBg = textEl.dataset.richBg || '';
+            const isCatalogPostType = [type, ...(Array.isArray(selectedExtraPostTypes) ? selectedExtraPostTypes : [])].some(t => ['product', 'service', 'vacancy'].includes(t));
+            const itemTitleEl = document.getElementById('newPostItemTitle');
+            const itemSubtitleEl = document.getElementById('newPostItemSubtitle');
+            const itemDescEl = document.getElementById('newPostItemDescription');
+            const itemTitle = itemTitleEl ? itemTitleEl.value.trim() : '';
+            const itemSubtitle = itemSubtitleEl ? itemSubtitleEl.value.trim() : '';
+            const itemDesc = itemDescEl ? itemDescEl.value.trim() : '';
+            const text = isCatalogPostType
+                ? [itemTitle, itemSubtitle, itemDesc].filter(Boolean).join('\n')
+                : textEl.value.trim();
+            const richHtml = isCatalogPostType ? '' : (textEl.dataset.richHtml || '');
+            const richBg = isCatalogPostType ? '' : (textEl.dataset.richBg || '');
             const mediaUrl = document.getElementById('newPostMediaUrl').value.trim();
-            if (!text && !mediaUrl) {
+            if (isCatalogPostType) {
+                if (!itemTitle) {
+                    alert('Please enter an Item Name / Title.');
+                    itemTitleEl?.focus();
+                    return;
+                }
+            } else if (!text && !mediaUrl) {
                 document.getElementById('newPostText').focus();
                 return;
             }
@@ -3052,13 +3572,35 @@
                 const mediaHtml = getSocialPostMediaHtml(type, mediaUrl);
                 if (mediaHtml) post.querySelector('.post-actions').insertAdjacentHTML('beforebegin', mediaHtml);
 
+                if (isCatalogPostType) {
+                    post.dataset.itemTitle = itemTitle;
+                    post.dataset.itemSubtitle = itemSubtitle;
+                    post.dataset.itemDescription = itemDesc;
+                }
                 const listing = Array.from(document.querySelectorAll('.item-card[data-business-listing-id]'))
                     .find(card => card.dataset.businessListingId === post.dataset.businessListingId);
                 if (listing) {
-                    const title = text.split(/\r?\n/)[0].slice(0, 60) || `${getCategoryTitle(type)} by ${author}`;
-                    const subtitle = `${getCategoryTitle(type)} • Added from home`;
+                    const title = (isCatalogPostType && itemTitle) ? itemTitle : (text.split(/\r?\n/)[0].slice(0, 60) || `${getCategoryTitle(type)} by ${author}`);
+                    const subtitle = (isCatalogPostType && itemSubtitle) ? itemSubtitle : getCategoryTitle(type);
+                    const desc = (isCatalogPostType && itemDesc) ? itemDesc : (text || 'No description added.');
                     const image = mediaUrl || listing.querySelector('.item-card-img').src;
-                    syncBusinessListingEdit(listing, type, title, subtitle, text, image, false);
+                    syncBusinessListingEdit(listing, type, title, subtitle, desc, image, false);
+                    const existingListingId = listing.dataset.businessListingId || '';
+                    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(existingListingId)) {
+                        void fetch('/api/business/catalog', {
+                            method: 'PUT',
+                            credentials: 'include',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                id: existingListingId,
+                                item_type: type,
+                                title,
+                                subtitle,
+                                description: desc,
+                                image_url: image
+                            })
+                        }).catch(() => {});
+                    }
                 }
             } else {
                 const allSelectedTypes = [type, ...selectedExtraPostTypes.filter(t => t && t !== type)];
@@ -3069,36 +3611,90 @@
                         : richHtml)
                     : text;
 
-                const newCard = buildSocialPostCard(type, author, text, mediaUrl);
-                newCard.dataset.types = allSelectedTypes.join(',');
-                const h4El = newCard.querySelector('.post-author-info h4');
-                if (h4El && allSelectedTypes.length > 1) {
-                    const tagsHtml = allSelectedTypes.map(t => `<span style="font-size:0.7rem;color:#00f0ff;">#${escapeHtml(t)}</span>`).join(' ');
-                    h4El.innerHTML = `${escapeHtml(author)} ${tagsHtml}`;
+                const defaultCatalogImages = {
+                    product: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80',
+                    service: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=500&q=80',
+                    vacancy: 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=500&q=80'
+                };
+                let activeCatalogUid = null;
+                try {
+                    const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                    if (ud?.profile?.id) activeCatalogUid = String(ud.profile.id);
+                } catch {}
+                if (!activeCatalogUid && typeof getBusinessCatalogUserId === 'function') {
+                    activeCatalogUid = getBusinessCatalogUserId();
                 }
-                if (richHtml) {
-                    const postTextEl = newCard.querySelector('.post-text');
-                    if (postTextEl) {
-                        postTextEl.innerHTML = richHtml;
-                        if (richBg && richBg.toLowerCase() !== '#ffffff') {
-                            postTextEl.style.backgroundColor = richBg;
-                            postTextEl.style.padding = '10px';
-                            postTextEl.style.color = '#111';
+
+                const isImageCapableType = !['text', 'video', 'audio', 'file'].includes(type);
+                const mediaUrlsToPublish = (isImageCapableType && newPostUploadedImageUrls.length > 0)
+                    ? newPostUploadedImageUrls.slice()
+                    : [mediaUrl || null];
+
+                const savePromises = [];
+                mediaUrlsToPublish.forEach((eachMediaUrl) => {
+                    const currentMediaUrl = eachMediaUrl || '';
+                    const newCard = buildSocialPostCard(type, author, text, currentMediaUrl);
+                    newCard.dataset.types = allSelectedTypes.join(',');
+                    const h4El = newCard.querySelector('.post-author-info h4');
+                    if (h4El && allSelectedTypes.length > 1) {
+                        const tagsHtml = allSelectedTypes.map(t => `<span style="font-size:0.7rem;color:#00f0ff;">#${escapeHtml(t)}</span>`).join(' ');
+                        h4El.innerHTML = `${escapeHtml(author)} ${tagsHtml}`;
+                    }
+                    if (richHtml) {
+                        const postTextEl = newCard.querySelector('.post-text');
+                        if (postTextEl) {
+                            postTextEl.innerHTML = richHtml;
+                            if (richBg && richBg.toLowerCase() !== '#ffffff') {
+                                postTextEl.style.backgroundColor = richBg;
+                                postTextEl.style.padding = '10px';
+                                postTextEl.style.color = '#111';
+                            }
                         }
                     }
-                }
-                feedContainer.prepend(newCard);
+                    feedContainer.prepend(newCard);
 
-                allSelectedTypes.forEach((eachType) => {
-                    if (['service', 'product', 'vacancy'].includes(eachType)) {
-                        const title = text.split(/\r?\n/)[0].slice(0, 60) || `${getCategoryTitle(eachType)} by ${author}`;
-                        const subtitle = `${getCategoryTitle(eachType)} • Added from home`;
-                        const placeholderImage = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
-                        newCard.dataset.businessListingId = addBusinessListing(eachType, title, subtitle, text, mediaUrl || placeholderImage);
+                    if (isCatalogPostType) {
+                        newCard.dataset.itemTitle = itemTitle;
+                        newCard.dataset.itemSubtitle = itemSubtitle;
+                        newCard.dataset.itemDescription = itemDesc;
                     }
+                    allSelectedTypes.forEach((eachType) => {
+                        if (['service', 'product', 'vacancy'].includes(eachType)) {
+                            const title = (isCatalogPostType && itemTitle) ? itemTitle : (text.split(/\r?\n/)[0].slice(0, 60) || getCategoryTitle(eachType));
+                            const subtitle = (isCatalogPostType && itemSubtitle) ? itemSubtitle : getCategoryTitle(eachType);
+                            const desc = (isCatalogPostType && itemDesc) ? itemDesc : (text || 'No description added.');
+                            const finalImage = currentMediaUrl || defaultCatalogImages[eachType] || defaultCatalogImages.product;
+                            const tempListingId = addBusinessListing(eachType, title, subtitle, desc, finalImage);
+                            newCard.dataset.businessListingId = tempListingId;
+                            void fetch('/api/business/catalog', {
+                                method: 'POST',
+                                credentials: 'include',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    user_id: activeCatalogUid,
+                                    item_type: eachType,
+                                    title,
+                                    subtitle,
+                                    description: desc,
+                                    image_url: finalImage
+                                })
+                            }).then(res => res.ok ? res.json().catch(() => ({})) : null)
+                              .then(json => {
+                                  const dbId = json?.data?.id;
+                                  if (!dbId) return;
+                                  newCard.dataset.businessListingId = dbId;
+                                  document.querySelectorAll(`.item-card[data-business-listing-id="${tempListingId}"]`).forEach(el => {
+                                      el.dataset.businessListingId = dbId;
+                                  });
+                              })
+                              .catch(() => {});
+                        }
+                    });
+
+                    savePromises.push(savePostCardToDatabase(newCard, allSelectedTypes, dbContent, currentMediaUrl || null));
                 });
 
-                void savePostCardToDatabase(newCard, allSelectedTypes, dbContent, mediaUrl || null).then(() => {
+                void Promise.all(savePromises).then(() => {
                     if (typeof window.renderDbFeedInto === 'function') {
                         void window.renderDbFeedInto('visitorFeed', 'mine');
                         void window.renderDbFeedInto('userFeed', 'mine');
@@ -4020,7 +4616,7 @@
                             media.src = mediaUrl;
                             media.controls = true;
                             media.playsInline = true;
-                            media.style.cssText = 'width:100%; max-height:350px; border-radius:8px; margin-top:8px; display:block; background:#000;';
+                            media.style.cssText = 'width:100%; height:auto; border-radius:8px; margin-top:8px; display:block; background:#000;';
                             preview.appendChild(media);
                             const card = editor.closest('.social-post-card');
                             const captionText = serializeRichPostElement(card?.querySelector('.post-text')) || '';
@@ -4035,7 +4631,7 @@
                             media.src = normalizeExternalMediaUrl(rawUrl);
                             media.controls = true;
                             media.playsInline = true;
-                            media.style.cssText = 'width:100%; max-height:350px; border-radius:8px; margin-top:8px; display:block; background:#000;';
+                            media.style.cssText = 'width:100%; height:auto; border-radius:8px; margin-top:8px; display:block; background:#000;';
                             preview.appendChild(media);
                             const card = editor.closest('.social-post-card');
                             const captionText = serializeRichPostElement(card?.querySelector('.post-text')) || '';
@@ -4087,7 +4683,7 @@
                             const media = document.createElement(type === 'image' ? 'img' : type);
                             const normalizedUrl = normalizeExternalMediaUrl(rawUrl);
                             media.src = normalizedUrl;
-                            media.style.cssText = 'width:100%; max-height:350px; border-radius:8px; margin-top:8px; display:block;';
+                            media.style.cssText = 'width:100%; height:auto; border-radius:8px; margin-top:8px; display:block;';
                             if (type === 'image') {
                                 media.referrerPolicy = 'no-referrer';
                                 media.onerror = () => window.handleInfinityImageError(media, rawUrl);
@@ -5320,7 +5916,7 @@
                         preview.innerHTML = '<div style="padding:10px;color:#00f0ff;font-size:0.85rem;">Uploading image...</div>';
                         const mediaUrl = await window.uploadImageToImgBB(file, 'works');
                         if (!mediaUrl) return;
-                        preview.innerHTML = `<img src="${mediaUrl}" alt="Post image" style="width:100%; max-height:350px; object-fit:cover; border-radius:8px; margin-top:8px; display:block;">`;
+                        preview.innerHTML = `<img src="${mediaUrl}" alt="Post image" style="width:100%; height:auto; border-radius:8px; margin-top:8px; display:block;">`;
                         const captionText = card.querySelector('.post-text')?.textContent?.trim() || '';
                         await savePostCardToDatabase(card, 'image', captionText, mediaUrl);
                     });
@@ -5385,14 +5981,14 @@
                             return;
                         }
                         const mediaUrl = json.data.url;
-                        preview.innerHTML = `<video controls playsinline preload="metadata" src="${mediaUrl}" style="width:100%; max-height:350px; border-radius:8px; margin-top:8px; background:#000;"></video>`;
+                        preview.innerHTML = `<video controls playsinline preload="metadata" src="${mediaUrl}" style="width:100%; height:auto; border-radius:8px; margin-top:8px; background:#000; display:block;"></video>`;
                         const captionText = card.querySelector('.post-text')?.textContent?.trim() || '';
                         await savePostCardToDatabase(card, 'video', captionText, mediaUrl);
                     });
                     const applyUrl = async () => {
                         const mediaUrl = urlInput.value.trim();
                         if (!mediaUrl) return;
-                        preview.innerHTML = `<video controls playsinline preload="metadata" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, '${mediaUrl.replace(/'/g, "\'")}', 'video')" src="${normalizeExternalMediaUrl(mediaUrl)}" style="width:100%; max-height:350px; border-radius:8px; margin-top:8px; background:#000; cursor:pointer;"></video>`;
+                        preview.innerHTML = `<video controls playsinline preload="metadata" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, '${mediaUrl.replace(/'/g, "\'")}', 'video')" src="${normalizeExternalMediaUrl(mediaUrl)}" style="width:100%; height:auto; border-radius:8px; margin-top:8px; background:#000; display:block; cursor:pointer;"></video>`;
                         const captionText = card.querySelector('.post-text')?.textContent?.trim() || '';
                         await savePostCardToDatabase(card, 'video', captionText, mediaUrl);
                     };
@@ -5431,9 +6027,9 @@
                         if (!mediaUrl) return;
                         if (type === 'image') {
                             const nUrl = normalizeExternalMediaUrl(mediaUrl);
-                            preview.innerHTML = `<img src="${nUrl}" referrerpolicy="no-referrer" alt="Post image" onerror="window.handleInfinityImageError(this, '${mediaUrl.replace(/'/g, "\\'")}')" style="width:100%; max-height:350px; object-fit:cover; border-radius:8px; margin-top:8px; display:block;">`;
+                            preview.innerHTML = `<img src="${nUrl}" referrerpolicy="no-referrer" alt="Post image" onerror="window.handleInfinityImageError(this, '${mediaUrl.replace(/'/g, "\\'")}')" style="width:100%; height:auto; border-radius:8px; margin-top:8px; display:block;">`;
                         } else if (type === 'video') {
-                            preview.innerHTML = `<video controls playsinline preload="metadata" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, \'${mediaUrl.replace(/\'/g, "\\\'")}\', \'video\')" src="${normalizeExternalMediaUrl(mediaUrl)}" style="width:100%; max-height:350px; border-radius:8px; margin-top:8px; background:#000; cursor:pointer;"></video>`;
+                            preview.innerHTML = `<video controls playsinline preload="metadata" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, \'${mediaUrl.replace(/\'/g, "\\\'")}\', \'video\')" src="${normalizeExternalMediaUrl(mediaUrl)}" style="width:100%; height:auto; border-radius:8px; margin-top:8px; background:#000; display:block; cursor:pointer;"></video>`;
                         } else if (type === 'audio') {
                             preview.innerHTML = `<audio controls src="${mediaUrl}" style="width:100%; margin-top:8px;"></audio>`;
                         }
@@ -5534,7 +6130,7 @@
             }
 
             const mediaUrl = json.data.url;
-            previewContainer.innerHTML = `<video src="${mediaUrl}" controls playsinline style="width: 100%; max-height: 350px; object-fit: cover; border: 1px solid rgba(255,255,255,0.1); background:#000;"></video>`;
+            previewContainer.innerHTML = `<video src="${mediaUrl}" controls playsinline style="width: 100%; height: auto; display: block; border: 1px solid rgba(255,255,255,0.1); background:#000;"></video>`;
             const captionText = card?.querySelector('.post-text')?.textContent?.trim() || '';
             void savePostCardToDatabase(card, 'video', captionText, mediaUrl);
         }
@@ -5553,7 +6149,7 @@
 
             const mediaUrl = await window.uploadImageToImgBB(file, 'works');
             if (!mediaUrl) return;
-            previewContainer.innerHTML = `<img src="${mediaUrl}" alt="${escapeHtml(file.name || 'Post image')}" style="width: 100%; max-height: 350px; object-fit: cover; border: 1px solid rgba(255,255,255,0.1);">`;
+            previewContainer.innerHTML = `<img src="${mediaUrl}" alt="${escapeHtml(file.name || 'Post image')}" style="width: 100%; height: auto; display: block; border: 1px solid rgba(255,255,255,0.1);">`;
             const captionText = card?.querySelector('.post-text')?.textContent?.trim() || '';
             void savePostCardToDatabase(card, 'image', captionText, mediaUrl);
         }
@@ -5571,9 +6167,9 @@
             previewContainer.innerHTML = '';
 
             if (type === 'image') {
-                previewContainer.innerHTML = `<img src="${mediaUrl}" alt="Post image" style="width: 100%; max-height: 350px; object-fit: cover; border: 1px solid rgba(255,255,255,0.1);">`;
+                previewContainer.innerHTML = `<img src="${mediaUrl}" alt="Post image" style="width: 100%; height: auto; display: block; border: 1px solid rgba(255,255,255,0.1);">`;
             } else if (type === 'video') {
-                previewContainer.innerHTML = `<video src="${mediaUrl}" controls playsinline style="width: 100%; max-height: 350px; object-fit: cover; border: 1px solid rgba(255,255,255,0.1);"></video>`;
+                previewContainer.innerHTML = `<video src="${mediaUrl}" controls playsinline style="width: 100%; height: auto; display: block; border: 1px solid rgba(255,255,255,0.1);"></video>`;
             } else if (type === 'audio') {
                 previewContainer.innerHTML = `<audio src="${mediaUrl}" controls style="width: 100%; margin-top: 5px;"></audio>`;
             }
@@ -5595,9 +6191,9 @@
             previewContainer.innerHTML = '';
 
             if (type === 'image') {
-                previewContainer.innerHTML = `<img src="${fileUrl}" alt="${file.name}" style="width: 100%; max-height: 350px; object-fit: cover; border: 1px solid rgba(255,255,255,0.1);">`;
+                previewContainer.innerHTML = `<img src="${fileUrl}" alt="${file.name}" style="width: 100%; height: auto; display: block; border: 1px solid rgba(255,255,255,0.1);">`;
             } else if (type === 'video') {
-                previewContainer.innerHTML = `<video src="${fileUrl}" controls playsinline style="width: 100%; max-height: 350px; object-fit: cover; border: 1px solid rgba(255,255,255,0.1);"></video>`;
+                previewContainer.innerHTML = `<video src="${fileUrl}" controls playsinline style="width: 100%; height: auto; display: block; border: 1px solid rgba(255,255,255,0.1);"></video>`;
             } else if (type === 'audio') {
                 previewContainer.innerHTML = `<audio src="${fileUrl}" controls style="width: 100%; margin-top: 5px;"></audio>`;
             } else if (type === 'file') {
@@ -6150,12 +6746,12 @@
             if (embedUrl) {
                 return `<div class="post-media-container"><iframe src="${escapeHtmlSafe(embedUrl)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="width:100%; aspect-ratio:16/9; border:1px solid rgba(255,255,255,0.1); border-radius:8px; background:#000;"></iframe></div>`;
             }
-            return `<div class="post-media-container"><video controls playsinline preload="metadata" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'video')" src="${url}" style="width:100%; max-height:350px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:#000; cursor:pointer;"></video></div>`;
+            return `<div class="post-media-container"><video controls playsinline preload="metadata" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'video')" src="${url}" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:#000; display:block; cursor:pointer;"></video></div>`;
         }
         if (post.type === 'audio') {
             return `<div class="post-media-container"><audio controls preload="metadata" referrerpolicy="no-referrer" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'audio')" src="${url}" style="width:100%; margin-top:5px;"></audio></div>`;
         }
-        return `<div class="post-media-container"><img src="${url}" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; max-height:350px; object-fit:cover; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
+        return `<div class="post-media-container"><img src="${url}" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
     }
 
     function buildDbPostCard(post) {
@@ -6171,6 +6767,9 @@
         card.dataset.types = _dbTypes.join(',');
         card.dataset.postId = post.id;
         card.dataset.dbSynced = 'true';
+        if (post.reposted_post?.id || post.reposted_post_id) {
+            card.dataset.repostedPostId = String(post.reposted_post?.id || post.reposted_post_id);
+        }
         if (post.created_at) card.dataset.createdAt = String(post.created_at);
 
         const authorName = post.author?.display_name || post.author?.username || 'User';
@@ -6206,23 +6805,36 @@
             ${post.reposted_post ? (() => {
                 const rp = post.reposted_post;
                 const rpAuthor = rp.author?.display_name || rp.author?.username || 'User';
-                const rpHandle = rp.author?.username ? ('@' + String(rp.author.username).replace(/^@+/, '')) : '';
-                const rpInitial = String(rpAuthor).charAt(0).toUpperCase() || 'U';
-                return `<div class="reposted-subpost-card" style="border:1px solid rgba(57,232,244,0.28); border-radius:10px; padding:10px; margin-top:8px; background:#0d1117;">
-                    <div class="post-header" style="margin-bottom:6px;">
-                        <div class="post-avatar" style="width:32px;height:32px;font-size:0.8rem;overflow:hidden;">${rp.author?.avatar_url ? `<img src="${escapeHtmlSafe(rp.author.avatar_url)}" alt="${escapeHtmlSafe(rpAuthor)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />` : escapeHtmlSafe(rpInitial)}</div>
-                        <div class="post-author-info">
-                            <h4 style="font-size:0.9rem;">${escapeHtmlSafe(rpAuthor)} ${rpHandle ? `<span style="font-size:0.7rem;color:#39e8f4;">${escapeHtmlSafe(rpHandle)}</span>` : ''}</h4>
-                        </div>
+                const rpAuthorId = String(rp.author?.id || rp.author_id || '');
+                const rpInitial = String(rpAuthor).replace(/^(?:♾️|♾|∞|@)+/u, '').trim().charAt(0).toUpperCase() || 'U';
+                const rpDateLabel = rp.created_at ? new Date(rp.created_at).toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+                const rpSupporting = Boolean(rp.user_is_supporting);
+                return `<div class="repost-origin-block">
+                    <div class="repost-connector-row">
+                        <svg class="repost-connector-arrow" viewBox="0 0 24 60" fill="none" aria-hidden="true">
+                            <path d="M 3 0 L 3 44 Q 3 48 7 48 L 21 48" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M 17 44 L 22 48 L 17 52" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span class="repost-label">Reposted</span>
                     </div>
-                    ${rp.content ? `<div class="post-text" style="font-size:0.9rem;">${sanitizeRichPostHtml(rp.content)}</div>` : ''}
-                    ${buildDbMediaHtml(rp)}
+                    <div class="post-header repost-origin-header"${rpAuthorId ? ` data-author-id="${escapeHtmlSafe(rpAuthorId)}"` : ''}>
+                        <div class="post-avatar" style="overflow:hidden;">${rp.author?.avatar_url ? `<img src="${escapeHtmlSafe(rp.author.avatar_url)}" alt="${escapeHtmlSafe(rpAuthor)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />` : escapeHtmlSafe(rpInitial)}</div>
+                        <div class="post-author-info">
+                            <h4>${escapeHtmlSafe(rpAuthor)}</h4>
+                            <span>${escapeHtmlSafe(rpDateLabel)}</span>
+                        </div>
+                        <button type="button" class="follow-btn${rpSupporting ? ' following' : ''}" data-author="${escapeHtmlSafe(rpAuthor)}"${rpAuthorId ? ` data-author-id="${escapeHtmlSafe(rpAuthorId)}"` : ''} onclick="toggleFollow(this)">${rpSupporting ? 'Supporting...' : '+ SUPPORT'}</button>
+                    </div>
+                    <div class="repost-origin-content">
+                        ${rp.content ? `<div class="post-text">${sanitizeRichPostHtml(rp.content)}</div>` : ''}
+                        ${buildDbMediaHtml(rp)}
+                    </div>
                 </div>`;
             })() : ''}
             <div class="post-actions">
                 <div class="action-group-left">
                     <button class="action-btn${likedClass}" onclick="toggleLike(this)"><i class="${heartIcon}"></i><span class="action-count">${Number(post.like_count || 0)}</span></button>
-                    <button class="action-btn" onclick="openPostComments(this.closest('.social-post-card'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">${Number(post.comment_count || 0)}</span></button>
+                    <button class="action-btn" onclick="openPostComments(this.closest('.social-post-card'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">${formatCommentCount(Number(post.comment_count || 0))}</span></button>
                     <button class="action-btn${repostedClass}" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">${Number(post.repost_count || 0)}</span></button>
                 </div>
                 <div class="action-group-right">
@@ -9639,8 +10251,6 @@
                 'userFeedSection',
                 'userActivitySection',
                 'businessProfilePage',
-                'softwareSection',
-                'edutechSection',
                 'spaceCategoryHeader',
                 'imageHeaderIcon',
                 'videoHeaderIcon',

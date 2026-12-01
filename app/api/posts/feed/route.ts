@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureProfileContactSchema, isMissingProfileContactSchemaError } from "@/lib/supabase/ensure-profile-contact-schema";
 import { ensurePostTypesSchema, isMissingPostTypesSchemaError } from "@/lib/supabase/ensure-post-types-schema";
+import { ensureRepostSchema, isMissingRepostSchemaError } from "@/lib/supabase/ensure-repost-schema";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -24,10 +25,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   }
 
-  const runFeedQuery = (withContactCols: boolean) => {
+  const runFeedQuery = (withContactCols: boolean, withRepostCol: boolean = true) => {
     const authorCols = withContactCols
       ? "id, username, display_name, avatar_url, is_verified, account_type, contact_phone, contact_email, contact_location"
       : "id, username, display_name, avatar_url, is_verified, account_type";
+    const repostCol = withRepostCol ? "reposted_post_id," : "";
     let q = admin
       .from("posts")
       .select(`
@@ -42,6 +44,7 @@ export async function GET(request: Request) {
         comment_count,
         share_count,
         repost_count,
+        ${repostCol}
         created_at,
         author:profiles!posts_author_id_fkey(${authorCols})
       `)
@@ -66,15 +69,15 @@ export async function GET(request: Request) {
     return q;
   };
 
-  const fetchAllOrLimited = async (withContactCols: boolean) => {
+  const fetchAllOrLimited = async (withContactCols: boolean, withRepostCol: boolean = true) => {
     if (limit !== null) {
-      return runFeedQuery(withContactCols);
+      return runFeedQuery(withContactCols, withRepostCol);
     }
     const allRows: any[] = [];
     const pageSize = 1000;
     let offset = 0;
     while (true) {
-      const { data: pageData, error: pageErr } = await runFeedQuery(withContactCols).range(offset, offset + pageSize - 1);
+      const { data: pageData, error: pageErr } = await runFeedQuery(withContactCols, withRepostCol).range(offset, offset + pageSize - 1);
       if (pageErr) return { data: null, error: pageErr };
       if (Array.isArray(pageData) && pageData.length > 0) {
         allRows.push(...pageData);
@@ -90,6 +93,13 @@ export async function GET(request: Request) {
     await ensurePostTypesSchema();
     ({ data: posts, error } = await fetchAllOrLimited(true));
   }
+  if (error && isMissingRepostSchemaError(error)) {
+    const ensuredRepost = await ensureRepostSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true, ensuredRepost));
+    if (error && isMissingRepostSchemaError(error)) {
+      ({ data: posts, error } = await fetchAllOrLimited(true, false));
+    }
+  }
   if (error && isMissingProfileContactSchemaError(error)) {
     const ensured = await ensureProfileContactSchema();
     ({ data: posts, error } = await fetchAllOrLimited(ensured));
@@ -102,6 +112,67 @@ export async function GET(request: Request) {
   }
 
   const postIds = (posts || []).map((p: any) => p.id);
+  const commentCountMap = new Map<string, number>();
+  let hasLiveCommentCounts = false;
+  if (postIds.length > 0) {
+    try {
+      const { data: commentRows, error: commentCountErr } = await admin
+        .from("comments")
+        .select("post_id")
+        .in("post_id", postIds)
+        .is("deleted_at", null)
+        .limit(10000);
+      if (!commentCountErr && Array.isArray(commentRows)) {
+        hasLiveCommentCounts = true;
+        for (const cr of commentRows) {
+          const pid = String((cr as any).post_id || "");
+          if (pid) commentCountMap.set(pid, (commentCountMap.get(pid) || 0) + 1);
+        }
+      }
+    } catch {}
+  }
+
+  const repostUsersByPost = new Map<string, Set<string>>();
+  let hasLiveRepostCounts = false;
+  if (postIds.length > 0) {
+    try {
+      const [{ data: shareRows, error: shareErr }, { data: repostPostRows, error: repostPostErr }] = await Promise.all([
+        admin
+          .from("post_shares")
+          .select("post_id, user_id")
+          .in("post_id", postIds)
+          .eq("share_type", "repost")
+          .limit(10000),
+        admin
+          .from("posts")
+          .select("reposted_post_id, author_id")
+          .in("reposted_post_id", postIds)
+          .is("deleted_at", null)
+          .limit(10000),
+      ]);
+      if (!shareErr && Array.isArray(shareRows)) {
+        hasLiveRepostCounts = true;
+        for (const sr of shareRows) {
+          const pid = String((sr as any).post_id || "");
+          const uid = String((sr as any).user_id || "");
+          if (!pid) continue;
+          if (!repostUsersByPost.has(pid)) repostUsersByPost.set(pid, new Set<string>());
+          if (uid) repostUsersByPost.get(pid)!.add(uid);
+        }
+      }
+      if (!repostPostErr && Array.isArray(repostPostRows)) {
+        hasLiveRepostCounts = true;
+        for (const rr of repostPostRows) {
+          const pid = String((rr as any).reposted_post_id || "");
+          const uid = String((rr as any).author_id || "");
+          if (!pid) continue;
+          if (!repostUsersByPost.has(pid)) repostUsersByPost.set(pid, new Set<string>());
+          if (uid) repostUsersByPost.get(pid)!.add(uid);
+        }
+      }
+    } catch {}
+  }
+
   let likedSet = new Set<string>();
   let bookmarkedSet = new Set<string>();
   let repostedSet = new Set<string>();
@@ -120,6 +191,11 @@ export async function GET(request: Request) {
     likedSet = new Set((likes || []).map((r: any) => r.post_id));
     bookmarkedSet = new Set((bookmarks || []).map((r: any) => r.post_id));
     repostedSet = new Set((reposts || []).map((r: any) => r.post_id));
+    for (const [pid, uids] of repostUsersByPost.entries()) {
+      if (uids.has(String(user.id))) {
+        repostedSet.add(pid);
+      }
+    }
     followedAuthorIds = new Set((followsRes || []).map((r: any) => String(r.following_id || "")).filter(Boolean));
     supportedTargetKeys = new Set((targetSupRes || []).map((r: any) => String(r.target_key || "").trim().toLowerCase()).filter(Boolean));
     const supNetIds = (netSupRes || []).map((r: any) => String(r.network_id || "")).filter(Boolean);
@@ -144,14 +220,49 @@ export async function GET(request: Request) {
         id,
         author_id,
         type,
+        types,
         content,
         media_url,
         created_at,
         author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
       `)
       .in("id", repostIds);
+    const origCreatorIdsMissingAvatar = Array.from(
+      new Set(
+        (origPosts || [])
+          .map((op: any) => op?.author)
+          .filter((a: any) => a && a.id && !a.avatar_url && String(a.account_type || "").toLowerCase() === "creator")
+          .map((a: any) => String(a.id))
+      )
+    );
+    const origWorkerAvatarMap = new Map<string, string>();
+    if (origCreatorIdsMissingAvatar.length > 0) {
+      try {
+        const { data: owpRows } = await admin
+          .from("worker_profiles")
+          .select("user_id, profile_image")
+          .in("user_id", origCreatorIdsMissingAvatar);
+        if (Array.isArray(owpRows)) {
+          for (const wp of owpRows as Array<{ user_id?: string; profile_image?: string | null }>) {
+            if (wp?.user_id && wp?.profile_image) {
+              origWorkerAvatarMap.set(String(wp.user_id), String(wp.profile_image));
+            }
+          }
+        }
+      } catch {}
+    }
     for (const op of origPosts ?? []) {
-      repostMap.set(String(op.id), op);
+      const enrichedOrigAuthor = op.author && !op.author.avatar_url && origWorkerAvatarMap.has(String(op.author.id))
+        ? { ...op.author, avatar_url: origWorkerAvatarMap.get(String(op.author.id)) }
+        : op.author;
+      repostMap.set(String(op.id), {
+        ...op,
+        author: enrichedOrigAuthor,
+        user_is_supporting: Boolean(
+          followedAuthorIds.has(String(enrichedOrigAuthor?.id || op.author_id || "")) ||
+          supportedTargetKeys.has(String(enrichedOrigAuthor?.display_name || enrichedOrigAuthor?.username || "").trim().toLowerCase())
+        ),
+      });
     }
   }
 
@@ -182,6 +293,8 @@ export async function GET(request: Request) {
 
   const enriched = (posts || []).map((p: any) => ({
     ...p,
+    comment_count: hasLiveCommentCounts ? (commentCountMap.get(String(p.id)) ?? 0) : Number(p.comment_count || 0),
+    repost_count: hasLiveRepostCounts ? (repostUsersByPost.get(String(p.id))?.size ?? 0) : Number(p.repost_count || 0),
     ...(p.author && !p.author.avatar_url && workerAvatarMap.has(String(p.author.id))
       ? { author: { ...p.author, avatar_url: workerAvatarMap.get(String(p.author.id)) } }
       : {}),

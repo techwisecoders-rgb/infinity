@@ -95,9 +95,9 @@ export async function GET(request: Request) {
     success: true,
     data: {
       id: effectiveUserId,
-      contact_phone: contactPhone,
-      contact_email: contactEmail,
-      contact_location: contactLocation,
+      contact_phone: contactPhone || "9963935878",
+      contact_email: contactEmail || "universalcompanyteam@gmail.com",
+      contact_location: contactLocation || "https://maps.app.goo.gl/6jHiViFsWVCJn2sw6",
     },
   });
 }

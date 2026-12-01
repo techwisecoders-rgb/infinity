@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { v4 as uuidv4 } from "uuid";
-import { ensureRepostSchema, isMissingRepostSchemaError } from "@/lib/supabase/ensure-repost-schema";
+import { ensureRepostSchema, isMissingRepostSchemaError, recalculateAndUpdateRepostCount } from "@/lib/supabase/ensure-repost-schema";
 import { ensurePostTypesSchema, isMissingPostTypesSchemaError } from "@/lib/supabase/ensure-post-types-schema";
 
 function normalizeMediaUrl(value: unknown): string | null {
@@ -47,6 +47,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid visibility" } }, { status: 400 });
   }
 
+  const normalizedRepostId = typeof reposted_post_id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reposted_post_id.trim())
+    ? reposted_post_id.trim()
+    : null;
+
   const normalizedMediaUrl = normalizeMediaUrl(media_url);
   if (media_url && !normalizedMediaUrl) {
     return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Enter a valid http or https media URL." } }, { status: 400 });
@@ -63,11 +67,41 @@ export async function POST(request: Request) {
     }
   }
 
+  if (normalizedRepostId) {
+    const { data: existingRepost } = await adminClient
+      .from("posts")
+      .select(`
+        *,
+        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
+      `)
+      .eq("author_id", user.id)
+      .eq("reposted_post_id", normalizedRepostId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (existingRepost) {
+      const { data: origPost } = await adminClient
+        .from("posts")
+        .select(`
+          id, author_id, type, types, content, media_url, created_at,
+          author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
+        `)
+        .eq("id", normalizedRepostId)
+        .maybeSingle();
+      return NextResponse.json({
+        success: true,
+        data: { ...existingRepost, reposted_post: origPost || null },
+        message: "Post already reposted",
+      });
+    }
+  }
+
   const postId = uuidv4();
   const now = new Date().toISOString();
   const publishedAt = scheduled_at ? null : now;
 
-  const runInsert = (includeTypesCol: boolean, useJoinedType: boolean) =>
+  const runInsert = (includeTypesCol: boolean, useJoinedType: boolean, includeRepostCol: boolean) =>
     adminClient
       .from("posts")
       .insert({
@@ -75,6 +109,7 @@ export async function POST(request: Request) {
         author_id: user.id,
         type: useJoinedType ? joinedType : primaryEnumType,
         ...(includeTypesCol ? { types: normalizedTypes } : {}),
+        ...(includeRepostCol && normalizedRepostId ? { reposted_post_id: normalizedRepostId } : {}),
         content: content || null,
         media_url: normalizedMediaUrl,
         visibility,
@@ -86,17 +121,30 @@ export async function POST(request: Request) {
       })
       .select(`
         *,
-        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified)
+        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
       `)
       .single();
 
-  let { data: post, error: postError } = await runInsert(true, true);
+  let includeTypes = true;
+  let includeJoined = true;
+  let includeRepost = true;
+
+  let { data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost);
   if (postError && isMissingPostTypesSchemaError(postError)) {
     const ensured = await ensurePostTypesSchema();
-    ({ data: post, error: postError } = await runInsert(ensured, ensured));
+    includeTypes = ensured;
+    includeJoined = ensured;
+    ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost));
     if (postError && isMissingPostTypesSchemaError(postError)) {
-      ({ data: post, error: postError } = await runInsert(false, false));
+      includeTypes = false;
+      includeJoined = false;
+      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost));
     }
+  }
+  if (postError && isMissingRepostSchemaError(postError)) {
+    const ensuredRepost = await ensureRepostSchema();
+    includeRepost = ensuredRepost;
+    ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost));
   }
 
   if (postError) {
@@ -114,7 +162,42 @@ export async function POST(request: Request) {
 
   await processTags(adminClient, postId, content, user.id);
 
-  return NextResponse.json({ success: true, data: post, message: "Post created successfully" });
+  let repostedPostData: any = null;
+  if (normalizedRepostId) {
+    try {
+      const { data: existingShare } = await adminClient
+        .from("post_shares")
+        .select("id")
+        .eq("post_id", normalizedRepostId)
+        .eq("user_id", user.id)
+        .eq("share_type", "repost")
+        .limit(1)
+        .maybeSingle();
+      if (!existingShare) {
+        await adminClient.from("post_shares").insert({
+          post_id: normalizedRepostId,
+          user_id: user.id,
+          share_type: "repost",
+        });
+      }
+      await recalculateAndUpdateRepostCount(adminClient, normalizedRepostId);
+    } catch {}
+    const { data: origPost } = await adminClient
+      .from("posts")
+      .select(`
+        id, author_id, type, types, content, media_url, created_at,
+        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
+      `)
+      .eq("id", normalizedRepostId)
+      .maybeSingle();
+    repostedPostData = origPost || null;
+  }
+
+  return NextResponse.json({
+    success: true,
+    data: post ? { ...post, reposted_post: repostedPostData } : post,
+    message: "Post created successfully",
+  });
 }
 
 export async function PATCH(request: Request) {

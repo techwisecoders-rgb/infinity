@@ -41,10 +41,6 @@ const nextConfig = {
         headers: noCacheHeaders,
       },
       {
-        source: "/company.html",
-        headers: noCacheHeaders,
-      },
-      {
         source: "/sw.js",
         headers: noCacheHeaders,
       },
