@@ -56,7 +56,7 @@ export async function PUT(request: Request) {
 
   // Validate and normalize username with ♾️ prefix if provided
   if (updates.username) {
-    const rawBody = stripUsernamePrefix(String(updates.username)).toLowerCase();
+    const rawBody = stripUsernamePrefix(String(updates.username));
     if (!isValidUsernameBody(rawBody)) {
       return NextResponse.json(
         { success: false, error: { code: "VALIDATION_ERROR", message: "Username must be ♾️ followed by 3–30 letters, numbers, or underscores" } },

@@ -210,7 +210,7 @@ export async function POST(request: Request) {
     const requestedDisplayName = (display_name || user.user_metadata?.display_name || "").trim();
 
     if (mode === "register" && requestedUsername) {
-      const rawBody = stripUsernamePrefix(requestedUsername).toLowerCase();
+      const rawBody = stripUsernamePrefix(requestedUsername);
       const { data: usernameOwner, error: usernameLookupError } = await adminClient
         .from("profiles")
         .select("id")

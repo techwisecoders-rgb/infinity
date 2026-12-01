@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     }
 
     const admin = createAdminClient();
-    const rawUsernameBody = stripUsernamePrefix(username).toLowerCase();
+    const rawUsernameBody = stripUsernamePrefix(username);
 
     // Check username availability before sending the registration OTP.
     const { data: usernameOwner, error: usernameCheckError } = await admin

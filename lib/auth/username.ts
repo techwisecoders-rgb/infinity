@@ -11,7 +11,7 @@ export function isValidUsernameBody(value: string): boolean {
 }
 
 export function normalizeInfinityUsername(value: string): string {
-  const body = stripUsernamePrefix(value).toLowerCase();
+  const body = stripUsernamePrefix(value);
   return `${INFINITY_USERNAME_PREFIX}${body}`;
 }
 

@@ -35,7 +35,7 @@ export async function GET(request: Request) {
       // Get account_type from user metadata
       const accountType = data.user.user_metadata?.account_type || "personal";
       
-      const username = data.user.email?.split("@")[0].toLowerCase().replace(/[^a-z0-9_]/g, "") || "user";
+      const username = data.user.email?.split("@")[0].replace(/[^a-zA-Z0-9_]/g, "") || "user";
       const uniqueUsername = `${INFINITY_USERNAME_PREFIX}${username}_${data.user.id.slice(0, 8)}`;
 
       // Create profile

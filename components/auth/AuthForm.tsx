@@ -52,7 +52,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
     setMessage("");
 
     const normalizedEmail = email.trim().toLowerCase();
-    const cleanedUsernameBody = stripUsernamePrefix(username).toLowerCase();
+    const cleanedUsernameBody = stripUsernamePrefix(username);
     const formattedUsername = normalizeInfinityUsername(cleanedUsernameBody);
 
     if (isRegister) {

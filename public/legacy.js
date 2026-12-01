@@ -1463,6 +1463,7 @@
                 'vacancy-add-modal',
                 'fullScreenViewer',
                 'postCommentsOverlay',
+                'marketQueryContactModal',
                 'postCreatorModal',
                 'shareModalOverlay',
                 'businessEditModal',
@@ -1616,6 +1617,18 @@
             const t = String(targetType).toLowerCase().trim();
             const rawTypes = String(post.dataset.types || post.getAttribute('data-type') || 'text').toLowerCase();
             const list = rawTypes.split(',').map(s => s.trim()).filter(Boolean);
+            if (t === 'image') {
+                if (!list.includes('image')) return false;
+                const imgEl = post.querySelector(':scope > .post-media-container img, .post-media-container img');
+                return Boolean(imgEl && imgEl.getAttribute('src') && imgEl.getAttribute('src').trim() !== '');
+            }
+            if (t === 'video') {
+                if (!list.includes('video')) return false;
+                const vidEl = post.querySelector(':scope > .post-media-container video, :scope > .post-media-container iframe, .post-media-container video, .post-media-container iframe');
+                if (!vidEl) return false;
+                const srcAttr = vidEl.getAttribute('src') || vidEl.querySelector('source')?.getAttribute('src') || '';
+                return srcAttr.trim() !== '';
+            }
             if (list.includes(t)) return true;
             if (t === 'job') {
                 const txt = String(post.querySelector('.post-text')?.textContent || '').toLowerCase();
@@ -1946,7 +1959,95 @@
             window.scrollTo(0, 0);
         }
 
-        function openMarketCategory(type, title) {
+        function openPaymentsDecryptModal() {
+            const modal = document.getElementById('paymentsDecryptModal');
+            const input = document.getElementById('paymentsDecryptPasswordInput');
+            const err = document.getElementById('paymentsDecryptError');
+            if (err) {
+                err.style.display = 'none';
+                err.textContent = '';
+            }
+            if (input) input.value = '';
+            if (modal) modal.style.display = 'flex';
+            if (input) setTimeout(() => input.focus(), 30);
+        }
+
+        function closePaymentsDecryptModal() {
+            const modal = document.getElementById('paymentsDecryptModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function submitPaymentsDecryptPassword() {
+            const input = document.getElementById('paymentsDecryptPasswordInput');
+            const err = document.getElementById('paymentsDecryptError');
+            const val = input ? input.value.trim() : '';
+            if (val === 'SECRET') {
+                closePaymentsDecryptModal();
+                openMarketCategory('payments', 'PAYMENTS', true);
+            } else {
+                if (err) {
+                    err.textContent = 'Incorrect password. Please try again.';
+                    err.style.display = 'block';
+                }
+                if (input) input.focus();
+            }
+        }
+
+        window.openPaymentsDecryptModal = openPaymentsDecryptModal;
+        window.closePaymentsDecryptModal = closePaymentsDecryptModal;
+        window.submitPaymentsDecryptPassword = submitPaymentsDecryptPassword;
+
+        function openMarketQueryContactModal(type, title) {
+            const modal = document.getElementById('marketQueryContactModal');
+            const topicEl = document.getElementById('marketQueryTopicLabel');
+            const adminEl = document.getElementById('marketQueryAdminLabel');
+            const callLink = document.getElementById('marketQueryCallLink');
+            const mailLink = document.getElementById('marketQueryMailLink');
+            const waLink = document.getElementById('marketQueryWhatsappLink');
+
+            const labelMap = {
+                ads: 'Ads',
+                marketing: 'Marketing',
+                freelancing: 'Freelancing'
+            };
+            const key = String(type || '').toLowerCase();
+            const label = labelMap[key] || String(title || 'Admin').trim() || 'Admin';
+
+            if (topicEl) topicEl.textContent = label;
+            if (adminEl) adminEl.textContent = label;
+
+            const phone = (typeof DEFAULT_INFINITY_CONTACT !== 'undefined' && DEFAULT_INFINITY_CONTACT.phone) ? DEFAULT_INFINITY_CONTACT.phone : '9963935878';
+            const email = (typeof DEFAULT_INFINITY_CONTACT !== 'undefined' && DEFAULT_INFINITY_CONTACT.email) ? DEFAULT_INFINITY_CONTACT.email : 'universalcompanyteam@gmail.com';
+            const queryMsg = `Regarding ${label} queries`;
+
+            if (callLink) callLink.href = 'tel:' + phone.replace(/\s+/g, '');
+            if (mailLink) mailLink.href = `mailto:${email}?subject=${encodeURIComponent(queryMsg)}`;
+            if (waLink) {
+                const rawDigits = phone.replace(/[^0-9]/g, '');
+                const digits = rawDigits.length === 10 ? ('91' + rawDigits) : rawDigits;
+                waLink.href = `https://wa.me/${digits}?text=${encodeURIComponent(queryMsg)}`;
+            }
+
+            if (modal) modal.style.display = 'flex';
+        }
+
+        function closeMarketQueryContactModal() {
+            const modal = document.getElementById('marketQueryContactModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        window.openMarketQueryContactModal = openMarketQueryContactModal;
+        window.closeMarketQueryContactModal = closeMarketQueryContactModal;
+
+        function openMarketCategory(type, title, paymentsUnlocked) {
+            if (type === 'ads' || type === 'marketing' || type === 'freelancing') {
+                openMarketQueryContactModal(type, title);
+                return;
+            }
+            if (type === 'payments' && paymentsUnlocked !== true) {
+                openPaymentsDecryptModal();
+                return;
+            }
             setHomeFeedFloatingActionsVisible(false);
             const socialPage = document.getElementById('socialMediaPage');
             const feed = document.getElementById('socialFeed');
@@ -3748,6 +3849,9 @@
             document.getElementById('productHubOverlay').style.display = 'block';
             document.getElementById('marketMatrixPage').style.display = 'none';
             window.scrollTo(0, 0);
+            if (typeof syncBusinessInfoCardsToJobsCatalog === 'function') {
+                syncBusinessInfoCardsToJobsCatalog('product');
+            }
             if (typeof window.loadJobsCatalogFromDatabase === 'function') {
                 void window.loadJobsCatalogFromDatabase('product');
             }
@@ -3901,12 +4005,299 @@
         }
 
         function filterProductItems() {
-            const query = document.getElementById('product-search-input').value.toLowerCase().trim();
+            const inputEl = document.getElementById('product-search-input');
+            const query = (inputEl ? inputEl.value : '').toLowerCase().trim();
             document.querySelectorAll('#all-product-list .item-card').forEach(card => {
-                const title = card.getAttribute('data-title');
-                card.style.display = (!query || (title && title.includes(query))) ? 'flex' : 'none';
+                const titleAttr = (card.getAttribute('data-title') || '').toLowerCase();
+                const textTitle = (card.querySelector('.item-title')?.textContent || '').toLowerCase();
+                const textSub = (card.querySelector('.item-sub')?.textContent || '').toLowerCase();
+                const haystack = `${titleAttr} ${textTitle} ${textSub}`;
+                card.style.display = (!query || haystack.includes(query)) ? 'flex' : 'none';
+                if (typeof applyProductCardCartVisual === 'function') {
+                    applyProductCardCartVisual(card);
+                }
             });
         }
+
+        // ── PRODUCT CART & CASH ON DELIVERY ORDER FLOW ──
+        const productCartState = Object.create(null);
+
+        function getProductCardKey(card) {
+            if (!card) return '';
+            if (card.dataset.productKey) return card.dataset.productKey;
+            if (card.dataset.businessListingId) return card.dataset.businessListingId;
+            const t = (card.querySelector('.item-title')?.textContent || 'item').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            return `prod-${t}`;
+        }
+
+        function parseProductUnitPrice(subtitle) {
+            const cleaned = String(subtitle || '').replace(/,/g, '');
+            const m = cleaned.match(/₹\s*(\d+(?:\.\d+)?)/);
+            if (m) return Number(m[1]) || 0;
+            const m2 = cleaned.match(/(\d+(?:\.\d+)?)/);
+            return m2 ? (Number(m2[1]) || 0) : 0;
+        }
+
+        function applyProductCardCartVisual(card) {
+            if (!card) return;
+            const key = getProductCardKey(card);
+            const entry = productCartState[key];
+            const qty = entry ? Number(entry.quantity) || 0 : 0;
+            const isSelected = qty > 0;
+            const tickBtn = card.querySelector('.product-select-tick');
+            const badge = card.querySelector('.product-qty-badge');
+
+            card.style.borderColor = isSelected ? '#22c55e' : '#2e2e38';
+            if (tickBtn) {
+                if (isSelected) {
+                    tickBtn.style.background = '#16a34a';
+                    tickBtn.style.borderColor = '#22c55e';
+                    tickBtn.style.color = '#ffffff';
+                    tickBtn.innerHTML = '<i class="fa-solid fa-check"></i>';
+                } else {
+                    tickBtn.style.background = 'rgba(0,0,0,0.45)';
+                    tickBtn.style.borderColor = 'rgba(255,255,255,0.45)';
+                    tickBtn.style.color = 'transparent';
+                    tickBtn.innerHTML = '';
+                }
+            }
+            if (badge) {
+                badge.textContent = String(qty);
+                badge.style.display = isSelected ? 'inline-flex' : 'none';
+            }
+        }
+
+        function updateProductCartBadge() {
+            const badge = document.getElementById('productCartBadgeCount');
+            if (!badge) return;
+            const totalQty = Object.values(productCartState).reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+            badge.textContent = String(totalQty);
+            badge.style.display = totalQty > 0 ? 'flex' : 'none';
+        }
+
+        function buildProductCartPayloadFromCard(card, qty) {
+            const key = getProductCardKey(card);
+            return {
+                key,
+                id: card.dataset.businessListingId || key,
+                title: card.querySelector('.item-title')?.textContent?.trim() || 'Product',
+                subtitle: card.querySelector('.item-sub')?.textContent?.trim() || '',
+                description: card.dataset.description || '',
+                image_url: card.querySelector('.item-card-img')?.src || '',
+                quantity: qty
+            };
+        }
+
+        function toggleProductCardSelection(e, btn) {
+            if (e) e.stopPropagation();
+            const card = btn ? btn.closest('.item-card') : null;
+            if (!card) return;
+            const key = getProductCardKey(card);
+            if (productCartState[key] && productCartState[key].quantity > 0) {
+                delete productCartState[key];
+            } else {
+                productCartState[key] = buildProductCartPayloadFromCard(card, 1);
+            }
+            applyProductCardCartVisual(card);
+            updateProductCartBadge();
+        }
+
+        function incrementProductCardQty(e, btn) {
+            if (e) e.stopPropagation();
+            const card = btn ? btn.closest('.item-card') : null;
+            if (!card) return;
+            const key = getProductCardKey(card);
+            const currentQty = productCartState[key] ? (Number(productCartState[key].quantity) || 0) : 0;
+            productCartState[key] = buildProductCartPayloadFromCard(card, currentQty + 1);
+            applyProductCardCartVisual(card);
+            updateProductCartBadge();
+        }
+
+        function renderOrderConfirmationItems() {
+            const listEl = document.getElementById('orderConfirmItemsList');
+            const summaryBadge = document.getElementById('orderConfirmSummaryBadge');
+            const totalAmountEl = document.getElementById('orderConfirmTotalAmount');
+            if (!listEl) return;
+
+            const items = Object.values(productCartState).filter(i => (Number(i.quantity) || 0) > 0);
+            const totalQty = items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+            const totalAmount = items.reduce((s, i) => s + parseProductUnitPrice(i.subtitle) * (Number(i.quantity) || 0), 0);
+
+            if (summaryBadge) summaryBadge.textContent = `${totalQty} item${totalQty === 1 ? '' : 's'}`;
+            if (totalAmountEl) totalAmountEl.textContent = totalAmount > 0 ? `₹${totalAmount.toLocaleString('en-IN')}` : 'COD';
+
+            if (items.length === 0) {
+                listEl.innerHTML = '<div style="text-align:center; padding: 18px; color:#8888a0; font-size:0.88rem;">No items selected. Go back and select products using the tick or + button.</div>';
+                return;
+            }
+
+            listEl.innerHTML = items.map(item => `
+                <div style="display:flex; align-items:center; gap:10px; background:#121318; border:1px solid #262936; border-radius:10px; padding:10px;">
+                    <img src="${escapeHtml(item.image_url || '')}" alt="${escapeHtml(item.title)}" style="width:48px; height:48px; object-fit:cover; border-radius:8px; flex-shrink:0;" />
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:700; font-size:0.9rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</div>
+                        <div style="font-size:0.78rem; color:#4ade80; margin-top:2px;">${escapeHtml(item.subtitle)}</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <button type="button" onclick="adjustOrderItemQty('${escapeHtml(item.key)}', -1)" style="width:26px; height:26px; border-radius:6px; border:1px solid #333848; background:#1e2029; color:#fff; font-weight:700; cursor:pointer;">-</button>
+                        <span style="min-width:20px; text-align:center; font-weight:800; font-size:0.88rem; color:#fff;">${Number(item.quantity)}</span>
+                        <button type="button" onclick="adjustOrderItemQty('${escapeHtml(item.key)}', 1)" style="width:26px; height:26px; border-radius:6px; border:1px solid #22c55e; background:#143321; color:#4ade80; font-weight:700; cursor:pointer;">+</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function adjustOrderItemQty(key, delta) {
+            const item = productCartState[key];
+            if (!item) return;
+            const nextQty = (Number(item.quantity) || 0) + delta;
+            if (nextQty <= 0) {
+                delete productCartState[key];
+            } else {
+                item.quantity = nextQty;
+            }
+            document.querySelectorAll('#all-product-list .item-card').forEach(card => {
+                if (getProductCardKey(card) === key) applyProductCardCartVisual(card);
+            });
+            updateProductCartBadge();
+            renderOrderConfirmationItems();
+        }
+
+        async function prefillOrderCustomerDetails() {
+            const nameEl = document.getElementById('orderCustomerName');
+            const addrEl = document.getElementById('orderDeliveryAddress');
+            const phoneEl = document.getElementById('orderCustomerPhone');
+            try {
+                const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                const prof = ud?.profile || {};
+                if (nameEl && !nameEl.value.trim()) {
+                    nameEl.value = prof.full_name || prof.display_name || prof.username || '';
+                }
+                const uid = prof.id ? String(prof.id) : '';
+                if (uid && ((addrEl && !addrEl.value.trim()) || (phoneEl && !phoneEl.value.trim()))) {
+                    const res = await fetch('/api/profile/contact?user_id=' + encodeURIComponent(uid), { credentials: 'include', cache: 'no-store' });
+                    if (res.ok) {
+                        const json = await res.json();
+                        if (json?.success && json.data) {
+                            if (phoneEl && !phoneEl.value.trim() && json.data.contact_phone) phoneEl.value = json.data.contact_phone;
+                            if (addrEl && !addrEl.value.trim() && json.data.contact_location) addrEl.value = json.data.contact_location;
+                        }
+                    }
+                }
+            } catch {}
+        }
+
+        function openOrderConfirmationPage() {
+            const items = Object.values(productCartState).filter(i => (Number(i.quantity) || 0) > 0);
+            if (items.length === 0) {
+                alert('Please select at least one product using the tick mark or + button.');
+                return;
+            }
+            const statusEl = document.getElementById('orderConfirmStatus');
+            if (statusEl) {
+                statusEl.style.display = 'none';
+                statusEl.textContent = '';
+            }
+            renderOrderConfirmationItems();
+            void prefillOrderCustomerDetails();
+            const overlay = document.getElementById('orderConfirmationOverlay');
+            if (overlay) overlay.style.display = 'block';
+        }
+
+        function closeOrderConfirmationPage() {
+            const overlay = document.getElementById('orderConfirmationOverlay');
+            if (overlay) overlay.style.display = 'none';
+        }
+
+        async function submitProductOrder() {
+            const items = Object.values(productCartState).filter(i => (Number(i.quantity) || 0) > 0);
+            const nameEl = document.getElementById('orderCustomerName');
+            const addrEl = document.getElementById('orderDeliveryAddress');
+            const phoneEl = document.getElementById('orderCustomerPhone');
+            const statusEl = document.getElementById('orderConfirmStatus');
+            const submitBtn = document.getElementById('confirmOrderSubmitBtn');
+
+            const customerName = nameEl ? nameEl.value.trim() : '';
+            const deliveryAddress = addrEl ? addrEl.value.trim() : '';
+            const phoneNumber = phoneEl ? phoneEl.value.trim() : '';
+
+            if (items.length === 0) {
+                alert('Please select at least one product.');
+                return;
+            }
+            if (!customerName || !deliveryAddress || !phoneNumber) {
+                if (statusEl) {
+                    statusEl.style.display = 'block';
+                    statusEl.style.background = 'rgba(239, 68, 68, 0.14)';
+                    statusEl.style.border = '1px solid rgba(239, 68, 68, 0.45)';
+                    statusEl.style.color = '#fca5a5';
+                    statusEl.textContent = 'Please fill in Name, Delivery Address, and Phone Number.';
+                }
+                return;
+            }
+
+            let buyerUserId = null;
+            try {
+                const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                if (ud?.profile?.id) buyerUserId = String(ud.profile.id);
+            } catch {}
+
+            const totalAmount = items.reduce((s, i) => s + parseProductUnitPrice(i.subtitle) * (Number(i.quantity) || 0), 0);
+
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                const res = await fetch('/api/orders', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        buyer_user_id: buyerUserId,
+                        customer_name: customerName,
+                        delivery_address: deliveryAddress,
+                        phone_number: phoneNumber,
+                        payment_method: 'CASH ON DELIVARY',
+                        items,
+                        total_amount: totalAmount
+                    })
+                });
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || !json?.success) {
+                    throw new Error(json?.error?.message || 'Could not save order.');
+                }
+
+                const itemsLines = items.map(i => `• ${i.title} × ${i.quantity}`).join('\n');
+                const whatsappMsg = `Could you please confirm the order?\n\nCustomer: ${customerName}\nPhone: ${phoneNumber}\nDelivery Address: ${deliveryAddress}\nPayment: CASH ON DELIVARY\nItems:\n${itemsLines}`;
+                const targetPhone = String(json.business_phone || '').replace(/\D/g, '');
+                const waUrl = targetPhone
+                    ? `https://wa.me/${targetPhone}?text=${encodeURIComponent(whatsappMsg)}`
+                    : `https://wa.me/?text=${encodeURIComponent(whatsappMsg)}`;
+
+                alert('Could you please confirm the order?');
+                window.open(waUrl, '_blank', 'noopener,noreferrer');
+
+                Object.keys(productCartState).forEach(k => delete productCartState[k]);
+                document.querySelectorAll('#all-product-list .item-card').forEach(card => applyProductCardCartVisual(card));
+                updateProductCartBadge();
+                closeOrderConfirmationPage();
+            } catch (err) {
+                if (statusEl) {
+                    statusEl.style.display = 'block';
+                    statusEl.style.background = 'rgba(239, 68, 68, 0.14)';
+                    statusEl.style.border = '1px solid rgba(239, 68, 68, 0.45)';
+                    statusEl.style.color = '#fca5a5';
+                    statusEl.textContent = err?.message || 'Order failed. Please try again.';
+                }
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        }
+
+        window.toggleProductCardSelection = toggleProductCardSelection;
+        window.incrementProductCardQty = incrementProductCardQty;
+        window.openOrderConfirmationPage = openOrderConfirmationPage;
+        window.closeOrderConfirmationPage = closeOrderConfirmationPage;
+        window.adjustOrderItemQty = adjustOrderItemQty;
+        window.submitProductOrder = submitProductOrder;
 
         // ── SERVICES HUB INTEGRATION SCRIPT ──
         let serviceUploadedImgUrl = '';
@@ -3916,6 +4307,9 @@
             document.getElementById('serviceHubOverlay').style.display = 'block';
             document.getElementById('marketMatrixPage').style.display = 'none';
             window.scrollTo(0, 0);
+            if (typeof syncBusinessInfoCardsToJobsCatalog === 'function') {
+                syncBusinessInfoCardsToJobsCatalog('service');
+            }
             if (typeof window.loadJobsCatalogFromDatabase === 'function') {
                 void window.loadJobsCatalogFromDatabase('service');
             }
@@ -4064,12 +4458,298 @@
         }
 
         function filterServiceItems() {
-            const query = document.getElementById('service-search-input').value.toLowerCase().trim();
+            const inputEl = document.getElementById('service-search-input');
+            const query = (inputEl ? inputEl.value : '').toLowerCase().trim();
             document.querySelectorAll('#all-services-list .item-card').forEach(card => {
-                const title = card.getAttribute('data-title');
-                card.style.display = (!query || (title && title.includes(query))) ? 'flex' : 'none';
+                const titleAttr = (card.getAttribute('data-title') || '').toLowerCase();
+                const textTitle = (card.querySelector('.item-title')?.textContent || '').toLowerCase();
+                const textSub = (card.querySelector('.item-sub')?.textContent || '').toLowerCase();
+                const haystack = `${titleAttr} ${textTitle} ${textSub}`;
+                card.style.display = (!query || haystack.includes(query)) ? 'flex' : 'none';
+                if (typeof applyServiceCardCartVisual === 'function') {
+                    applyServiceCardCartVisual(card);
+                }
             });
         }
+
+        // ── SERVICE CART & ESTIMATION CONFIRMATION FLOW ──
+        const serviceCartState = Object.create(null);
+
+        function getServiceCardKey(card) {
+            if (!card) return '';
+            if (card.dataset.serviceKey) return card.dataset.serviceKey;
+            if (card.dataset.businessListingId) return card.dataset.businessListingId;
+            const t = (card.querySelector('.item-title')?.textContent || 'service').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            return `svc-${t}`;
+        }
+
+        function applyServiceCardCartVisual(card) {
+            if (!card) return;
+            const key = getServiceCardKey(card);
+            const entry = serviceCartState[key];
+            const qty = entry ? Number(entry.quantity) || 0 : 0;
+            const isSelected = qty > 0;
+            const tickBtn = card.querySelector('.service-select-tick');
+            const badge = card.querySelector('.service-qty-badge');
+
+            card.style.borderColor = isSelected ? '#22c55e' : '#2e2e38';
+            if (tickBtn) {
+                if (isSelected) {
+                    tickBtn.style.background = '#16a34a';
+                    tickBtn.style.borderColor = '#22c55e';
+                    tickBtn.style.color = '#ffffff';
+                    tickBtn.innerHTML = '<i class="fa-solid fa-check"></i>';
+                } else {
+                    tickBtn.style.background = 'rgba(0,0,0,0.45)';
+                    tickBtn.style.borderColor = 'rgba(255,255,255,0.45)';
+                    tickBtn.style.color = 'transparent';
+                    tickBtn.innerHTML = '';
+                }
+            }
+            if (badge) {
+                badge.textContent = String(qty);
+                badge.style.display = isSelected ? 'inline-flex' : 'none';
+            }
+        }
+
+        function updateServiceCartBadge() {
+            const badge = document.getElementById('serviceCartBadgeCount');
+            if (!badge) return;
+            const totalQty = Object.values(serviceCartState).reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+            badge.textContent = String(totalQty);
+            badge.style.display = totalQty > 0 ? 'flex' : 'none';
+        }
+
+        function buildServiceCartPayloadFromCard(card, qty) {
+            const key = getServiceCardKey(card);
+            return {
+                key,
+                id: card.dataset.businessListingId || key,
+                title: card.querySelector('.item-title')?.textContent?.trim() || 'Service',
+                subtitle: card.querySelector('.item-sub')?.textContent?.trim() || '',
+                description: card.dataset.description || '',
+                image_url: card.querySelector('.item-card-img')?.src || '',
+                quantity: qty
+            };
+        }
+
+        function toggleServiceCardSelection(e, btn) {
+            if (e) e.stopPropagation();
+            const card = btn ? btn.closest('.item-card') : null;
+            if (!card) return;
+            const key = getServiceCardKey(card);
+            if (serviceCartState[key] && serviceCartState[key].quantity > 0) {
+                delete serviceCartState[key];
+            } else {
+                serviceCartState[key] = buildServiceCartPayloadFromCard(card, 1);
+            }
+            applyServiceCardCartVisual(card);
+            updateServiceCartBadge();
+        }
+
+        function incrementServiceCardQty(e, btn) {
+            if (e) e.stopPropagation();
+            const card = btn ? btn.closest('.item-card') : null;
+            if (!card) return;
+            const key = getServiceCardKey(card);
+            const currentQty = serviceCartState[key] ? (Number(serviceCartState[key].quantity) || 0) : 0;
+            serviceCartState[key] = buildServiceCartPayloadFromCard(card, currentQty + 1);
+            applyServiceCardCartVisual(card);
+            updateServiceCartBadge();
+        }
+
+        function renderServiceConfirmationItems() {
+            const listEl = document.getElementById('serviceConfirmItemsList');
+            const summaryBadge = document.getElementById('serviceConfirmSummaryBadge');
+            const totalAmountEl = document.getElementById('serviceConfirmTotalAmount');
+            if (!listEl) return;
+
+            const items = Object.values(serviceCartState).filter(i => (Number(i.quantity) || 0) > 0);
+            const totalQty = items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+            const totalAmount = items.reduce((s, i) => s + parseProductUnitPrice(i.subtitle) * (Number(i.quantity) || 0), 0);
+
+            if (summaryBadge) summaryBadge.textContent = `${totalQty} item${totalQty === 1 ? '' : 's'}`;
+            if (totalAmountEl) totalAmountEl.textContent = totalAmount > 0 ? `₹${totalAmount.toLocaleString('en-IN')}` : 'Est. After Service';
+
+            if (items.length === 0) {
+                listEl.innerHTML = '<div style="text-align:center; padding: 18px; color:#8888a0; font-size:0.88rem;">No services selected. Go back and select services using the tick or + button.</div>';
+                return;
+            }
+
+            listEl.innerHTML = items.map(item => `
+                <div style="display:flex; align-items:center; gap:10px; background:#121318; border:1px solid #262936; border-radius:10px; padding:10px;">
+                    <img src="${escapeHtml(item.image_url || '')}" alt="${escapeHtml(item.title)}" style="width:48px; height:48px; object-fit:cover; border-radius:8px; flex-shrink:0;" />
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:700; font-size:0.9rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(item.title)}</div>
+                        <div style="font-size:0.78rem; color:#4ade80; margin-top:2px;">${escapeHtml(item.subtitle)}</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <button type="button" onclick="adjustServiceOrderItemQty('${escapeHtml(item.key)}', -1)" style="width:26px; height:26px; border-radius:6px; border:1px solid #333848; background:#1e2029; color:#fff; font-weight:700; cursor:pointer;">-</button>
+                        <span style="min-width:20px; text-align:center; font-weight:800; font-size:0.88rem; color:#fff;">${Number(item.quantity)}</span>
+                        <button type="button" onclick="adjustServiceOrderItemQty('${escapeHtml(item.key)}', 1)" style="width:26px; height:26px; border-radius:6px; border:1px solid #22c55e; background:#143321; color:#4ade80; font-weight:700; cursor:pointer;">+</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function adjustServiceOrderItemQty(key, delta) {
+            const item = serviceCartState[key];
+            if (!item) return;
+            const nextQty = (Number(item.quantity) || 0) + delta;
+            if (nextQty <= 0) {
+                delete serviceCartState[key];
+            } else {
+                item.quantity = nextQty;
+            }
+            document.querySelectorAll('#all-services-list .item-card').forEach(card => {
+                if (getServiceCardKey(card) === key) applyServiceCardCartVisual(card);
+            });
+            updateServiceCartBadge();
+            renderServiceConfirmationItems();
+        }
+
+        async function prefillServiceCustomerDetails() {
+            const nameEl = document.getElementById('serviceCustomerName');
+            const userEl = document.getElementById('serviceCustomerUsername');
+            const addrEl = document.getElementById('serviceDeliveryAddress');
+            const phoneEl = document.getElementById('serviceCustomerPhone');
+            try {
+                const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                const prof = ud?.profile || {};
+                if (nameEl && !nameEl.value.trim()) {
+                    nameEl.value = prof.full_name || prof.display_name || prof.username || '';
+                }
+                if (userEl && !userEl.value.trim() && prof.username) {
+                    userEl.value = prof.username;
+                }
+                const uid = prof.id ? String(prof.id) : '';
+                if (uid && ((addrEl && !addrEl.value.trim()) || (phoneEl && !phoneEl.value.trim()))) {
+                    const res = await fetch('/api/profile/contact?user_id=' + encodeURIComponent(uid), { credentials: 'include', cache: 'no-store' });
+                    if (res.ok) {
+                        const json = await res.json();
+                        if (json?.success && json.data) {
+                            if (phoneEl && !phoneEl.value.trim() && json.data.contact_phone) phoneEl.value = json.data.contact_phone;
+                            if (addrEl && !addrEl.value.trim() && json.data.contact_location) addrEl.value = json.data.contact_location;
+                        }
+                    }
+                }
+            } catch {}
+        }
+
+        function openServiceConfirmationPage() {
+            const items = Object.values(serviceCartState).filter(i => (Number(i.quantity) || 0) > 0);
+            if (items.length === 0) {
+                alert('Please select at least one service using the tick mark or + button.');
+                return;
+            }
+            const statusEl = document.getElementById('serviceConfirmStatus');
+            if (statusEl) {
+                statusEl.style.display = 'none';
+                statusEl.textContent = '';
+            }
+            renderServiceConfirmationItems();
+            void prefillServiceCustomerDetails();
+            const overlay = document.getElementById('serviceConfirmationOverlay');
+            if (overlay) overlay.style.display = 'block';
+        }
+
+        function closeServiceConfirmationPage() {
+            const overlay = document.getElementById('serviceConfirmationOverlay');
+            if (overlay) overlay.style.display = 'none';
+        }
+
+        async function submitServiceOrder() {
+            const items = Object.values(serviceCartState).filter(i => (Number(i.quantity) || 0) > 0);
+            const nameEl = document.getElementById('serviceCustomerName');
+            const userEl = document.getElementById('serviceCustomerUsername');
+            const addrEl = document.getElementById('serviceDeliveryAddress');
+            const phoneEl = document.getElementById('serviceCustomerPhone');
+            const statusEl = document.getElementById('serviceConfirmStatus');
+            const submitBtn = document.getElementById('confirmServiceSubmitBtn');
+
+            const customerName = nameEl ? nameEl.value.trim() : '';
+            const customerUsername = userEl ? userEl.value.trim() : '';
+            const deliveryAddress = addrEl ? addrEl.value.trim() : '';
+            const phoneNumber = phoneEl ? phoneEl.value.trim() : '';
+
+            if (items.length === 0) {
+                alert('Please select at least one service.');
+                return;
+            }
+            if (!customerName || !customerUsername || !deliveryAddress || !phoneNumber) {
+                if (statusEl) {
+                    statusEl.style.display = 'block';
+                    statusEl.style.background = 'rgba(239, 68, 68, 0.14)';
+                    statusEl.style.border = '1px solid rgba(239, 68, 68, 0.45)';
+                    statusEl.style.color = '#fca5a5';
+                    statusEl.textContent = 'Please fill in Name, Username, Delivery Address, and Phone Number.';
+                }
+                return;
+            }
+
+            let buyerUserId = null;
+            try {
+                const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                if (ud?.profile?.id) buyerUserId = String(ud.profile.id);
+            } catch {}
+
+            const totalAmount = items.reduce((s, i) => s + parseProductUnitPrice(i.subtitle) * (Number(i.quantity) || 0), 0);
+
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                const res = await fetch('/api/service-orders', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        buyer_user_id: buyerUserId,
+                        customer_name: customerName,
+                        customer_username: customerUsername,
+                        delivery_address: deliveryAddress,
+                        phone_number: phoneNumber,
+                        payment_method: 'FEES AFTER SERVICE DONE',
+                        items,
+                        total_amount: totalAmount
+                    })
+                });
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || !json?.success) {
+                    throw new Error(json?.error?.message || 'Could not save service.');
+                }
+
+                const itemsLines = items.map(i => `• ${i.title} × ${i.quantity}`).join('\n');
+                const whatsappMsg = `Could you please confirm the service?\n\nName: ${customerName}\nUsername: ${customerUsername}\nPhone: ${phoneNumber}\nDelivery Address: ${deliveryAddress}\nPayment: FEES AFTER SERVICE DONE\nServices:\n${itemsLines}`;
+                const targetPhone = String(json.business_phone || '').replace(/\D/g, '');
+                const waUrl = targetPhone
+                    ? `https://wa.me/${targetPhone}?text=${encodeURIComponent(whatsappMsg)}`
+                    : `https://wa.me/?text=${encodeURIComponent(whatsappMsg)}`;
+
+                alert('Could you please confirm the service?');
+                window.open(waUrl, '_blank', 'noopener,noreferrer');
+
+                Object.keys(serviceCartState).forEach(k => delete serviceCartState[k]);
+                document.querySelectorAll('#all-services-list .item-card').forEach(card => applyServiceCardCartVisual(card));
+                updateServiceCartBadge();
+                closeServiceConfirmationPage();
+            } catch (err) {
+                if (statusEl) {
+                    statusEl.style.display = 'block';
+                    statusEl.style.background = 'rgba(239, 68, 68, 0.14)';
+                    statusEl.style.border = '1px solid rgba(239, 68, 68, 0.45)';
+                    statusEl.style.color = '#fca5a5';
+                    statusEl.textContent = err?.message || 'Service booking failed. Please try again.';
+                }
+            } finally {
+                if (submitBtn) submitBtn.disabled = false;
+            }
+        }
+
+        window.toggleServiceCardSelection = toggleServiceCardSelection;
+        window.incrementServiceCardQty = incrementServiceCardQty;
+        window.openServiceConfirmationPage = openServiceConfirmationPage;
+        window.closeServiceConfirmationPage = closeServiceConfirmationPage;
+        window.adjustServiceOrderItemQty = adjustServiceOrderItemQty;
+        window.submitServiceOrder = submitServiceOrder;
 
         // ── VACANCIES HUB INTEGRATION SCRIPT ──
         let vacancyUploadedImgUrl = '';
@@ -4079,6 +4759,9 @@
             document.getElementById('vacancyHubOverlay').style.display = 'block';
             document.getElementById('marketMatrixPage').style.display = 'none';
             window.scrollTo(0, 0);
+            if (typeof syncBusinessInfoCardsToJobsCatalog === 'function') {
+                syncBusinessInfoCardsToJobsCatalog('vacancy');
+            }
             if (typeof window.loadJobsCatalogFromDatabase === 'function') {
                 void window.loadJobsCatalogFromDatabase('vacancy');
             }
@@ -5169,7 +5852,85 @@
             subtitle.textContent = entry.subtitle;
 
             if (view === 'info') card.append(editButton);
-            card.append(image, title, subtitle);
+            if (type === 'product' && view === 'catalog') {
+                card.classList.add('product-order-card');
+                card.dataset.productKey = entry.id || `prod-${String(entry.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                card.style.paddingBottom = '36px';
+                card.style.border = '2px solid #2e2e38';
+                card.style.borderRadius = '12px';
+
+                const tickBtn = document.createElement('button');
+                tickBtn.type = 'button';
+                tickBtn.className = 'product-select-tick';
+                tickBtn.setAttribute('aria-label', 'Select product');
+                tickBtn.style.cssText = 'position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.45);background:rgba(0,0,0,0.45);color:transparent;display:flex;align-items:center;justify-content:center;font-size:0.8rem;cursor:pointer;z-index:6;';
+                tickBtn.innerHTML = '';
+                tickBtn.addEventListener('click', ev => toggleProductCardSelection(ev, tickBtn));
+
+                const qtyWrap = document.createElement('div');
+                qtyWrap.className = 'product-qty-controls';
+                qtyWrap.style.cssText = 'position:absolute;bottom:8px;right:8px;display:flex;align-items:center;gap:6px;z-index:6;';
+                qtyWrap.addEventListener('click', ev => ev.stopPropagation());
+
+                const qtyBadge = document.createElement('span');
+                qtyBadge.className = 'product-qty-badge';
+                qtyBadge.style.cssText = 'display:none;background:rgba(34,197,94,0.18);border:1px solid #22c55e;color:#4ade80;font-size:0.78rem;font-weight:800;padding:2px 7px;border-radius:999px;';
+                qtyBadge.textContent = '0';
+
+                const plusBtn = document.createElement('button');
+                plusBtn.type = 'button';
+                plusBtn.className = 'product-qty-plus-btn';
+                plusBtn.setAttribute('aria-label', 'Increase quantity');
+                plusBtn.style.cssText = 'width:28px;height:28px;border-radius:50%;border:none;background:transparent;color:#4ade80;font-size:1.35rem;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;';
+                plusBtn.innerHTML = '<i class="fa-solid fa-plus"></i>';
+                plusBtn.addEventListener('click', ev => incrementProductCardQty(ev, plusBtn));
+
+                qtyWrap.append(qtyBadge, plusBtn);
+                card.append(tickBtn, image, title, subtitle, qtyWrap);
+                if (typeof applyProductCardCartVisual === 'function') {
+                    applyProductCardCartVisual(card);
+                }
+            } else if (type === 'service' && view === 'catalog') {
+                card.classList.add('service-order-card');
+                card.dataset.serviceKey = entry.id || `svc-${String(entry.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                card.style.paddingBottom = '36px';
+                card.style.border = '2px solid #2e2e38';
+                card.style.borderRadius = '12px';
+
+                const tickBtn = document.createElement('button');
+                tickBtn.type = 'button';
+                tickBtn.className = 'service-select-tick';
+                tickBtn.setAttribute('aria-label', 'Select service');
+                tickBtn.style.cssText = 'position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;border:1.5px solid rgba(255,255,255,0.45);background:rgba(0,0,0,0.45);color:transparent;display:flex;align-items:center;justify-content:center;font-size:0.8rem;cursor:pointer;z-index:6;';
+                tickBtn.innerHTML = '';
+                tickBtn.addEventListener('click', ev => toggleServiceCardSelection(ev, tickBtn));
+
+                const qtyWrap = document.createElement('div');
+                qtyWrap.className = 'service-qty-controls';
+                qtyWrap.style.cssText = 'position:absolute;bottom:8px;right:8px;display:flex;align-items:center;gap:6px;z-index:6;';
+                qtyWrap.addEventListener('click', ev => ev.stopPropagation());
+
+                const qtyBadge = document.createElement('span');
+                qtyBadge.className = 'service-qty-badge';
+                qtyBadge.style.cssText = 'display:none;background:rgba(34,197,94,0.18);border:1px solid #22c55e;color:#4ade80;font-size:0.78rem;font-weight:800;padding:2px 7px;border-radius:999px;';
+                qtyBadge.textContent = '0';
+
+                const plusBtn = document.createElement('button');
+                plusBtn.type = 'button';
+                plusBtn.className = 'service-qty-plus-btn';
+                plusBtn.setAttribute('aria-label', 'Increase quantity');
+                plusBtn.style.cssText = 'width:28px;height:28px;border-radius:50%;border:none;background:transparent;color:#4ade80;font-size:1.35rem;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;';
+                plusBtn.innerHTML = '<i class="fa-solid fa-plus"></i>';
+                plusBtn.addEventListener('click', ev => incrementServiceCardQty(ev, plusBtn));
+
+                qtyWrap.append(qtyBadge, plusBtn);
+                card.append(tickBtn, image, title, subtitle, qtyWrap);
+                if (typeof applyServiceCardCartVisual === 'function') {
+                    applyServiceCardCartVisual(card);
+                }
+            } else {
+                card.append(image, title, subtitle);
+            }
             card.addEventListener('click', () => {
                 const currentTitle = title.textContent;
                 const currentSubtitle = subtitle.textContent;
@@ -5369,8 +6130,8 @@
                 overlay.style.zIndex = '4500';
                 setAllInfoHubReadOnly(overlay, false);
                 overlay.style.display = 'block';
-                if (wasReadOnly && typeof syncBusinessCatalogFromDatabase === 'function') {
-                    void syncBusinessCatalogFromDatabase();
+                if (typeof window.loadBusinessCatalogFromDatabase === 'function') {
+                    void window.loadBusinessCatalogFromDatabase();
                 }
             }
             window.scrollTo(0, 0);
@@ -5385,8 +6146,8 @@
                 overlay.style.zIndex = '4500';
                 setAllInfoHubReadOnly(overlay, false);
                 overlay.style.display = 'none';
-                if (wasReadOnly && typeof syncBusinessCatalogFromDatabase === 'function') {
-                    void syncBusinessCatalogFromDatabase();
+                if (wasReadOnly && typeof window.loadBusinessCatalogFromDatabase === 'function') {
+                    void window.loadBusinessCatalogFromDatabase();
                 }
             }
         }
@@ -5558,6 +6319,7 @@
                             })
                         });
                     } else {
+                        let resolvedId = existingId;
                         const res = await fetch('/api/business/catalog', {
                             method: 'POST',
                             credentials: 'include',
@@ -5574,9 +6336,20 @@
                         if (res.ok) {
                             const json = await res.json().catch(() => ({}));
                             if (json?.data?.id) {
-                                currentEditingAllInfoCard.dataset.businessListingId = json.data.id;
+                                resolvedId = json.data.id;
                             }
                         }
+                        if (!resolvedId) {
+                            resolvedId = `business-listing-${++nextBusinessListingId}`;
+                        }
+                        if (existingId && existingId !== resolvedId) {
+                            document.querySelectorAll(`.item-card[data-business-listing-id="${existingId}"]`).forEach(el => {
+                                el.dataset.businessListingId = resolvedId;
+                            });
+                        }
+                        currentEditingAllInfoCard.dataset.businessListingId = resolvedId;
+                        addBusinessListing(type, title, sub, desc, currentImg, resolvedId);
+                        syncBusinessListingEdit(currentEditingAllInfoCard, type, title, sub, desc, currentImg);
                     }
                 } else {
                     let createdId = '';
@@ -5607,6 +6380,30 @@
 
             closeAllInfoAddModal();
             filterAllInfoItems();
+        }
+
+        function syncBusinessInfoCardsToJobsCatalog(onlyType) {
+            const types = onlyType && businessListingViews[onlyType] ? [onlyType] : Object.keys(businessListingViews);
+            const defaultImg = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
+            types.forEach(t => {
+                const views = businessListingViews[t];
+                const infoContainer = document.getElementById(views.info);
+                const catalogContainer = document.getElementById(views.catalog);
+                if (!infoContainer || !catalogContainer) return;
+                infoContainer.querySelectorAll('.item-card[data-business-listing-id]').forEach(card => {
+                    const id = card.dataset.businessListingId;
+                    if (!id) return;
+                    if (catalogContainer.querySelector(`.item-card[data-business-listing-id="${id}"]`)) return;
+                    const entry = {
+                        id,
+                        title: card.querySelector('.item-title')?.textContent?.trim() || '',
+                        subtitle: card.querySelector('.item-sub')?.textContent?.trim() || '',
+                        description: card.dataset.description || '',
+                        image: card.querySelector('.item-card-img')?.src || defaultImg
+                    };
+                    catalogContainer.appendChild(createBusinessListingCard(t, entry, 'catalog'));
+                });
+            });
         }
 
         window.loadJobsCatalogFromDatabase = async function (onlyType) {
@@ -5648,6 +6445,7 @@
                     catalogContainer.appendChild(createBusinessListingCard(item.item_type, entry, 'catalog'));
                 });
 
+                syncBusinessInfoCardsToJobsCatalog(targetType);
                 if (!targetType || targetType === 'product') filterProductItems();
                 if (!targetType || targetType === 'service') filterServiceItems();
                 if (!targetType || targetType === 'vacancy') filterVacancyItems();
@@ -8537,9 +9335,14 @@
                 const header = document.createElement('div');
                 header.className = 'jn-chat-header';
 
+                const cleanedDescName = String(network.description || '').replace(/^Official channel for\s+/i, '').trim();
+                const accountName = String(network.name || cleanedDescName || network.username || 'Network').trim();
+                const rawHandle = String(network.username || '').trim();
+                const displayHandle = rawHandle ? (rawHandle.startsWith('@') ? rawHandle : '@' + rawHandle) : '';
+
                 const nameDiv = document.createElement('div');
                 nameDiv.className = 'jn-chat-name';
-                nameDiv.textContent = network.username || network.name || 'Network';
+                nameDiv.textContent = accountName;
 
                 const supportBtn = document.createElement('button');
                 supportBtn.type = 'button';
@@ -8556,7 +9359,7 @@
                 const preview = document.createElement('div');
                 preview.className = 'jn-chat-preview';
                 const span = document.createElement('span');
-                span.textContent = network.description || network.name || '';
+                span.textContent = displayHandle;
                 preview.appendChild(span);
 
                 info.appendChild(header);
@@ -10242,6 +11045,7 @@
             const TRACKED_IDS = [
                 'socialMediaPage',
                 'marketMatrixPage',
+                'marketQueryContactModal',
                 'jobsMatrixPage',
                 'visitorFeedPage',
                 'messageFloaterPage',
@@ -10429,10 +11233,27 @@
                 'openSupportivesFeed',
                 'openTrendingFeed',
                 'openMarketCategory',
+                'openPaymentsDecryptModal',
+                'closePaymentsDecryptModal',
+                'submitPaymentsDecryptPassword',
+                'openMarketQueryContactModal',
+                'closeMarketQueryContactModal',
                 'openProductHub',
+                'toggleProductCardSelection',
+                'incrementProductCardQty',
+                'openOrderConfirmationPage',
+                'closeOrderConfirmationPage',
+                'adjustOrderItemQty',
+                'submitProductOrder',
                 'openItemDetails',
                 'openEditCardModal',
                 'openServiceHub',
+                'toggleServiceCardSelection',
+                'incrementServiceCardQty',
+                'openServiceConfirmationPage',
+                'closeServiceConfirmationPage',
+                'adjustServiceOrderItemQty',
+                'submitServiceOrder',
                 'openServiceItemDetails',
                 'openServiceEditCardModal',
                 'openVacancyHub',

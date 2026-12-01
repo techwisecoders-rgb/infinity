@@ -578,9 +578,18 @@
             flex-shrink: 0;
         }
 
+        .post-author-info {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+        }
+
         .post-author-info h4 {
             font-size: 1rem;
             color: #fff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .post-author-info span {
@@ -898,6 +907,8 @@
             font-weight: 700;
             cursor: pointer;
             margin-left: auto;
+            white-space: nowrap;
+            flex-shrink: 0;
             transition: all 0.2s ease;
             font-family: 'Rajdhani', sans-serif;
         }
@@ -1276,16 +1287,16 @@
         /* ===== BUSINESS PROFILE STYLES ===== */
         .business-profile-img-container {
             width: 100%;
-            height: 180px;
-            overflow: hidden;
+            height: auto;
             position: relative;
             background: #1e1e24;
         }
 
         .business-profile-img-container img {
             width: 100%;
-            height: 100%;
-            object-fit: cover;
+            height: auto;
+            display: block;
+            object-fit: contain;
             opacity: 0.85;
         }
 
@@ -3528,23 +3539,36 @@ body.viewing-other-profile .fixed-footer {
 .header-search-input::placeholder {
     color: rgba(255, 255, 255, 0.52);
 }
-.header-dropdown-btn {
+.header-search-input:-webkit-autofill,
+.header-search-input:-webkit-autofill:hover,
+.header-search-input:-webkit-autofill:focus,
+#homeHeaderSearchInput:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px #14151a inset !important;
+    -webkit-text-fill-color: #ffffff !important;
+    caret-color: #ffffff !important;
+    transition: background-color 5000s ease-in-out 0s;
+}
+.header-dropdown-btn,
+#homeHeaderFilterToggle {
     width: 28px;
     height: 28px;
-    border: none;
+    border: 1px solid #ef4444 !important;
     border-radius: 6px;
-    background: rgba(255, 255, 255, 0.08);
-    color: #fff;
+    background: #dc2626 !important;
+    background-color: #dc2626 !important;
+    color: #ffffff !important;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     flex-shrink: 0;
-    font-size: 0.8rem;
+    font-size: 0.85rem;
     transition: background 0.15s ease;
 }
-.header-dropdown-btn:hover {
-    background: rgba(0, 240, 255, 0.22);
+.header-dropdown-btn:hover,
+#homeHeaderFilterToggle:hover {
+    background: #b91c1c !important;
+    background-color: #b91c1c !important;
 }
 .header-filter-dropdown {
     position: absolute;
