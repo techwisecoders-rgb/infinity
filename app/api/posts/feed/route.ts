@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { Pool } from "pg";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureProfileContactSchema, isMissingProfileContactSchemaError } from "@/lib/supabase/ensure-profile-contact-schema";
 import { ensurePostTypesSchema, isMissingPostTypesSchemaError } from "@/lib/supabase/ensure-post-types-schema";
 import { ensureRepostSchema, isMissingRepostSchemaError } from "@/lib/supabase/ensure-repost-schema";
+import { ensurePostAvatarSchema, isMissingPostAvatarSchemaError } from "@/lib/supabase/ensure-post-avatar-schema";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -17,7 +19,7 @@ export async function GET(request: Request) {
   const feedType = searchParams.get("feed_type") || "home";
   const postTypeParam = String(searchParams.get("post_type") ?? "").trim().toLowerCase();
   const ENUM_POST_TYPES = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll"]);
-  const ALLOWED_POST_TYPES = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll", "work", "join", "hire", "marketing", "freelancing", "ads", "payments"]);
+  const ALLOWED_POST_TYPES = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll", "work", "join", "hire", "marketing", "freelancing", "ads", "payments", "to-let", "free"]);
   const authorIdParam = String(searchParams.get("author_id") ?? "").trim();
   const isAuthorUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(authorIdParam);
 
@@ -25,11 +27,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   }
 
-  const runFeedQuery = (withContactCols: boolean, withRepostCol: boolean = true) => {
+  const runFeedQuery = (withContactCols: boolean, withRepostCol: boolean = true, withAvatarCol: boolean = true) => {
     const authorCols = withContactCols
       ? "id, username, display_name, avatar_url, is_verified, account_type, contact_phone, contact_email, contact_location"
       : "id, username, display_name, avatar_url, is_verified, account_type";
     const repostCol = withRepostCol ? "reposted_post_id," : "";
+    const avatarTagCol = withAvatarCol ? "avatar_tag," : "";
     let q = admin
       .from("posts")
       .select(`
@@ -45,6 +48,7 @@ export async function GET(request: Request) {
         share_count,
         repost_count,
         ${repostCol}
+        ${avatarTagCol}
         created_at,
         author:profiles!posts_author_id_fkey(${authorCols})
       `)
@@ -93,6 +97,13 @@ export async function GET(request: Request) {
     await ensurePostTypesSchema();
     ({ data: posts, error } = await fetchAllOrLimited(true));
   }
+  if (error && isMissingPostAvatarSchemaError(error)) {
+    const ensuredAv = await ensurePostAvatarSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true, true, ensuredAv));
+    if (error && isMissingPostAvatarSchemaError(error)) {
+      ({ data: posts, error } = await fetchAllOrLimited(true, true, false));
+    }
+  }
   if (error && isMissingRepostSchemaError(error)) {
     const ensuredRepost = await ensureRepostSchema();
     ({ data: posts, error } = await fetchAllOrLimited(true, ensuredRepost));
@@ -112,6 +123,23 @@ export async function GET(request: Request) {
   }
 
   const postIds = (posts || []).map((p: any) => p.id);
+  if (postIds.length > 0 && (posts || []).some((p: any) => p && p.avatar_tag === undefined) && process.env.DATABASE_URL) {
+    try {
+      await ensurePostAvatarSchema();
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+      const pgRes = await pool.query("SELECT id, avatar_tag FROM public.posts WHERE id = ANY($1::uuid[])", [postIds]);
+      await pool.end().catch(() => {});
+      const tagById = new Map<string, string>();
+      for (const r of pgRes.rows || []) {
+        if (r?.id && r?.avatar_tag) tagById.set(String(r.id), String(r.avatar_tag));
+      }
+      for (const p of posts || []) {
+        if (p && p.id && tagById.has(String(p.id))) {
+          (p as any).avatar_tag = tagById.get(String(p.id));
+        }
+      }
+    } catch {}
+  }
   const commentCountMap = new Map<string, number>();
   let hasLiveCommentCounts = false;
   if (postIds.length > 0) {
@@ -230,7 +258,7 @@ export async function GET(request: Request) {
     const origCreatorIdsMissingAvatar = Array.from(
       new Set(
         (origPosts || [])
-          .map((op: any) => (Array.isArray(op?.author) ? (op.author[0] ?? null) : op?.author))
+          .map((op: any) => op?.author)
           .filter((a: any) => a && a.id && !a.avatar_url && String(a.account_type || "").toLowerCase() === "creator")
           .map((a: any) => String(a.id))
       )
@@ -252,10 +280,9 @@ export async function GET(request: Request) {
       } catch {}
     }
     for (const op of origPosts ?? []) {
-      const origAuthor = Array.isArray(op.author) ? (op.author[0] ?? null) : op.author;
-      const enrichedOrigAuthor = origAuthor && !origAuthor.avatar_url && origWorkerAvatarMap.has(String(origAuthor.id))
-        ? { ...origAuthor, avatar_url: origWorkerAvatarMap.get(String(origAuthor.id)) }
-        : origAuthor;
+      const enrichedOrigAuthor = op.author && !op.author.avatar_url && origWorkerAvatarMap.has(String(op.author.id))
+        ? { ...op.author, avatar_url: origWorkerAvatarMap.get(String(op.author.id)) }
+        : op.author;
       repostMap.set(String(op.id), {
         ...op,
         author: enrichedOrigAuthor,
@@ -267,37 +294,95 @@ export async function GET(request: Request) {
     }
   }
 
-  const creatorIdsMissingAvatar = Array.from(
+  const allAuthorIds = Array.from(
     new Set(
-      (posts || [])
-        .map((p: any) => p?.author)
-        .filter((a: any) => a && a.id && !a.avatar_url && String(a.account_type || "").toLowerCase() === "creator")
-        .map((a: any) => String(a.id))
+      [
+        ...(posts || []).map((p: any) => p?.author?.id),
+        ...Array.from(repostMap.values()).map((rp: any) => rp?.author?.id),
+      ]
+        .filter(Boolean)
+        .map((id: any) => String(id))
     )
   );
   const workerAvatarMap = new Map<string, string>();
-  if (creatorIdsMissingAvatar.length > 0) {
+  const authorAvatarTagMap = new Map<string, string>();
+
+  if (allAuthorIds.length > 0) {
     try {
-      const { data: wpRows } = await admin
-        .from("worker_profiles")
-        .select("user_id, profile_image")
-        .in("user_id", creatorIdsMissingAvatar);
+      let [{ data: wpRows }, { data: bpRows, error: bpErr }] = await Promise.all([
+        admin.from("worker_profiles").select("user_id, profile_image, profession, sections").in("user_id", allAuthorIds),
+        admin.from("business_profiles").select("user_id, tagline, business_avatar").in("user_id", allAuthorIds),
+      ]);
+      if (bpErr) {
+        const bpFallback = await admin.from("business_profiles").select("user_id, tagline").in("user_id", allAuthorIds);
+        bpRows = bpFallback.data as any;
+      }
       if (Array.isArray(wpRows)) {
-        for (const wp of wpRows as Array<{ user_id?: string; profile_image?: string | null }>) {
-          if (wp?.user_id && wp?.profile_image) {
-            workerAvatarMap.set(String(wp.user_id), String(wp.profile_image));
+        for (const wp of wpRows as Array<{ user_id?: string; profile_image?: string | null; profession?: string | null; sections?: any }>) {
+          const uid = wp?.user_id ? String(wp.user_id) : "";
+          if (!uid) continue;
+          if (wp.profile_image) workerAvatarMap.set(uid, String(wp.profile_image));
+          const secProfs = Array.isArray(wp.sections?.professions) ? wp.sections.professions : [];
+          const profStr = String(wp.profession || "").trim();
+          const list = secProfs.length > 0
+            ? secProfs.map((s: any) => String(s || "").trim()).filter((s: string) => s && s.toLowerCase() !== "select")
+            : profStr.split(",").map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== "select");
+          if (list.length === 1) {
+            authorAvatarTagMap.set(uid, "@" + list[0].replace(/^@+/, "").toLowerCase());
+          } else {
+            authorAvatarTagMap.set(uid, "@AVATAR");
+          }
+        }
+      }
+      if (Array.isArray(bpRows)) {
+        for (const bp of bpRows as Array<{ user_id?: string; tagline?: string | null; business_avatar?: string | null }>) {
+          const uid = bp?.user_id ? String(bp.user_id) : "";
+          if (!uid) continue;
+          const rawBizAvatar = String(bp.business_avatar || "").trim();
+          const tl = String(bp.tagline || "").trim();
+          const candidate = rawBizAvatar || ( /^@[a-z0-9_-]+$/i.test(tl) ? tl : "" );
+          if (candidate && !/[,;/&]/.test(candidate)) {
+            const slug = candidate.replace(/^@+/, "").trim().toLowerCase().replace(/\s+/g, "-");
+            if (slug) {
+              authorAvatarTagMap.set(uid, "@" + slug);
+              continue;
+            }
+          }
+          if (!authorAvatarTagMap.has(uid)) {
+            authorAvatarTagMap.set(uid, "@AVATAR");
           }
         }
       }
     } catch {}
   }
 
+  for (const [, rp] of repostMap.entries()) {
+    if (rp?.author?.id) {
+      const uid = String(rp.author.id);
+      const acct = String(rp.author.account_type || "").toLowerCase();
+      rp.author = {
+        ...rp.author,
+        avatar_tag: acct === "business"
+          ? (authorAvatarTagMap.get(uid) || "@AVATAR")
+          : (authorAvatarTagMap.get(uid) || "@AVATAR"),
+      };
+    }
+  }
+
   const enriched = (posts || []).map((p: any) => ({
     ...p,
     comment_count: hasLiveCommentCounts ? (commentCountMap.get(String(p.id)) ?? 0) : Number(p.comment_count || 0),
     repost_count: hasLiveRepostCounts ? (repostUsersByPost.get(String(p.id))?.size ?? 0) : Number(p.repost_count || 0),
-    ...(p.author && !p.author.avatar_url && workerAvatarMap.has(String(p.author.id))
-      ? { author: { ...p.author, avatar_url: workerAvatarMap.get(String(p.author.id)) } }
+    ...(p.author
+      ? {
+          author: {
+            ...p.author,
+            ...(!p.author.avatar_url && workerAvatarMap.has(String(p.author.id))
+              ? { avatar_url: workerAvatarMap.get(String(p.author.id)) }
+              : {}),
+            avatar_tag: (p.avatar_tag && String(p.avatar_tag).trim()) ? String(p.avatar_tag).trim() : (authorAvatarTagMap.get(String(p.author.id)) || "@AVATAR"),
+          },
+        }
       : {}),
     reposted_post: p.reposted_post_id ? (repostMap.get(String(p.reposted_post_id)) || null) : null,
     user_has_liked: likedSet.has(p.id),

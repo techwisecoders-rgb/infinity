@@ -12,7 +12,7 @@ function normalizeHandle(value: unknown): string {
     .replace(/^@+/, "")
     .replace(/[^a-zA-Z0-9._-]/g, "")
     .toLowerCase();
-  return cleaned ? `@${cleaned}` : "";
+  return cleaned ? `∞${cleaned}` : "";
 }
 
 function normalizeAccountType(value: unknown): string {
@@ -135,7 +135,7 @@ export async function GET(request: Request) {
       .select("id, username, display_name")
       .in("id", ownerIds);
     for (const o of owners ?? []) {
-      ownerHandleMap.set(String(o.id), o.username ? `@${String(o.username).replace(/^@+/, "")}` : (o.display_name || ""));
+      ownerHandleMap.set(String(o.id), o.username ? `∞${String(o.username).replace(/^(?:♾️|♾|∞|@)+/u, "")}` : (o.display_name || ""));
     }
   }
 
@@ -194,7 +194,7 @@ export async function POST(request: Request) {
   const name = String(body.name ?? "").trim();
   const teamId = uuidv4();
   const rawProvidedUsername = normalizeHandle(body.username);
-  const username = rawProvidedUsername || `@team_${teamId.replace(/-/g, "").slice(0, 12)}`;
+  const username = rawProvidedUsername || `∞team_${teamId.replace(/-/g, "").slice(0, 12)}`;
   const description = String(body.description ?? "").trim();
   const accountType = normalizeAccountType(body.account_type);
 

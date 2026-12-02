@@ -1,4 +1,4 @@
-export const INFINITY_USERNAME_PREFIX = "♾️";
+export const INFINITY_USERNAME_PREFIX = "∞";
 const USERNAME_PREFIX_REGEX = /^(?:♾️|♾|∞|@)+/u;
 const USERNAME_BODY_REGEX = /^[a-zA-Z0-9_]{3,30}$/;
 

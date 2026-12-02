@@ -57,7 +57,7 @@ export async function GET(
     const rawName = prof?.username || prof?.display_name || r.user_email || "Supporter";
     return {
       user_id: String(r.user_id),
-      username: String(rawName).startsWith("@") ? String(rawName) : `@${rawName}`,
+      username: String(rawName).startsWith("∞") ? String(rawName) : `∞${String(rawName).replace(/^(?:♾️|♾|∞|@)+/u, "")}`,
       display_name: prof?.display_name || prof?.username || "Supporter",
       account_type: prof?.account_type || "personal",
     };

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Pool } from "pg";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureWorkerSchema, isMissingWorkerSchemaError } from "@/lib/supabase/ensure-worker-schema";
@@ -10,6 +11,7 @@ const ALLOWED_FIELDS = [
   "qualification",
   "experience",
   "profession",
+  "work_avatar",
   "profile_image",
   "background_image",
   "work_available",
@@ -105,6 +107,19 @@ async function upsertWorkerProfile(request: Request) {
       payload[field] = body[field];
     }
   }
+  if (payload.work_avatar === undefined && typeof payload.profession === "string") {
+    const rawProf = payload.profession.trim();
+    if (!rawProf || rawProf.toLowerCase() === "select") {
+      payload.work_avatar = "";
+    } else {
+      payload.work_avatar = rawProf
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s && s.toLowerCase() !== "select")
+        .map((s) => "@" + s.replace(/^@+/, "").toLowerCase().replace(/\s+/g, "-"))
+        .join(",");
+    }
+  }
 
   const admin = createAdminClient();
   let { data, error } = await admin
@@ -114,11 +129,32 @@ async function upsertWorkerProfile(request: Request) {
     .single();
 
   if (isMissingWorkerSchemaError(error) && (await ensureWorkerSchema())) {
+    await new Promise((r) => setTimeout(r, 250));
     ({ data, error } = await admin
       .from("worker_profiles")
       .upsert(payload, { onConflict: "user_id" })
       .select()
       .single());
+  }
+
+  if (error && isMissingWorkerSchemaError(error) && payload.work_avatar !== undefined) {
+    const savedWorkAvatar = String(payload.work_avatar ?? "");
+    const fallbackPayload = { ...payload };
+    delete fallbackPayload.work_avatar;
+    ({ data, error } = await admin
+      .from("worker_profiles")
+      .upsert(fallbackPayload, { onConflict: "user_id" })
+      .select()
+      .single());
+    if (!error && process.env.DATABASE_URL) {
+      try {
+        const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+        await pool.query("ALTER TABLE public.worker_profiles ADD COLUMN IF NOT EXISTS work_avatar TEXT");
+        await pool.query("UPDATE public.worker_profiles SET work_avatar = $1 WHERE user_id = $2", [savedWorkAvatar, targetUserId]);
+        await pool.end().catch(() => {});
+        if (data) (data as any).work_avatar = savedWorkAvatar;
+      } catch {}
+    }
   }
 
   if (error) {

@@ -59,7 +59,7 @@ export async function PUT(request: Request) {
     const rawBody = stripUsernamePrefix(String(updates.username));
     if (!isValidUsernameBody(rawBody)) {
       return NextResponse.json(
-        { success: false, error: { code: "VALIDATION_ERROR", message: "Username must be ♾️ followed by 3–30 letters, numbers, or underscores" } },
+        { success: false, error: { code: "VALIDATION_ERROR", message: "Username must be ∞ followed by 3–30 letters, numbers, or underscores" } },
         { status: 400 }
       );
     }

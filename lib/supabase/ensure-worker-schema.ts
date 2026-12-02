@@ -45,6 +45,7 @@ export async function ensureWorkerSchema(): Promise<boolean> {
           qualification TEXT,
           experience TEXT,
           profession TEXT,
+          work_avatar TEXT,
           profile_image TEXT,
           background_image TEXT,
           work_available BOOLEAN NOT NULL DEFAULT TRUE,
@@ -80,6 +81,8 @@ export async function ensureWorkerSchema(): Promise<boolean> {
           ON public.worker_profiles
           FOR DELETE
           USING (auth.uid() = user_id);
+
+        ALTER TABLE public.worker_profiles ADD COLUMN IF NOT EXISTS work_avatar TEXT;
 
         NOTIFY pgrst, 'reload schema';
       `);

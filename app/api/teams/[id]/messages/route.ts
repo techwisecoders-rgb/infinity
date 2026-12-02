@@ -89,7 +89,7 @@ export async function GET(
       .select("id, username, display_name")
       .in("id", senderIds);
     for (const p of profiles ?? []) {
-      const handle = p.username ? `@${String(p.username).replace(/^@+/, "")}` : (p.display_name || "Member");
+      const handle = p.username ? `∞${String(p.username).replace(/^(?:♾️|♾|∞|@)+/u, "")}` : (p.display_name || "Member");
       senderMap.set(String(p.id), handle);
     }
   }
@@ -180,7 +180,7 @@ export async function POST(
     .maybeSingle();
 
   const senderUsername = senderProfile?.username
-    ? `@${String(senderProfile.username).replace(/^@+/, "")}`
+    ? `∞${String(senderProfile.username).replace(/^(?:♾️|♾|∞|@)+/u, "")}`
     : (senderProfile?.display_name || "Member");
 
   return NextResponse.json(

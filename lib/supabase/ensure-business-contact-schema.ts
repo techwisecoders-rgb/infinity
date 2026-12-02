@@ -11,6 +11,7 @@ export function isMissingBusinessContactSchemaError(err: { code?: string; messag
     msg.includes("phone_number") ||
     msg.includes("location") ||
     msg.includes("mail") ||
+    msg.includes("business_avatar") ||
     msg.includes("schema cache")
   );
 }
@@ -19,7 +20,9 @@ const BIZ_CONTACT_SCHEMA_SQL = `
 ALTER TABLE public.business_profiles
   ADD COLUMN IF NOT EXISTS phone_number TEXT,
   ADD COLUMN IF NOT EXISTS location TEXT,
-  ADD COLUMN IF NOT EXISTS mail TEXT;
+  ADD COLUMN IF NOT EXISTS mail TEXT,
+  ADD COLUMN IF NOT EXISTS business_avatar TEXT;
+NOTIFY pgrst, 'reload schema';
 `;
 
 export async function ensureBusinessContactSchema(): Promise<boolean> {

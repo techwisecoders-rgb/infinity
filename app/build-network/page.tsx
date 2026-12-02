@@ -87,7 +87,7 @@ export default function BuildNetworkPage() {
     const newNetwork: NetworkItem = {
       id: Date.now(),
       name: trimmedName,
-      username: `@${normalizedUsername}`,
+      username: `∞${normalizedUsername}`,
       description: trimmedDesc,
       category,
       image: trimmedImage,

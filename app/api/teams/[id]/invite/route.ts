@@ -11,7 +11,7 @@ function normalizeHandle(value: unknown): string {
     .replace(/^@+/, "")
     .replace(/[^a-zA-Z0-9._-]/g, "")
     .toLowerCase();
-  return cleaned ? `@${cleaned}` : "";
+  return cleaned ? `∞${cleaned}` : "";
 }
 
 export async function POST(
@@ -83,7 +83,7 @@ export async function POST(
   const handles = Array.from(new Set(rawInvites.map(normalizeHandle).filter(Boolean)));
   if (handles.length === 0) {
     return NextResponse.json(
-      { success: false, error: { code: "VALIDATION_ERROR", message: "Provide at least one @username" } },
+      { success: false, error: { code: "VALIDATION_ERROR", message: "Provide at least one ∞username" } },
       { status: 400 }
     );
   }

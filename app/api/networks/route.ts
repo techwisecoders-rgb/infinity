@@ -29,7 +29,7 @@ function normalizeNetworkUsername(value: unknown): string {
     .trim()
     .replace(/^@+/, "")
     .toLowerCase();
-  return cleaned ? `@${cleaned}` : "";
+  return cleaned ? `∞${cleaned}` : "";
 }
 
 function normalizeAccountType(value: unknown): string {

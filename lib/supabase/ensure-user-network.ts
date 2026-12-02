@@ -16,7 +16,7 @@ function normalizeHandle(raw: unknown): string {
     .replace(/^(?:♾️|♾|∞|@)+/u, "")
     .replace(/\s+/g, "")
     .toLowerCase();
-  return cleaned ? `@${cleaned}` : "";
+  return cleaned ? `∞${cleaned}` : "";
 }
 
 function normalizeAccountType(raw: unknown): string {

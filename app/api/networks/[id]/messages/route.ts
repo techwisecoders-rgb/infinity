@@ -65,7 +65,7 @@ export async function GET(
       .in("id", senderIds);
     for (const p of profiles ?? []) {
       const raw = String(p.username || p.display_name || "").trim().replace(/^@+/, "");
-      if (raw) senderMap.set(String(p.id), `@${raw}`);
+      if (raw) senderMap.set(String(p.id), `∞${raw}`);
     }
   }
 
@@ -205,7 +205,7 @@ export async function POST(
     .maybeSingle();
   if (senderProf) {
     const raw = String(senderProf.username || senderProf.display_name || "").trim().replace(/^@+/, "");
-    if (raw) senderUsername = `@${raw}`;
+    if (raw) senderUsername = `∞${raw}`;
   }
 
   return NextResponse.json({ success: true, data: { ...data, sender_username: senderUsername } }, { status: 201 });

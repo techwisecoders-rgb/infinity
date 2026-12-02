@@ -73,7 +73,7 @@ export async function GET(request: Request) {
       const last = latestByPeer.get(pid)!;
       return {
         id: pid,
-        username: uname ? `@${uname}` : "",
+        username: uname ? `∞${uname}` : "",
         display_name: String(p.display_name || uname || "User"),
         avatar_url: p.avatar_url || null,
         last_message: last.content,

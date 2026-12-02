@@ -7,7 +7,8 @@ declare global {
   interface Window {
     openWordEditorForTarget?: (target: HTMLElement) => void;
     closeWordEditor?: () => void;
-    submitNewSocialPost?: () => void;
+    submitNewSocialPost?: (avatarTag?: string) => void;
+    handlePublishPostAsClick?: () => void;
     requireInfinityAuthForPost?: () => boolean;
   }
 }
@@ -370,8 +371,12 @@ export default function WordEditorOverlay() {
       activeTargetRef.current = null;
 
       // If this is the Create New Post textarea, publish it immediately as a post
-      if (target.id === "newPostText" && typeof window.submitNewSocialPost === "function") {
-        window.submitNewSocialPost();
+      if (target.id === "newPostText") {
+        if (typeof window.handlePublishPostAsClick === "function") {
+          window.handlePublishPostAsClick();
+        } else if (typeof window.submitNewSocialPost === "function") {
+          window.submitNewSocialPost();
+        }
       }
       return;
     }
@@ -405,7 +410,9 @@ export default function WordEditorOverlay() {
       setIsOpen(false);
       setEffectsOpen(false);
       activeTargetRef.current = null;
-      if (typeof window.submitNewSocialPost === "function") {
+      if (typeof window.handlePublishPostAsClick === "function") {
+        window.handlePublishPostAsClick();
+      } else if (typeof window.submitNewSocialPost === "function") {
         window.submitNewSocialPost();
       }
     }

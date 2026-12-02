@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Pool } from "pg";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureBusinessContactSchema, isMissingBusinessContactSchemaError } from "@/lib/supabase/ensure-business-contact-schema";
@@ -9,6 +10,7 @@ const ALLOWED_FIELDS = [
   "tagline",
   "about_business",
   "about_owner",
+  "business_avatar",
   "phone_number",
   "location",
   "mail",
@@ -22,6 +24,48 @@ const ALLOWED_FIELDS = [
   "reviews",
   "staff_roles",
 ] as const;
+
+
+async function pgGetBusinessAvatar(userId: string): Promise<string | null> {
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return null;
+  const pool = new Pool({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+  try {
+    await ensureBusinessContactSchema();
+    const res = await pool.query(
+      "SELECT business_avatar FROM public.business_profiles WHERE user_id = $1 LIMIT 1",
+      [userId]
+    );
+    return res.rows?.[0]?.business_avatar ?? null;
+  } catch {
+    return null;
+  } finally {
+    await pool.end().catch(() => {});
+  }
+}
+
+async function pgUpsertBusinessAvatar(userId: string, businessAvatar: string): Promise<Record<string, unknown> | null> {
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return null;
+  const pool = new Pool({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+  try {
+    await ensureBusinessContactSchema();
+    const res = await pool.query(
+      `INSERT INTO public.business_profiles (user_id, business_avatar, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (user_id) DO UPDATE
+         SET business_avatar = EXCLUDED.business_avatar,
+             updated_at = NOW()
+       RETURNING *`,
+      [userId, businessAvatar]
+    );
+    return res.rows?.[0] ?? null;
+  } catch {
+    return null;
+  } finally {
+    await pool.end().catch(() => {});
+  }
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -56,6 +100,12 @@ export async function GET(request: Request) {
     );
   }
 
+  if (data && (data as any).business_avatar === undefined) {
+    const pgAvatar = await pgGetBusinessAvatar(effectiveUserId);
+    if (pgAvatar !== null) {
+      (data as any).business_avatar = pgAvatar;
+    }
+  }
   return NextResponse.json({ success: true, data: data ?? null });
 }
 
@@ -102,11 +152,20 @@ async function upsertBusinessProfile(request: Request) {
     .single();
 
   if (isMissingBusinessContactSchemaError(error) && (await ensureBusinessContactSchema())) {
+    await new Promise((r) => setTimeout(r, 250));
     ({ data, error } = await admin
       .from("business_profiles")
       .upsert(payload, { onConflict: "user_id" })
       .select()
       .single());
+  }
+
+  if (error && payload.business_avatar !== undefined && isMissingBusinessContactSchemaError(error)) {
+    const pgRow = await pgUpsertBusinessAvatar(user.id, String(payload.business_avatar ?? ""));
+    if (pgRow) {
+      data = pgRow as any;
+      error = null as any;
+    }
   }
 
   if (error) {

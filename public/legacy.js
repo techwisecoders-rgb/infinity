@@ -848,7 +848,12 @@
                     <div class="post-avatar" style="overflow:hidden;">${myAvatarHtml}</div>
                     <div class="post-author-info">
                         <h4>${esc(me.displayName)}</h4>
-                        <span>Just Now • 1 min read</span>
+                        <div class="post-meta-line">
+                            <span class="post-avatar-handle">@AVATAR</span>
+                            <button type="button" class="post-username-info-btn" data-username="${esc(me.username || me.displayName)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
+                            <span class="post-username-reveal" style="display:none;"></span>
+                            <span class="post-date-label">${esc(formatPostDateOnly())}</span>
+                        </div>
                     </div>
                     <button type="button" class="follow-btn" data-author="${esc(me.displayName)}"${me.id ? ` data-author-id="${esc(me.id)}"` : ''} onclick="toggleFollow(this)">+ SUPPORT</button>
                 </div>
@@ -1516,17 +1521,22 @@
             const input = document.getElementById('homeHeaderSearchInput');
             if (input) {
                 input.placeholder = homeHeaderSelectedType === 'all'
-                    ? 'Search @username...'
-                    : `Filter: ${label} (or @username)...`;
+                    ? 'Search ∞username...'
+                    : `Filter: ${label} (or ∞username)...`;
             }
             if (typeof window.ensureHomeFilteredTypeLoaded === 'function' && homeHeaderSelectedType !== 'all') { void window.ensureHomeFilteredTypeLoaded(homeHeaderSelectedType); }
             window.applyHomeHeaderFilters();
         };
 
+        let homeHeaderSearchAbort = null;
         window.handleHomeHeaderSearch = function (value) {
             homeHeaderSearchQuery = String(value || '').trim().toLowerCase().replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
             window.applyHomeHeaderFilters();
             if (homeHeaderUserSearchTimer) clearTimeout(homeHeaderUserSearchTimer);
+            if (homeHeaderSearchAbort) {
+                try { homeHeaderSearchAbort.abort(); } catch {}
+                homeHeaderSearchAbort = null;
+            }
             const resultsEl = document.getElementById('homeHeaderUserResults');
             if (!homeHeaderSearchQuery) {
                 if (resultsEl) {
@@ -1535,11 +1545,15 @@
                 }
                 return;
             }
+            const querySnapshot = homeHeaderSearchQuery;
             homeHeaderUserSearchTimer = setTimeout(async () => {
+                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                homeHeaderSearchAbort = controller;
                 try {
-                    const res = await fetch('/api/teams/search-users?q=' + encodeURIComponent(homeHeaderSearchQuery), {
+                    const res = await fetch('/api/teams/search-users?q=' + encodeURIComponent(querySnapshot), {
                         credentials: 'include',
-                        cache: 'no-store'
+                        cache: 'no-store',
+                        signal: controller ? controller.signal : undefined
                     });
                     if (!res.ok) return;
                     const json = await res.json();
@@ -1560,10 +1574,19 @@
                         const avatarHtml = u.avatar_url
                             ? `<img src="${escapeHtml(u.avatar_url)}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;" />`
                             : `<div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#00f0ff,#ff007f);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${escapeHtml(initial)}</div>`;
-                        row.innerHTML = `${avatarHtml}<div style="min-width:0;flex:1;"><div style="color:#fff;font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</div><div style="color:rgba(0,240,255,0.85);font-size:0.78rem;">@${escapeHtml(username)}</div></div>`;
+                        const avatarTag = String(u.avatar_tag || '@AVATAR').trim();
+                        const allAvatars = Array.isArray(u.avatars) ? u.avatars : [];
+                        const hasMulti = Boolean(u.has_multiple_avatars || allAvatars.length > 1);
+                        const plusHtml = hasMulti
+                            ? `<button type="button" onclick="event.stopPropagation(); var ex=this.parentElement.nextElementSibling; if(ex){ex.style.display=ex.style.display==='flex'?'none':'flex';}" title="View all avatars" aria-label="View all avatars" style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:5px;border-radius:4px;border:1px solid rgba(250,204,21,0.55);background:rgba(250,204,21,0.14);color:#facc15;font-size:0.78rem;font-weight:900;line-height:1;cursor:pointer;vertical-align:middle;">+</button>`
+                            : '';
+                        const extraAvatarsHtml = hasMulti
+                            ? `<div style="display:none;flex-wrap:wrap;gap:4px;margin-top:4px;">${allAvatars.map(a => `<span style="padding:1px 6px;border-radius:999px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.35);color:#facc15;font-size:0.7rem;font-weight:700;">${escapeHtml(a)}</span>`).join('')}</div>`
+                            : '';
+                        row.innerHTML = `${avatarHtml}<div style="min-width:0;flex:1;"><div style="color:#fff;font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</div><div style="color:rgba(0,240,255,0.85);font-size:0.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">∞${escapeHtml(username)}</div><div style="color:#facc15;font-weight:700;font-size:0.78rem;display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span>${escapeHtml(avatarTag)}</span>${plusHtml}</div>${extraAvatarsHtml}</div>`;
                         row.addEventListener('click', () => {
                             if (String(u.account_type || '').toLowerCase() === 'creator' && u.id && typeof window.openReadOnlyWorkerProfile === 'function') {
-                                window.openReadOnlyWorkerProfile(u.id);
+                                window.openReadOnlyWorkerProfile(u.id, { displayName, username, avatarUrl: u.avatar_url || '' });
                                 return;
                             }
                             if (typeof window.openAuthorProfileFromPost === 'function') {
@@ -1571,7 +1594,7 @@
                                 synth.dataset.authorId = String(u.id || '');
                                 synth.dataset.authorUsername = username.toLowerCase();
                                 synth.dataset.authorAccountType = String(u.account_type || 'personal').toLowerCase();
-                                synth.innerHTML = `<div class="post-author-info"><h4>${escapeHtml(displayName)} <span>♾️${escapeHtml(username)}</span></h4></div>`;
+                                synth.innerHTML = `<div class="post-author-info"><h4>${escapeHtml(displayName)} <span>∞${escapeHtml(username)}</span></h4></div>`;
                                 window.openAuthorProfileFromPost(synth);
                             }
                         });
@@ -1579,7 +1602,7 @@
                     });
                     resultsEl.style.display = 'block';
                 } catch {}
-            }, 200);
+            }, 100);
         };
 
 
@@ -1649,11 +1672,22 @@
 
                 let matchesUser = true;
                 if (homeHeaderSearchQuery) {
+                    const normQ = homeHeaderSearchQuery.replace(/[\s_-]+/g, '');
                     const dsUser = String(post.dataset.authorUsername || '').toLowerCase();
                     const h4Text = String(post.querySelector('.post-author-info h4')?.textContent || '')
                         .toLowerCase()
                         .replace(/(?:♾️|♾|∞|@)/gu, '');
-                    matchesUser = dsUser.includes(homeHeaderSearchQuery) || h4Text.includes(homeHeaderSearchQuery);
+                    const avatarHandleText = String(post.querySelector('.post-avatar-handle')?.textContent || '')
+                        .toLowerCase()
+                        .replace(/(?:♾️|♾|∞|@)/gu, '');
+                    matchesUser = dsUser.includes(homeHeaderSearchQuery)
+                        || h4Text.includes(homeHeaderSearchQuery)
+                        || avatarHandleText.includes(homeHeaderSearchQuery)
+                        || (normQ && (
+                            dsUser.replace(/[\s_-]+/g, '').includes(normQ)
+                            || h4Text.replace(/[\s_-]+/g, '').includes(normQ)
+                            || avatarHandleText.replace(/[\s_-]+/g, '').includes(normQ)
+                        ));
                 }
 
                 const show = matchesType && matchesUser;
@@ -1690,7 +1724,7 @@
                 homeHeaderSelectedType = 'all';
                 homeHeaderSearchQuery = '';
                 const _hi = document.getElementById('homeHeaderSearchInput');
-                if (_hi) { _hi.value = ''; _hi.placeholder = 'Search @username...'; }
+                if (_hi) { _hi.value = ''; _hi.placeholder = 'Search ∞username...'; }
                 const _hr = document.getElementById('homeHeaderUserResults');
                 if (_hr) { _hr.innerHTML = ''; _hr.style.display = 'none'; }
                 const _he = document.getElementById('homeHeaderEmptyState');
@@ -2135,6 +2169,7 @@
                         const stripped = raw.replace(/^(user:|business:|creator:|@)+/, '').trim();
                         if (stripped) {
                             supportedHandles.add(stripped);
+                            supportedHandles.add('∞' + stripped);
                             supportedHandles.add('@' + stripped);
                         }
                     });
@@ -2144,9 +2179,10 @@
                     const nets = Array.isArray(netJson?.data) ? netJson.data : [];
                     nets.filter(n => n && n.is_supported).forEach(n => {
                         if (n.owner_id) supportedOwnerIds.add(String(n.owner_id));
-                        const u = String(n.username || '').trim().toLowerCase().replace(/^@+/, '');
+                        const u = String(n.username || '').trim().toLowerCase().replace(/^(?:♾️|♾|∞|@)+/u, '');
                         if (u) {
                             supportedHandles.add(u);
+                            supportedHandles.add('∞' + u);
                             supportedHandles.add('@' + u);
                         }
                         const nm = String(n.name || '').trim().toLowerCase();
@@ -2614,7 +2650,7 @@
             const roleLabels = { personal: 'User', creator: 'Work', business: 'Business' };
             const formatUser = (raw) => {
                 const cleaned = String(raw || '').trim().replace(/^(?:♾️|♾|∞|@)+/u, '');
-                return cleaned ? '♾️' + cleaned : '';
+                return cleaned ? '∞' + cleaned : '';
             };
 
             const entries = ['personal', 'creator', 'business']
@@ -2646,6 +2682,8 @@
                     authorSelect.addEventListener('change', () => {
                         const opt = authorSelect.options[authorSelect.selectedIndex];
                         authorInput.value = opt?.dataset.username || '';
+                        const dd = document.getElementById('publishPostAsDropdown');
+                        if (dd) dd.style.display = 'none';
                     });
                 }
             } else if (entries.length === 1) {
@@ -2662,6 +2700,164 @@
             }
         };
 
+
+        let selectedPublishAvatarTag = '@AVATAR';
+
+        function setPublishPostButtonMode(mode) {
+            const btn = document.getElementById('submitSocialPostButton');
+            const label = document.getElementById('submitSocialPostBtnLabel');
+            const caret = document.getElementById('submitSocialPostBtnCaret');
+            const dd = document.getElementById('publishPostAsDropdown');
+            if (dd) dd.style.display = 'none';
+            if (mode === 'edit') {
+                if (label) label.textContent = 'Save Changes';
+                else if (btn) btn.textContent = 'Save Changes';
+                if (caret) caret.style.display = 'none';
+            } else {
+                if (label) label.textContent = 'Publish Post As';
+                else if (btn) btn.textContent = 'Publish Post As';
+                if (caret) caret.style.display = 'inline-block';
+            }
+        }
+
+        function parseAvatarTagsFromString(raw) {
+            const str = String(raw || '').trim();
+            if (!str || str.toLowerCase() === 'select' || str.startsWith('Write your industries')) return [];
+            return str
+                .split(/[,;/]+/)
+                .map(s => s.trim())
+                .filter(s => s && s.toLowerCase() !== 'select')
+                .map(s => '@' + s.replace(/^@+/, '').toLowerCase().replace(/\s+/g, '-'));
+        }
+
+        function getSelectedPostAuthorInfo() {
+            const authorSelect = document.getElementById('newPostAuthorSelect');
+            let activeType = 'personal';
+            let uid = '';
+            try {
+                const sessions = JSON.parse(localStorage.getItem('infinityAccountSessions') || '{}') || {};
+                const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                if (authorSelect && authorSelect.style.display !== 'none' && authorSelect.options.length > 0) {
+                    activeType = authorSelect.value || 'personal';
+                    uid = sessions[activeType]?.profile?.id || '';
+                } else if (ud?.profile) {
+                    activeType = ud.profile.account_type || 'personal';
+                    uid = ud.profile.id || '';
+                } else {
+                    const firstKey = ['personal', 'creator', 'business'].find(t => sessions[t]?.profile);
+                    if (firstKey) {
+                        activeType = firstKey;
+                        uid = sessions[firstKey].profile.id || '';
+                    }
+                }
+            } catch {}
+            return { activeType: String(activeType).toLowerCase(), uid: String(uid || '') };
+        }
+
+        async function getPublishPostAsAvatars() {
+            const { activeType, uid } = getSelectedPostAuthorInfo();
+            const tags = [];
+            const seen = new Set();
+            const addTag = (t) => {
+                const val = String(t || '').trim();
+                if (!val) return;
+                const key = val.toLowerCase();
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    tags.push(val);
+                }
+            };
+
+            if (activeType === 'creator') {
+                try {
+                    const wpRaw = uid ? localStorage.getItem('hai_superhero_worker_profile_' + uid) : null;
+                    if (wpRaw) {
+                        const wp = JSON.parse(wpRaw);
+                        if (Array.isArray(wp.professions)) {
+                            wp.professions.forEach(p => parseAvatarTagsFromString(p).forEach(addTag));
+                        }
+                        if (wp.profession) parseAvatarTagsFromString(wp.profession).forEach(addTag);
+                    }
+                } catch {}
+
+                if (uid) {
+                    try {
+                        const wpRes = await fetch('/api/worker/profile?user_id=' + encodeURIComponent(uid), { credentials: 'include', cache: 'no-store' });
+                        if (wpRes.ok) {
+                            const wpJson = await wpRes.json().catch(() => ({}));
+                            const wp = wpJson?.data;
+                            if (wp) {
+                                const secProfs = Array.isArray(wp.sections?.professions) ? wp.sections.professions : [];
+                                secProfs.forEach(p => parseAvatarTagsFromString(p).forEach(addTag));
+                                if (wp.work_avatar) parseAvatarTagsFromString(wp.work_avatar).forEach(addTag);
+                                if (wp.profession) parseAvatarTagsFromString(wp.profession).forEach(addTag);
+                            }
+                        }
+                    } catch {}
+                }
+            } else if (activeType === 'business') {
+                try {
+                    const bizCached = uid ? localStorage.getItem('infinity_business_avatar_' + uid) : null;
+                    if (bizCached) parseAvatarTagsFromString(bizCached).forEach(addTag);
+                } catch {}
+
+                if (uid) {
+                    try {
+                        const bpRes = await fetch('/api/business/profile?user_id=' + encodeURIComponent(uid), { credentials: 'include', cache: 'no-store' });
+                        if (bpRes.ok) {
+                            const bpJson = await bpRes.json().catch(() => ({}));
+                            const bp = bpJson?.data;
+                            if (bp?.business_avatar) {
+                                parseAvatarTagsFromString(bp.business_avatar).forEach(addTag);
+                            }
+                        }
+                    } catch {}
+                }
+            }
+
+            if (activeType === 'business') {
+                addTag('@AVATAR');
+            }
+            addTag('@Self');
+            return tags;
+        }
+
+        async function handlePublishPostAsClick(event) {
+            if (event) event.stopPropagation();
+            if (editingSocialPostCard) {
+                submitNewSocialPost();
+                return;
+            }
+            const dd = document.getElementById('publishPostAsDropdown');
+            if (!dd) {
+                submitNewSocialPost();
+                return;
+            }
+            if (dd.style.display === 'flex') {
+                dd.style.display = 'none';
+                return;
+            }
+            dd.innerHTML = '<div style="padding:8px 10px;color:#9aa4b8;font-size:0.85rem;text-align:center;">Loading avatars...</div>';
+            dd.style.display = 'flex';
+            const avatars = await getPublishPostAsAvatars();
+            dd.innerHTML = '';
+            avatars.forEach((av) => {
+                const opt = document.createElement('button');
+                opt.type = 'button';
+                opt.style.cssText = 'width:100%;padding:10px 12px;border:none;border-radius:7px;background:#1c202c;color:#facc15;font-weight:800;font-size:0.92rem;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;';
+                opt.innerHTML = `<span>${escapeHtml(av)}</span><span style="font-size:0.75rem;color:#00f0ff;font-weight:700;">Publish</span>`;
+                opt.onmouseenter = () => { opt.style.background = '#262b3b'; };
+                opt.onmouseleave = () => { opt.style.background = '#1c202c'; };
+                opt.onclick = () => {
+                    dd.style.display = 'none';
+                    selectedPublishAvatarTag = av;
+                    submitNewSocialPost(av);
+                };
+                dd.appendChild(opt);
+            });
+        }
+        window.handlePublishPostAsClick = handlePublishPostAsClick;
+
         function openPostCreatorModal() {
             window.populatePostAuthorSelector();
             editingSocialPostCard = null;
@@ -2677,7 +2873,7 @@
             if (_s) _s.value = '';
             if (_d) _d.value = '';
             if (typeof window.toggleNewPostMediaInputs === 'function') window.toggleNewPostMediaInputs();
-            document.getElementById('submitSocialPostButton').textContent = 'Publish Post';
+            setPublishPostButtonMode('create');
             document.getElementById('postCreatorModal').style.display = 'flex';
         }
 
@@ -3496,7 +3692,7 @@
             document.getElementById('postCreatorModal').style.display = 'none';
             editingSocialPostCard = null;
             document.getElementById('newPostType').disabled = false;
-            document.getElementById('submitSocialPostButton').textContent = 'Publish Post';
+            setPublishPostButtonMode('create');
         }
 
         function editSocialPost(button) {
@@ -3516,7 +3712,7 @@
             if (_s) _s.value = post.dataset.itemSubtitle || '';
             if (_d) _d.value = post.dataset.itemDescription || post.dataset.postCaption || '';
             document.getElementById('newPostMediaUrl').value = post.dataset.postMediaUrl || '';
-            document.getElementById('submitSocialPostButton').textContent = 'Save Changes';
+            setPublishPostButtonMode('edit');
             document.getElementById('postCreatorModal').style.display = 'flex';
         }
 
@@ -3546,10 +3742,66 @@
                 marketing: 'Marketing',
                 freelancing: 'Freelancing',
                 ads: 'Ads',
-                payments: 'Payments'
+                payments: 'Payments',
+                'to-let': 'To-Let',
+                free: 'Free'
             };
             return titles[type] || type;
         }
+
+    function formatPostDateOnly(isoOrText) {
+        if (!isoOrText) {
+            return new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+        }
+        const d = new Date(isoOrText);
+        if (!Number.isNaN(d.getTime())) {
+            return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+        }
+        return String(isoOrText).replace(/\s*[•·]\s*.*$/, '').trim();
+    }
+
+    function resolvePostAvatarTag(author) {
+        const rawTag = String(author?.avatar_tag || '').trim();
+        if (rawTag) {
+            if (rawTag.toUpperCase() === '@AVATAR' || rawTag.toUpperCase() === 'AVATAR') return '@AVATAR';
+            if (rawTag.toLowerCase() === '@self' || rawTag.toLowerCase() === 'self') return '@Self';
+            const cleaned = rawTag.replace(/^(?:♾️|♾|∞|@)+/u, '').trim().toLowerCase();
+            return cleaned ? '@' + cleaned : '@AVATAR';
+        }
+        const acct = String(author?.account_type || '').toLowerCase();
+        if (acct === 'business') return '@AVATAR';
+        const profRaw = String(author?.profession || '').trim();
+        if (profRaw && profRaw.toLowerCase() !== 'select') {
+            const parts = profRaw.split(',').map(s => s.trim()).filter(s => s && s.toLowerCase() !== 'select');
+            if (parts.length === 1) return '@' + parts[0].replace(/^@+/, '').toLowerCase();
+        }
+        return '@AVATAR';
+    }
+
+    function togglePostUsernameInfo(btn, event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        if (!btn) return;
+        const line = btn.closest('.post-meta-line');
+        const reveal = line ? line.querySelector('.post-username-reveal') : null;
+        if (!reveal) return;
+        const raw = String(btn.dataset.username || '').trim();
+        const cleaned = raw.replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
+        const display = cleaned ? ('∞' + cleaned) : '∞user';
+        if (reveal.style.display === 'inline-flex') {
+            reveal.style.display = 'none';
+            reveal.textContent = '';
+        } else {
+            reveal.textContent = display;
+            reveal.style.display = 'inline-flex';
+        }
+    }
+    window.togglePostUsernameInfo = togglePostUsernameInfo;
+
+        window.formatPostDateOnly = formatPostDateOnly;
+        window.resolvePostAvatarTag = resolvePostAvatarTag;
 
         function buildSocialPostCard(type, author, text, mediaUrl) {
             const initials = author.split(/\s+/).filter(Boolean).map(name => name[0]).join('').toUpperCase().substring(0, 2) || 'U';
@@ -3571,7 +3823,12 @@
                     <div class="post-avatar" style="background: linear-gradient(135deg, #00ff66, #00f0ff); overflow:hidden;">${(() => { try { const u = JSON.parse(localStorage.getItem("userData") || "null"); const av = u?.profile?.avatar_url; return av ? `<img src="${escapeHtml(av)}" alt="${escapeHtml(author)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />` : escapeHtml(initials); } catch { return escapeHtml(initials); } })()}</div>
                     <div class="post-author-info">
                         <h4>${escapeHtml(author)} ${categoryLabel}</h4>
-                        <span>Just Now • 1 min read</span>
+                        <div class="post-meta-line">
+                            <span class="post-avatar-handle">@AVATAR</span>
+                            <button type="button" class="post-username-info-btn" data-username="${escapeHtml(author)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
+                            <span class="post-username-reveal" style="display:none;"></span>
+                            <span class="post-date-label">${escapeHtml(formatPostDateOnly())}</span>
+                        </div>
                     </div>
                     <button class="follow-btn" onclick="toggleFollow(this)">+ SUPPORT</button>
                     ${editButton}
@@ -3598,20 +3855,37 @@
         }
 
         // Build and Insert New Social Post Card Dynamically
-        function submitNewSocialPost() {
+        function submitNewSocialPost(chosenAvatarTag) {
             if (newPostImageUploadInProgress) return;
             if (!window.requireInfinityAuthForPost()) return;
+            if (!editingSocialPostCard && !chosenAvatarTag) {
+                if (typeof handlePublishPostAsClick === 'function') {
+                    void handlePublishPostAsClick();
+                }
+                return;
+            }
             const type = document.getElementById('newPostType').value;
             const authorSelect = document.getElementById('newPostAuthorSelect');
             let author = document.getElementById('newPostAuthor').value.trim() || 'User';
+            let selectedAuthorId = '';
+            let selectedAuthorType = '';
+            try {
+                const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                if (ud?.profile?.id) selectedAuthorId = String(ud.profile.id);
+                if (ud?.profile?.account_type) selectedAuthorType = String(ud.profile.account_type);
+            } catch {}
             if (authorSelect && authorSelect.style.display !== 'none' && authorSelect.options.length > 0) {
                 const selectedOpt = authorSelect.options[authorSelect.selectedIndex];
                 const selectedType = authorSelect.value;
+                selectedAuthorType = selectedType || selectedAuthorType;
                 author = selectedOpt?.dataset.username || author;
                 try {
                     const sessions = JSON.parse(localStorage.getItem('infinityAccountSessions') || '{}') || {};
                     if (sessions[selectedType] && sessions[selectedType].profile) {
                         localStorage.setItem('userData', JSON.stringify(sessions[selectedType]));
+                        if (sessions[selectedType].profile.id) {
+                            selectedAuthorId = String(sessions[selectedType].profile.id);
+                        }
                     }
                 } catch {}
             }
@@ -3734,7 +4008,14 @@
                 const savePromises = [];
                 mediaUrlsToPublish.forEach((eachMediaUrl) => {
                     const currentMediaUrl = eachMediaUrl || '';
+                    const activeAvatarTag = String(chosenAvatarTag || selectedPublishAvatarTag || '@AVATAR').trim() || '@AVATAR';
                     const newCard = buildSocialPostCard(type, author, text, currentMediaUrl);
+                    newCard.dataset.avatarTag = activeAvatarTag;
+                    if (selectedAuthorId) newCard.dataset.authorId = selectedAuthorId;
+                    if (selectedAuthorType) newCard.dataset.authorAccountType = selectedAuthorType;
+                    newCard.dataset.authorUsername = String(author || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim().toLowerCase();
+                    const avHandleEl = newCard.querySelector('.post-avatar-handle');
+                    if (avHandleEl) avHandleEl.textContent = activeAvatarTag;
                     newCard.dataset.types = allSelectedTypes.join(',');
                     const h4El = newCard.querySelector('.post-author-info h4');
                     if (h4El && allSelectedTypes.length > 1) {
@@ -3822,7 +4103,7 @@
 
             editingSocialPostCard = null;
             document.getElementById('newPostType').disabled = false;
-            document.getElementById('submitSocialPostButton').textContent = 'Publish Post';
+            setPublishPostButtonMode('create');
             textEl.value = '';
             delete textEl.dataset.richHtml;
             delete textEl.dataset.richBg;
@@ -5121,7 +5402,9 @@
                             types: typesList,
                             content: contentText || '',
                             media_url: mediaUrl || null,
-                            visibility: 'public'
+                            visibility: 'public',
+                            avatar_tag: card.dataset.avatarTag || undefined,
+                            author_id: card.dataset.authorId || undefined
                         })
                     });
                     if (res.status === 401) {
@@ -5134,6 +5417,10 @@
                             card.dataset.postId = json.data.id;
                             return json.data;
                         }
+                    } else {
+                        const errJson = await res.json().catch(() => ({}));
+                        console.error('Post save failed:', res.status, errJson);
+                        if (errJson?.error?.message) alert(errJson.error.message);
                     }
                 }
             } catch (err) {
@@ -5525,7 +5812,7 @@
                     if (parsed && parsed.profile) {
                         const p = parsed.profile;
                         const cleaned = String(p.username || '').trim().replace(/^(?:♾️|♾|∞|@)+/u, '');
-                        const handle = cleaned ? '♾️' + cleaned : '♾️username';
+                        const handle = cleaned ? '∞' + cleaned : '∞username';
                         const displayName = p.display_name || handle;
                         const initial = String(p.display_name || cleaned || parsed.user?.email || 'U').trim().charAt(0).toUpperCase() || 'U';
                         const avatarUrl = String(p.avatar_url || '').trim();
@@ -5533,7 +5820,7 @@
                     }
                 }
             } catch {}
-            return { displayName: 'NAME', handle: '♾️username', initial: 'V', avatarUrl: '' };
+            return { displayName: 'NAME', handle: '∞username', initial: 'V', avatarUrl: '' };
         }
 
         function openVisitorFeedPage() {
@@ -6589,7 +6876,7 @@
                         <h2 class="profile-name-title" style="font-family: 'Times New Roman', sans-serif; font-size: 1.1rem; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 6px;">
                             NAME <i class="fa-solid fa-circle-check" style="color: #00f0ff; font-size: 0.85rem;"></i>
                         </h2>
-                        <div class="profile-handle" style="font-size: 1rem; color: rgba(255, 255, 255, 0.6); margin-top: 2px;">♾️username</div>
+                        <div class="profile-handle" style="font-size: 1rem; color: rgba(255, 255, 255, 0.6); margin-top: 2px;">∞username</div>
                         <div class="profile-about-tag" style="font-size: 1rem; color: #00f0ff; font-weight: 700; margin-top: 6px; text-transform: uppercase;">ABOUT:</div>
                     </div>
                 </div>
@@ -7026,9 +7313,9 @@
     }
 
     function formatHandle(username) {
-        if (!username) return '♾️user';
+        if (!username) return '∞user';
         const cleaned = String(username).trim().replace(/^(?:♾️|♾|∞|@)+/u, '');
-        return cleaned ? '♾️' + cleaned : '♾️user';
+        return cleaned ? '∞' + cleaned : '∞user';
     }
 
     function getInitial(profile, user) {
@@ -7579,9 +7866,10 @@
         if (post.author?.contact_phone) card.dataset.authorPhone = String(post.author.contact_phone);
         if (post.author?.contact_email) card.dataset.authorEmail = String(post.author.contact_email);
         if (post.author?.contact_location) card.dataset.authorLocation = String(post.author.contact_location);
-        const handle = rawHandle ? (rawHandle.startsWith('♾️') ? rawHandle : '♾️' + rawHandle.replace(/^(?:♾️|♾|∞|@)+/u, '')) : '';
+        const handle = rawHandle ? (rawHandle.startsWith('∞') ? rawHandle : '∞' + rawHandle.replace(/^(?:♾️|♾|∞|@)+/u, '')) : '';
         const initial = String(authorName).replace(/^(?:♾️|♾|∞|@)+/u, '').trim().charAt(0).toUpperCase() || 'U';
-        const dateLabel = post.created_at ? new Date(post.created_at).toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Just now';
+        const dateLabel = post.created_at ? formatPostDateOnly(post.created_at) : formatPostDateOnly();
+        const avatarTag = (post.avatar_tag && String(post.avatar_tag).trim()) ? String(post.avatar_tag).trim() : resolvePostAvatarTag(post.author);
 
         const likedClass = post.user_has_liked ? ' liked' : '';
         const heartIcon = post.user_has_liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
@@ -7594,7 +7882,12 @@
                 <div class="post-avatar" style="overflow:hidden;">${post.author?.avatar_url ? `<img src="${escapeHtmlSafe(post.author.avatar_url)}" alt="${escapeHtmlSafe(authorName)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />` : escapeHtmlSafe(initial)}</div>
                 <div class="post-author-info">
                     <h4>${escapeHtmlSafe(authorName)}</h4>
-                    <span>${escapeHtmlSafe(dateLabel)}</span>
+                    <div class="post-meta-line">
+                        <span class="post-avatar-handle">${escapeHtmlSafe(avatarTag)}</span>
+                        <button type="button" class="post-username-info-btn" data-username="${escapeHtmlSafe(handle || authorName)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
+                        <span class="post-username-reveal" style="display:none;"></span>
+                        <span class="post-date-label">${escapeHtmlSafe(dateLabel)}</span>
+                    </div>
                 </div>
                 <button type="button" class="follow-btn${post.user_is_supporting ? ' following' : ''}" onclick="toggleFollow(this)">${post.user_is_supporting ? 'Supporting...' : '+ SUPPORT'}</button>
             </div>
@@ -7605,7 +7898,9 @@
                 const rpAuthor = rp.author?.display_name || rp.author?.username || 'User';
                 const rpAuthorId = String(rp.author?.id || rp.author_id || '');
                 const rpInitial = String(rpAuthor).replace(/^(?:♾️|♾|∞|@)+/u, '').trim().charAt(0).toUpperCase() || 'U';
-                const rpDateLabel = rp.created_at ? new Date(rp.created_at).toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+                const rpDateLabel = rp.created_at ? formatPostDateOnly(rp.created_at) : '';
+                const rpAvatarTag = resolvePostAvatarTag(rp.author);
+                const rpHandle = rp.author?.username || rpAuthor;
                 const rpSupporting = Boolean(rp.user_is_supporting);
                 return `<div class="repost-origin-block">
                     <div class="repost-connector-row">
@@ -7619,7 +7914,12 @@
                         <div class="post-avatar" style="overflow:hidden;">${rp.author?.avatar_url ? `<img src="${escapeHtmlSafe(rp.author.avatar_url)}" alt="${escapeHtmlSafe(rpAuthor)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />` : escapeHtmlSafe(rpInitial)}</div>
                         <div class="post-author-info">
                             <h4>${escapeHtmlSafe(rpAuthor)}</h4>
-                            <span>${escapeHtmlSafe(rpDateLabel)}</span>
+                            <div class="post-meta-line">
+                                <span class="post-avatar-handle">${escapeHtmlSafe(rpAvatarTag)}</span>
+                                <button type="button" class="post-username-info-btn" data-username="${escapeHtmlSafe(rpHandle)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
+                                <span class="post-username-reveal" style="display:none;"></span>
+                                <span class="post-date-label">${escapeHtmlSafe(rpDateLabel)}</span>
+                            </div>
                         </div>
                         <button type="button" class="follow-btn${rpSupporting ? ' following' : ''}" data-author="${escapeHtmlSafe(rpAuthor)}"${rpAuthorId ? ` data-author-id="${escapeHtmlSafe(rpAuthorId)}"` : ''} onclick="toggleFollow(this)">${rpSupporting ? 'Supporting...' : '+ SUPPORT'}</button>
                     </div>
@@ -8036,6 +8336,14 @@
             const el = document.getElementById('display-prof-owner');
             if (el) el.textContent = data.about_owner;
         }
+        if (data.business_avatar !== undefined) {
+            const el = document.getElementById('display-prof-avatar');
+            if (el) el.textContent = data.business_avatar || 'Write your industries (e.g. real estate, legal, teaching, healthcare)';
+            try {
+                const uid = (typeof getBusinessCatalogUserId === 'function' ? getBusinessCatalogUserId() : '') || 'default';
+                localStorage.setItem('infinity_business_avatar_' + uid, String(data.business_avatar || ''));
+            } catch {}
+        }
         if (data.phone_number) {
             const el = document.getElementById('display-prof-phone');
             if (el) el.textContent = data.phone_number;
@@ -8100,6 +8408,12 @@
             if (!res.ok) return;
             const json = await res.json();
             if (json && json.success && json.data) {
+                if (json.data.business_avatar === undefined || json.data.business_avatar === null) {
+                    try {
+                        const cached = localStorage.getItem('infinity_business_avatar_' + (uid || 'default'));
+                        if (cached !== null && cached !== '') json.data.business_avatar = cached;
+                    } catch {}
+                }
                 applyBusinessDataToDom(json.data);
                 businessProfileLoaded = true;
             } else {
@@ -8109,6 +8423,8 @@
                 const tagEl = document.getElementById('display-prof-tagline');
                 if (aboutEl) aboutEl.textContent = 'No business description added yet.';
                 if (ownerEl) ownerEl.textContent = 'No owner details added yet.';
+                const avatarBizEl = document.getElementById('display-prof-avatar');
+                if (avatarBizEl) avatarBizEl.textContent = 'Write your industries (e.g. real estate, legal, teaching, healthcare)';
                 if (nameEl) nameEl.textContent = 'BUSINESS NAME';
                 if (tagEl) tagEl.textContent = '"BUSINESS TAGLINE"';
             }
@@ -8236,6 +8552,17 @@
                 <div>
                     <label style="${labelStyle()}">Owner Information</label>
                     <textarea id="bizEditOwner" rows="5" placeholder="Write about the business owner" style="${inputStyle()} resize:vertical;">${esc(currentOwner)}</textarea>
+                </div>
+            `;
+        } else if (section === 'avatar') {
+            titleEl.textContent = 'Choose "Avatar"';
+            setSub('Write your business industries (e.g. real estate, legal, teaching, healthcare).');
+            const currentVal = document.getElementById('display-prof-avatar')?.textContent.trim() || '';
+            const cleanVal = currentVal.startsWith('Write your industries') ? '' : currentVal;
+            bodyEl.innerHTML = `
+                <div>
+                    <label style="${labelStyle()}">Industries / Avatar</label>
+                    <textarea id="bizEditAvatar" rows="3" placeholder="e.g. real estate, legal, teaching, healthcare" style="${inputStyle()} resize:vertical;">${esc(cleanVal)}</textarea>
                 </div>
             `;
         } else if (section === 'phone') {
@@ -8412,6 +8739,15 @@
                 const el = document.getElementById('display-prof-owner');
                 if (el) el.textContent = owner || 'Write about the business owner';
                 patch = { about_owner: owner };
+            } else if (activeBusinessEditSection === 'avatar') {
+                const val = (document.getElementById('bizEditAvatar')?.value || '').trim();
+                const el = document.getElementById('display-prof-avatar');
+                if (el) el.textContent = val || 'Write your industries (e.g. real estate, legal, teaching, healthcare)';
+                try {
+                    const uid = (typeof getBusinessCatalogUserId === 'function' ? getBusinessCatalogUserId() : '') || 'default';
+                    localStorage.setItem('infinity_business_avatar_' + uid, val);
+                } catch {}
+                patch = { business_avatar: val };
             } else if (activeBusinessEditSection === 'phone') {
                 const val = (document.getElementById('bizEditPhone')?.value || '').trim();
                 const el = document.getElementById('display-prof-phone');
@@ -8555,7 +8891,7 @@
 
         function normalizeNetworkHandle(raw) {
             const cleaned = String(raw || '').trim().replace(/^(?:♾️|♾|∞|@)+/u, '').replace(/\s+/g, '').toLowerCase();
-            return cleaned ? '@' + cleaned : '';
+            return cleaned ? '∞' + cleaned : '';
         }
 
         function getActiveAccountIdentity() {
@@ -8690,7 +9026,7 @@
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             name: displayLabel,
-                            username: identity.username || ('@' + displayLabel.toLowerCase()),
+                            username: identity.username || ('∞' + displayLabel.toLowerCase()),
                             description: 'Official channel for ' + displayLabel,
                             category: identity.accountType === 'business' ? 'Business' : (identity.accountType === 'creator' ? 'Jobs & Careers' : 'General'),
                             owner_id: identity.id,
@@ -8720,7 +9056,7 @@
                     owner_id: identity.id,
                     account_type: identity.accountType,
                     name: fallbackName,
-                    username: identity.username || ('@' + fallbackName.toLowerCase()),
+                    username: identity.username || ('∞' + fallbackName.toLowerCase()),
                     supporters_count: 0
                 });
             }
@@ -9338,7 +9674,7 @@
                 const cleanedDescName = String(network.description || '').replace(/^Official channel for\s+/i, '').trim();
                 const accountName = String(network.name || cleanedDescName || network.username || 'Network').trim();
                 const rawHandle = String(network.username || '').trim();
-                const displayHandle = rawHandle ? (rawHandle.startsWith('@') ? rawHandle : '@' + rawHandle) : '';
+                const displayHandle = rawHandle ? (rawHandle.startsWith('∞') ? rawHandle : '∞' + rawHandle.replace(/^(?:♾️|♾|∞|@)+/u, '')) : '';
 
                 const nameDiv = document.createElement('div');
                 nameDiv.className = 'jn-chat-name';
@@ -9667,7 +10003,7 @@
             const errEl = document.getElementById('btPickerError');
             if (selectedTeamMembers.size === 0) {
                 if (errEl) {
-                    errEl.textContent = 'Select at least 1 @username to invite to your team.';
+                    errEl.textContent = 'Select at least 1 ∞username to invite to your team.';
                     errEl.style.display = 'block';
                 }
                 return;
@@ -9939,7 +10275,7 @@
 
         window.inviteMoreTeamMembers = async function () {
             if (!activeTeamChat || !activeTeamChat.is_owner) return;
-            const raw = window.prompt('Enter @username(s) to send team join requests (comma separated):');
+            const raw = window.prompt('Enter ∞username(s) to send team join requests (comma separated):');
             if (!raw || !raw.trim()) return;
             const usernames = raw.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
             const identity = getActiveAccountIdentity();
@@ -10392,7 +10728,7 @@
             if (feedSec) feedSec.style.display = tab === 'feed' ? 'block' : 'none';
         };
 
-        window.openReadOnlyWorkerProfile = function (authorId) {
+        window.openReadOnlyWorkerProfile = function (authorId, prefill) {
             const workerProfileFrame = document.getElementById('workerProfileFrame');
             const srcEl = document.getElementById('workerProfileDocumentSource');
             const overlay = document.getElementById('workerProfileOverlay');
@@ -10410,6 +10746,8 @@
   const targetUid = ${JSON.stringify(String(authorId || ''))};
   window.__INFINITY_READONLY_WORKER__ = true;
   window.__INFINITY_READONLY_TARGET_UID__ = targetUid;
+  window.__INFINITY_READONLY_PREFILL__ = ${JSON.stringify(prefill || null)};
+  window.__INFINITY_READONLY_TARGET_USERNAME__ = ${JSON.stringify((prefill && prefill.username) ? prefill.username : (window.__lastReadonlyWorkerUsername || ''))};
   try {
     const origGetItem = Storage.prototype.getItem;
     const origSetItem = Storage.prototype.setItem;
@@ -10490,7 +10828,7 @@
             const authorId = String(postCard.dataset.authorId || postCard.dataset.userId || '').trim();
             const authorHandle = normalizeAuthorToken(postCard.dataset.authorUsername || spanHandle || displayName);
             const authorAccountType = String(postCard.dataset.authorAccountType || 'personal').toLowerCase();
-            const handleLabel = spanHandle ? spanHandle.trim() : (authorHandle ? '♾️' + authorHandle : '@user');
+            const handleLabel = spanHandle ? spanHandle.trim() : (authorHandle ? '∞' + authorHandle : '∞user');
 
             // 1. WORK ACCOUNT (creator) -> open exact Work Profile in read-only mode
             if (authorAccountType === 'creator' && authorId) {
@@ -10616,7 +10954,7 @@
                 infoClone.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
                 const cloneNameEl = infoClone.querySelector('#display-prof-name');
                 const cloneUsernameEl = infoClone.querySelector('#display-prof-username');
-                if (cloneUsernameEl) cloneUsernameEl.textContent = handleLabel || '♾️username';
+                if (cloneUsernameEl) cloneUsernameEl.textContent = handleLabel || '∞username';
                 const cloneTaglineEl = infoClone.querySelector('#display-prof-tagline');
                 const cloneAboutEl = infoClone.querySelector('#display-prof-about');
                 const cloneOwnerEl = infoClone.querySelector('#display-prof-owner');
@@ -10627,7 +10965,7 @@
                     el.dataset.origId = el.id;
                     el.removeAttribute('id');
                 });
-                if (cloneNameEl) cloneNameEl.textContent = displayName || (authorHandle ? '@' + authorHandle : 'Profile');
+                if (cloneNameEl) cloneNameEl.textContent = displayName || (authorHandle ? '∞' + authorHandle : 'Profile');
                 if (cloneTaglineEl) cloneTaglineEl.textContent = handleLabel;
                 const cloneAvatarWrap = infoClone.querySelector('.profile-feed-avatar-wrap');
                 if (cloneAvatarWrap) {
@@ -10736,6 +11074,8 @@
                             if (bEl && prof.banner_url) bEl.src = prof.banner_url;
                             if (aEl && prof.about_business) aEl.textContent = prof.about_business;
                             if (oEl && prof.about_owner) oEl.textContent = prof.about_owner;
+                            const bizAvEl = infoClone.querySelector('[data-orig-id="display-prof-avatar"]');
+                            if (bizAvEl) bizAvEl.textContent = prof.business_avatar || 'Not provided';
                             const phEl = infoClone.querySelector('[data-orig-id="display-prof-phone"]');
                             const locEl = infoClone.querySelector('[data-orig-id="display-prof-location"]');
                             const mailEl = infoClone.querySelector('[data-orig-id="display-prof-mail"]');
@@ -10892,6 +11232,7 @@
                 window.openFloatingUserProfileHeader('author');
                 return;
             }
+            if (target.closest('.post-username-info-btn, .post-username-reveal')) return;
             const avatarOrAuthor = target.closest('.social-post-card .post-avatar, .social-post-card .post-author-info');
             if (!avatarOrAuthor) return;
             if (target.closest('#authorProfileOverlay') || target.closest('#messageFloaterFeed')) return;

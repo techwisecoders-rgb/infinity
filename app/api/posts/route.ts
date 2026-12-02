@@ -23,9 +23,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   }
 
-  const { type, types, content, media_url, visibility = "public", location, latitude, longitude, media_ids = [], scheduled_at, reposted_post_id = null } = await request.json();
+  const { type, types, content, media_url, visibility = "public", location, latitude, longitude, media_ids = [], scheduled_at, reposted_post_id = null, avatar_tag = null, author_id = null } = await request.json();
+  const normalizedAvatarTag = (() => {
+    const raw = String(avatar_tag ?? "").trim();
+    if (!raw) return null;
+    if (raw.toUpperCase() === "AVATAR" || raw.toUpperCase() === "@AVATAR") return "@AVATAR";
+    if (raw.toLowerCase() === "self" || raw.toLowerCase() === "@self") return "@Self";
+    const cleaned = raw.replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase().replace(/\s+/g, "-");
+    return cleaned ? `@${cleaned}` : "@AVATAR";
+  })();
   const validTypes = ["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll"];
-  const allAllowedTypes = new Set([...validTypes, "work", "join", "hire", "marketing", "freelancing", "ads", "payments"]);
+  const allAllowedTypes = new Set([...validTypes, "work", "join", "hire", "marketing", "freelancing", "ads", "payments", "to-let", "free"]);
   const rawTypesList = Array.isArray(types)
     ? types
     : (typeof type === "string" ? type.split(",") : []);
@@ -57,6 +65,18 @@ export async function POST(request: Request) {
   }
 
   const adminClient = createAdminClient();
+  let effectiveAuthorId = user.id;
+  const requestedAuthorId = typeof author_id === "string" ? author_id.trim() : "";
+  if (requestedAuthorId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedAuthorId) && requestedAuthorId !== user.id) {
+    const { data: targetProfile } = await adminClient
+      .from("profiles")
+      .select("id")
+      .eq("id", requestedAuthorId)
+      .maybeSingle();
+    if (targetProfile?.id) {
+      effectiveAuthorId = String(targetProfile.id);
+    }
+  }
   if (media_ids.length > 0) {
     const { data: media } = await adminClient.from("media").select("id, owner_id").in("id", media_ids);
     if (!media || media.length !== media_ids.length) {
@@ -101,15 +121,16 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
   const publishedAt = scheduled_at ? null : now;
 
-  const runInsert = (includeTypesCol: boolean, useJoinedType: boolean, includeRepostCol: boolean) =>
+  const runInsert = (includeTypesCol: boolean, useJoinedType: boolean, includeRepostCol: boolean, includeAvatarCol: boolean = true) =>
     adminClient
       .from("posts")
       .insert({
         id: postId,
-        author_id: user.id,
+        author_id: effectiveAuthorId,
         type: useJoinedType ? joinedType : primaryEnumType,
         ...(includeTypesCol ? { types: normalizedTypes } : {}),
         ...(includeRepostCol && normalizedRepostId ? { reposted_post_id: normalizedRepostId } : {}),
+        ...(includeAvatarCol && normalizedAvatarTag ? { avatar_tag: normalizedAvatarTag } : {}),
         content: content || null,
         media_url: normalizedMediaUrl,
         visibility,
@@ -129,7 +150,8 @@ export async function POST(request: Request) {
   let includeJoined = true;
   let includeRepost = true;
 
-  let { data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost);
+  let includeAvatar = true;
+  let { data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar);
   if (postError && isMissingPostTypesSchemaError(postError)) {
     const ensured = await ensurePostTypesSchema();
     includeTypes = ensured;
@@ -147,8 +169,29 @@ export async function POST(request: Request) {
     ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost));
   }
 
+  if (postError && isMissingPostAvatarSchemaError(postError)) {
+    const ensuredAv = await ensurePostAvatarSchema();
+    if (ensuredAv) {
+      await new Promise((r) => setTimeout(r, 200));
+      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, true));
+    }
+    if (postError && isMissingPostAvatarSchemaError(postError)) {
+      includeAvatar = false;
+      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, false));
+    }
+  }
+
   if (postError) {
     return NextResponse.json({ success: false, error: { code: "DATABASE_ERROR", message: postError.message } }, { status: 500 });
+  }
+
+  if (!includeAvatar && normalizedAvatarTag && post?.id && process.env.DATABASE_URL) {
+    try {
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+      await pool.query("UPDATE public.posts SET avatar_tag = $1 WHERE id = $2", [normalizedAvatarTag, post.id]);
+      await pool.end().catch(() => {});
+      (post as any).avatar_tag = normalizedAvatarTag;
+    } catch {}
   }
 
   if (media_ids.length > 0) {
