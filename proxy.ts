@@ -16,6 +16,14 @@ function applyPageNoCacheHeaders(request: NextRequest, response: NextResponse) {
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
+  // Keep standalone Admin Dashboard & API isolated from regular user session middleware.
+  if (
+    request.nextUrl.pathname.startsWith("/admin") ||
+    request.nextUrl.pathname.startsWith("/api/admin")
+  ) {
+    return applyPageNoCacheHeaders(request, response);
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
