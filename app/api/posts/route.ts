@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
+import { Pool } from "pg";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { v4 as uuidv4 } from "uuid";
 import { ensureRepostSchema, isMissingRepostSchemaError, recalculateAndUpdateRepostCount } from "@/lib/supabase/ensure-repost-schema";
 import { ensurePostTypesSchema, isMissingPostTypesSchemaError } from "@/lib/supabase/ensure-post-types-schema";
+import { ensurePostAvatarSchema, isMissingPostAvatarSchemaError } from "@/lib/supabase/ensure-post-avatar-schema";
 
 function normalizeMediaUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
