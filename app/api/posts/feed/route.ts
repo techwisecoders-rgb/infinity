@@ -73,15 +73,23 @@ export async function GET(request: Request) {
     return q;
   };
 
-  const fetchAllOrLimited = async (withContactCols: boolean, withRepostCol: boolean = true) => {
+  const fetchAllOrLimited = async (
+    withContactCols: boolean,
+    withRepostCol: boolean = true,
+    withAvatarCol: boolean = true
+  ) => {
     if (limit !== null) {
-      return runFeedQuery(withContactCols, withRepostCol);
+      return runFeedQuery(withContactCols, withRepostCol, withAvatarCol);
     }
     const allRows: any[] = [];
     const pageSize = 1000;
     let offset = 0;
     while (true) {
-      const { data: pageData, error: pageErr } = await runFeedQuery(withContactCols, withRepostCol).range(offset, offset + pageSize - 1);
+      const { data: pageData, error: pageErr } = await runFeedQuery(
+        withContactCols,
+        withRepostCol,
+        withAvatarCol
+      ).range(offset, offset + pageSize - 1);
       if (pageErr) return { data: null, error: pageErr };
       if (Array.isArray(pageData) && pageData.length > 0) {
         allRows.push(...pageData);
@@ -258,7 +266,7 @@ export async function GET(request: Request) {
     const origCreatorIdsMissingAvatar = Array.from(
       new Set(
         (origPosts || [])
-          .map((op: any) => op?.author)
+          .map((op: any) => (Array.isArray(op?.author) ? op.author[0] : op?.author))
           .filter((a: any) => a && a.id && !a.avatar_url && String(a.account_type || "").toLowerCase() === "creator")
           .map((a: any) => String(a.id))
       )
@@ -279,10 +287,12 @@ export async function GET(request: Request) {
         }
       } catch {}
     }
-    for (const op of origPosts ?? []) {
-      const enrichedOrigAuthor = op.author && !op.author.avatar_url && origWorkerAvatarMap.has(String(op.author.id))
-        ? { ...op.author, avatar_url: origWorkerAvatarMap.get(String(op.author.id)) }
-        : op.author;
+    for (const op of (origPosts ?? []) as any[]) {
+      const rawAuthor = Array.isArray(op.author) ? op.author[0] : op.author;
+      const enrichedOrigAuthor =
+        rawAuthor && !rawAuthor.avatar_url && origWorkerAvatarMap.has(String(rawAuthor.id))
+          ? { ...rawAuthor, avatar_url: origWorkerAvatarMap.get(String(rawAuthor.id)) }
+          : rawAuthor;
       repostMap.set(String(op.id), {
         ...op,
         author: enrichedOrigAuthor,
