@@ -793,7 +793,7 @@
             align-items: center;
             justify-content: space-between;
             padding-top: 10px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            border-top: none;
             margin-top: 4px;
         }
 
@@ -1771,7 +1771,9 @@
 
         /* Business Staff Section */
         .business-staff-section {
-            padding: 20px 0;
+            padding: 8px 16px 80px;
+            max-width: 800px;
+            margin: 0 auto;
         }
 
         /* Business All Items Section */
@@ -2355,7 +2357,7 @@
         .post-comment .post-actions {
             margin-top: 6px;
             padding-top: 8px;
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            border-top: none;
             gap: 6px;
         }
 
@@ -3648,4 +3650,455 @@ body.viewing-other-profile .fixed-footer {
     color: rgba(255, 255, 255, 0.78);
     font-size: 0.78rem;
     font-weight: 600;
+}
+
+
+/* ── PRODUCT POST CARD IN HOME FEED ── */
+#businessAllItemsProductFeed .social-post-card.product-post-card:not(.product-header-open) > .post-header,
+#productHubFeed .social-post-card.product-post-card:not(.product-header-open) > .post-header,
+#businessAllItemsServiceFeed .social-post-card.product-post-card:not(.product-header-open) > .post-header,
+#serviceHubFeed .social-post-card.product-post-card:not(.product-header-open) > .post-header {
+    display: none;
+}
+
+.product-feed-rainbow-frame {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 8px 2px 8px;
+    border-radius: 4px;
+    background: #ffffff;
+    border: 4px solid #ffffff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    margin-top: 6px;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.product-feed-rainbow-frame.product-selected {
+    border-color: #00ff66;
+    box-shadow: 0 0 14px rgba(0, 255, 102, 0.38), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.product-post-eye-btn {
+    position: absolute;
+    top: -11px;
+    right: 4px;
+    z-index: 12;
+    width: 28px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
+    transition: transform 0.15s ease;
+}
+
+#businessAllItemsProductFeed .product-post-eye-btn,
+#productHubFeed .product-post-eye-btn,
+#businessAllItemsServiceFeed .product-post-eye-btn,
+#serviceHubFeed .product-post-eye-btn {
+    display: inline-flex;
+}
+
+.product-post-eye-btn:hover {
+    transform: scale(1.12);
+}
+
+.product-feed-info-box {
+    background: #ffffff;
+    padding: 2px 2px 4px 2px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.product-feed-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.product-feed-title {
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: #111827;
+    letter-spacing: 0.3px;
+    line-height: 1.25;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.product-feed-order-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1.5px solid #16a34a;
+    background: rgba(22, 163, 74, 0.08);
+    color: #16a34a;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.product-feed-order-btn:hover {
+    background: rgba(22, 163, 74, 0.18);
+    transform: translateY(-1px);
+}
+
+.product-feed-order-btn .product-order-circle {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #8cff00;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: width 0.18s ease, height 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+}
+
+.product-feed-order-btn .product-order-circle i {
+    display: none;
+    color: #ffffff;
+    font-size: 0.82rem;
+    line-height: 1;
+}
+
+.product-feed-order-btn.selected {
+    border-width: 2px;
+    background: rgba(22, 163, 74, 0.16);
+}
+
+.product-feed-order-btn.selected .product-order-circle {
+    width: 24px;
+    height: 24px;
+    background: #16a34a;
+    transform: scale(1.06);
+}
+
+.product-feed-order-btn.selected .product-order-circle i {
+    display: inline-block;
+}
+
+.product-feed-footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 1px 0 0;
+    margin: 0;
+    line-height: 1;
+}
+
+.product-feed-qty-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.product-feed-qty-badge {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(22, 163, 74, 0.14);
+    border: 1px solid #16a34a;
+    color: #15803d;
+    font-size: 0.74rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 999px;
+}
+
+.product-feed-plus-btn,
+.product-feed-minus-btn {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: #00e676;
+    color: #ffffff;
+    font-size: 1.15rem;
+    font-weight: 900;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.product-feed-plus-btn:hover,
+.product-feed-minus-btn:hover {
+    transform: scale(1.1);
+    background: #00c853;
+}
+
+.product-feed-bottom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.product-feed-price-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.product-feed-price {
+    color: #b45309;
+    font-size: 0.96rem;
+    font-weight: 800;
+}
+
+.product-feed-mrp {
+    color: #6b7280;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: line-through;
+}
+
+.product-feed-discount {
+    color: #111827;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.product-feed-meta-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+.product-feed-category {
+    color: #4b5563;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.product-feed-rating {
+    color: #d97706;
+    font-size: 0.85rem;
+    font-weight: 800;
+}
+
+.product-feed-media-box {
+    background: #ffffff;
+    padding: 0;
+}
+
+.product-feed-media-box .post-media-container {
+    margin: 0;
+}
+
+.product-feed-media-box .post-media-container img {
+    border-radius: 2px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    width: 100%;
+    height: auto;
+    display: block;
+}
+
+.product-feed-placeholder-media {
+    width: 100%;
+    min-height: 200px;
+    background: #f3f4f6;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ca3af;
+    font-size: 3.5rem;
+}
+
+.social-feed.matrix-grid .product-feed-rainbow-frame {
+    padding: 0 !important;
+    margin-top: 0 !important;
+    border: none !important;
+    background: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    gap: 0 !important;
+}
+
+.social-feed.matrix-grid .product-feed-info-box,
+.social-feed.matrix-grid .product-post-eye-btn,
+.social-feed.matrix-grid .product-feed-footer-row {
+    display: none !important;
+}
+
+.social-feed.matrix-grid .product-feed-media-box {
+    padding: 0;
+    background: transparent;
+}
+
+
+/* ── PRODUCT HUB CATEGORY HEADER & FEED ── */
+.product-hub-category-bar {
+    width: 100%;
+    background: #ffffff;
+    display: flex;
+    align-items: stretch;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 8px 6px 6px;
+    gap: 4px;
+    border-bottom: 1px solid #e5e7eb;
+    box-sizing: border-box;
+}
+
+.product-hub-category-bar::-webkit-scrollbar {
+    display: none;
+}
+
+.product-hub-cat-btn {
+    flex: 0 0 auto;
+    min-width: 62px;
+    max-width: 78px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    padding: 4px 6px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: #374151;
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1.15;
+    transition: color 0.15s ease;
+}
+
+.product-hub-cat-icon {
+    width: 40px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.product-hub-cat-label {
+    max-width: 68px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.product-hub-cat-btn:hover .product-hub-cat-icon {
+    background: #f3f4f6;
+}
+
+.product-hub-cat-btn.active {
+    color: #111827;
+    font-weight: 800;
+}
+
+.product-hub-cat-btn.active .product-hub-cat-icon {
+    background: #e0f2fe;
+}
+
+#productHubFeed {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100%;
+}
+
+
+/* ── SINGLE-VIEWPORT NO-SCROLL FOR JOBS (#marketMatrixPage) AND SPACE (#jobsMatrixPage) ── */
+#marketMatrixPage,
+#jobsMatrixPage {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: calc(65px + env(safe-area-inset-bottom, 0px));
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: calc(100dvh - 65px - env(safe-area-inset-bottom, 0px));
+    padding: 8px 10px !important;
+    overflow: hidden !important;
+    box-sizing: border-box;
+    align-items: stretch;
+    justify-content: center;
+}
+
+#marketMatrixPage .matrix-container,
+#jobsMatrixPage .matrix-container {
+    height: 100%;
+    min-height: 0;
+    gap: 8px;
+    justify-content: space-between;
+}
+
+#marketMatrixPage .header-btn-row {
+    flex: 0 0 auto;
+    gap: 10px;
+}
+
+#marketMatrixPage .top-btn {
+    padding: 9px 14px;
+    font-size: 0.98rem;
+}
+
+#marketMatrixPage .matrix-grid,
+#jobsMatrixPage .matrix-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 8px;
+    padding: 6px;
+    align-content: stretch;
+}
+
+#marketMatrixPage .matrix-grid {
+    grid-template-rows: repeat(5, minmax(0, 1fr));
+}
+
+#jobsMatrixPage .matrix-grid {
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+}
+
+#marketMatrixPage .matrix-card,
+#jobsMatrixPage .matrix-card {
+    min-height: 0 !important;
+    height: 100%;
+    padding: 6px 8px;
+    gap: 6px;
+    border-radius: 12px;
+}
+
+#marketMatrixPage .matrix-icon,
+#jobsMatrixPage .matrix-icon {
+    font-size: clamp(1.35rem, 3.2vh, 1.9rem);
+}
+
+#marketMatrixPage .matrix-name,
+#jobsMatrixPage .matrix-name {
+    font-size: clamp(0.74rem, 1.55vh, 0.88rem);
+    line-height: 1.15;
 }

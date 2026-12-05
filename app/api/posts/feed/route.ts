@@ -6,6 +6,8 @@ import { ensureProfileContactSchema, isMissingProfileContactSchemaError } from "
 import { ensurePostTypesSchema, isMissingPostTypesSchemaError } from "@/lib/supabase/ensure-post-types-schema";
 import { ensureRepostSchema, isMissingRepostSchemaError } from "@/lib/supabase/ensure-repost-schema";
 import { ensurePostAvatarSchema, isMissingPostAvatarSchemaError } from "@/lib/supabase/ensure-post-avatar-schema";
+import { ensureProductPostSchema, isMissingProductPostSchemaError } from "@/lib/supabase/ensure-product-post-schema";
+import { ensureServicePostSchema, isMissingServicePostSchemaError } from "@/lib/supabase/ensure-service-post-schema";
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -27,12 +29,18 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   }
 
-  const runFeedQuery = (withContactCols: boolean, withRepostCol: boolean = true, withAvatarCol: boolean = true) => {
+  const runFeedQuery = (withContactCols: boolean, withRepostCol: boolean = true, withAvatarCol: boolean = true, withProductCols: boolean = true, withServiceCols: boolean = true) => {
     const authorCols = withContactCols
       ? "id, username, display_name, avatar_url, is_verified, account_type, contact_phone, contact_email, contact_location"
       : "id, username, display_name, avatar_url, is_verified, account_type";
     const repostCol = withRepostCol ? "reposted_post_id," : "";
     const avatarTagCol = withAvatarCol ? "avatar_tag," : "";
+    const productCols = withProductCols
+      ? "product_initial_price, product_final_price, product_offer_percentage, product_category, product_rating,"
+      : "";
+    const serviceCols = withServiceCols
+      ? "service_initial_price, service_final_price, service_initial_min_price, service_initial_max_price, service_final_min_price, service_final_max_price, service_category, service_rating,"
+      : "";
     let q = admin
       .from("posts")
       .select(`
@@ -49,6 +57,8 @@ export async function GET(request: Request) {
         repost_count,
         ${repostCol}
         ${avatarTagCol}
+        ${productCols}
+        ${serviceCols}
         created_at,
         author:profiles!posts_author_id_fkey(${authorCols})
       `)
@@ -76,10 +86,12 @@ export async function GET(request: Request) {
   const fetchAllOrLimited = async (
     withContactCols: boolean,
     withRepostCol: boolean = true,
-    withAvatarCol: boolean = true
+    withAvatarCol: boolean = true,
+    withProductCols: boolean = true,
+    withServiceCols: boolean = true
   ) => {
     if (limit !== null) {
-      return runFeedQuery(withContactCols, withRepostCol, withAvatarCol);
+      return runFeedQuery(withContactCols, withRepostCol, withAvatarCol, withProductCols, withServiceCols);
     }
     const allRows: any[] = [];
     const pageSize = 1000;
@@ -88,7 +100,9 @@ export async function GET(request: Request) {
       const { data: pageData, error: pageErr } = await runFeedQuery(
         withContactCols,
         withRepostCol,
-        withAvatarCol
+        withAvatarCol,
+        withProductCols,
+        withServiceCols
       ).range(offset, offset + pageSize - 1);
       if (pageErr) return { data: null, error: pageErr };
       if (Array.isArray(pageData) && pageData.length > 0) {
@@ -110,6 +124,20 @@ export async function GET(request: Request) {
     ({ data: posts, error } = await fetchAllOrLimited(true, true, ensuredAv));
     if (error && isMissingPostAvatarSchemaError(error)) {
       ({ data: posts, error } = await fetchAllOrLimited(true, true, false));
+    }
+  }
+  if (error && isMissingProductPostSchemaError(error)) {
+    const ensuredProd = await ensureProductPostSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true, true, true, ensuredProd));
+    if (error && isMissingProductPostSchemaError(error)) {
+      ({ data: posts, error } = await fetchAllOrLimited(true, true, true, false));
+    }
+  }
+  if (error && isMissingServicePostSchemaError(error)) {
+    const ensuredSvc = await ensureServicePostSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true, true, true, true, ensuredSvc));
+    if (error && isMissingServicePostSchemaError(error)) {
+      ({ data: posts, error } = await fetchAllOrLimited(true, true, true, true, false));
     }
   }
   if (error && isMissingRepostSchemaError(error)) {

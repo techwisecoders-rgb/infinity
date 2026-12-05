@@ -12,6 +12,7 @@ export function isMissingBusinessContactSchemaError(err: { code?: string; messag
     msg.includes("location") ||
     msg.includes("mail") ||
     msg.includes("business_avatar") ||
+    msg.includes("area_of_region") ||
     msg.includes("schema cache")
   );
 }
@@ -21,7 +22,8 @@ ALTER TABLE public.business_profiles
   ADD COLUMN IF NOT EXISTS phone_number TEXT,
   ADD COLUMN IF NOT EXISTS location TEXT,
   ADD COLUMN IF NOT EXISTS mail TEXT,
-  ADD COLUMN IF NOT EXISTS business_avatar TEXT;
+  ADD COLUMN IF NOT EXISTS business_avatar TEXT,
+  ADD COLUMN IF NOT EXISTS area_of_region TEXT;
 NOTIFY pgrst, 'reload schema';
 `;
 

@@ -55,6 +55,7 @@ export async function GET(request: Request) {
 
   const avatarListMap = new Map<string, string[]>();
   const workerPhotoMap = new Map<string, string>();
+  const regionMap = new Map<string, string>();
   const addAvatars = (uid: string, list: string[]) => {
     if (!uid || list.length === 0) return;
     const existing = avatarListMap.get(uid) || [];
@@ -77,6 +78,8 @@ export async function GET(request: Request) {
     secProfs.forEach((p: any) => addAvatars(uid, parseAvatarList(p)));
     if (wp.work_avatar) addAvatars(uid, parseAvatarList(wp.work_avatar));
     if (wp.profession) addAvatars(uid, parseAvatarList(wp.profession));
+    const wpRegion = String(wp.area_of_region || (wp.sections?.areaOfRegion?.text && wp.sections.areaOfRegion.text !== "Add service coverage region" ? wp.sections.areaOfRegion.text : "") || "").trim();
+    if (wpRegion && !regionMap.has(uid)) regionMap.set(uid, wpRegion);
   }
 
   for (const bp of (bpRows ?? []) as any[]) {
@@ -87,6 +90,8 @@ export async function GET(request: Request) {
     if (tl.startsWith("@") || /[,;/]/.test(tl)) {
       addAvatars(uid, parseAvatarList(tl));
     }
+    const bpRegion = String(bp.area_of_region || "").trim();
+    if (bpRegion) regionMap.set(uid, bpRegion);
   }
 
   const normalizedQ = rawQuery.toLowerCase();
@@ -98,6 +103,12 @@ export async function GET(request: Request) {
     for (const [uid, avList] of avatarListMap.entries()) {
       if (profileMap.has(uid)) continue;
       if (avList.some((a) => normToken(a).includes(normQ) || a.toLowerCase().includes(normalizedQ))) {
+        extraIds.push(uid);
+      }
+    }
+    for (const [uid, reg] of regionMap.entries()) {
+      if (profileMap.has(uid) || extraIds.includes(uid)) continue;
+      if (normToken(reg).includes(normQ) || reg.toLowerCase().includes(normalizedQ)) {
         extraIds.push(uid);
       }
     }
@@ -136,6 +147,7 @@ export async function GET(request: Request) {
         avatar_tag: displayAvatar,
         avatars,
         has_multiple_avatars: avatars.length > 1,
+        area_of_region: regionMap.get(uid) || "",
       };
     })
     .filter((p) => Boolean(p.username || p.display_name))

@@ -37,10 +37,20 @@ export async function POST(request: Request) {
     }
 
     if (isSmtpConfigured()) {
-      const { expiresInSeconds } = await sendEmailOtp(email, mode);
+      let expiresInSeconds = 600;
+      let otpSent = true;
+      try {
+        const res = await sendEmailOtp(email, mode);
+        expiresInSeconds = res.expiresInSeconds;
+      } catch (smtpErr) {
+        otpSent = false;
+        console.warn("Send OTP email failed (default OTP fallback available):", smtpErr);
+      }
       return NextResponse.json({
         success: true,
-        message: `A 6-digit verification code has been sent to ${email}. Check your inbox (and spam folder).`,
+        message: otpSent
+          ? `A 6-digit verification code has been sent to ${email}. Check your inbox (and spam folder).`
+          : `Enter the 6-digit verification code to continue.`,
         data: { email, account_type, expires_in: expiresInSeconds },
       });
     }

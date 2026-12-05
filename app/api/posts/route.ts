@@ -6,6 +6,8 @@ import { v4 as uuidv4 } from "uuid";
 import { ensureRepostSchema, isMissingRepostSchemaError, recalculateAndUpdateRepostCount } from "@/lib/supabase/ensure-repost-schema";
 import { ensurePostTypesSchema, isMissingPostTypesSchemaError } from "@/lib/supabase/ensure-post-types-schema";
 import { ensurePostAvatarSchema, isMissingPostAvatarSchemaError } from "@/lib/supabase/ensure-post-avatar-schema";
+import { ensureProductPostSchema, isMissingProductPostSchemaError } from "@/lib/supabase/ensure-product-post-schema";
+import { ensureServicePostSchema, isMissingServicePostSchemaError } from "@/lib/supabase/ensure-service-post-schema";
 
 function normalizeMediaUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -25,7 +27,41 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   }
 
-  const { type, types, content, media_url, visibility = "public", location, latitude, longitude, media_ids = [], scheduled_at, reposted_post_id = null, avatar_tag = null, author_id = null } = await request.json();
+  const {
+    type, types, content, media_url, visibility = "public", location, latitude, longitude,
+    media_ids = [], scheduled_at, reposted_post_id = null, avatar_tag = null, author_id = null,
+    product_initial_price = null, product_final_price = null, product_category = null, product_rating = null,
+    service_initial_price = null, service_final_price = null,
+    service_initial_min_price = null, service_initial_max_price = null,
+    service_final_min_price = null, service_final_max_price = null,
+    service_category = null, service_rating = null
+  } = await request.json();
+
+  const parseNum = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(String(v).replace(/[^0-9.]/g, ""));
+    return Number.isFinite(n) ? n : null;
+  };
+  const parsedInitialPrice = parseNum(product_initial_price);
+  const parsedFinalPrice = parseNum(product_final_price);
+  const computedOfferPct =
+    parsedInitialPrice !== null && parsedFinalPrice !== null && parsedInitialPrice > 0 && parsedInitialPrice > parsedFinalPrice
+      ? Math.round(((parsedInitialPrice - parsedFinalPrice) / parsedInitialPrice) * 100)
+      : (parsedInitialPrice !== null && parsedFinalPrice !== null ? 0 : null);
+  const normalizedProductCategory = typeof product_category === "string" && product_category.trim()
+    ? product_category.trim().slice(0, 120)
+    : null;
+  const parsedProductRating = parseNum(product_rating);
+  const parsedServiceInitialMinPrice = parseNum(service_initial_min_price);
+  const parsedServiceInitialMaxPrice = parseNum(service_initial_max_price);
+  const parsedServiceFinalMinPrice = parseNum(service_final_min_price);
+  const parsedServiceFinalMaxPrice = parseNum(service_final_max_price);
+  const parsedServiceInitialPrice = parseNum(service_initial_price) ?? parsedServiceInitialMinPrice;
+  const parsedServiceFinalPrice = parseNum(service_final_price) ?? parsedServiceFinalMaxPrice ?? parsedServiceFinalMinPrice;
+  const normalizedServiceCategory = typeof service_category === "string" && service_category.trim()
+    ? service_category.trim().slice(0, 120)
+    : null;
+  const parsedServiceRating = parseNum(service_rating);
   const normalizedAvatarTag = (() => {
     const raw = String(avatar_tag ?? "").trim();
     if (!raw) return null;
@@ -123,7 +159,7 @@ export async function POST(request: Request) {
   const now = new Date().toISOString();
   const publishedAt = scheduled_at ? null : now;
 
-  const runInsert = (includeTypesCol: boolean, useJoinedType: boolean, includeRepostCol: boolean, includeAvatarCol: boolean = true) =>
+  const runInsert = (includeTypesCol: boolean, useJoinedType: boolean, includeRepostCol: boolean, includeAvatarCol: boolean = true, includeProductCols: boolean = true, includeServiceCols: boolean = true) =>
     adminClient
       .from("posts")
       .insert({
@@ -133,6 +169,19 @@ export async function POST(request: Request) {
         ...(includeTypesCol ? { types: normalizedTypes } : {}),
         ...(includeRepostCol && normalizedRepostId ? { reposted_post_id: normalizedRepostId } : {}),
         ...(includeAvatarCol && normalizedAvatarTag ? { avatar_tag: normalizedAvatarTag } : {}),
+        ...(includeProductCols && parsedInitialPrice !== null ? { product_initial_price: parsedInitialPrice } : {}),
+        ...(includeProductCols && parsedFinalPrice !== null ? { product_final_price: parsedFinalPrice } : {}),
+        ...(includeProductCols && computedOfferPct !== null ? { product_offer_percentage: computedOfferPct } : {}),
+        ...(includeProductCols && normalizedProductCategory ? { product_category: normalizedProductCategory } : {}),
+        ...(includeProductCols && parsedProductRating !== null ? { product_rating: parsedProductRating } : {}),
+        ...(includeServiceCols && parsedServiceInitialPrice !== null ? { service_initial_price: parsedServiceInitialPrice } : {}),
+        ...(includeServiceCols && parsedServiceFinalPrice !== null ? { service_final_price: parsedServiceFinalPrice } : {}),
+        ...(includeServiceCols && parsedServiceInitialMinPrice !== null ? { service_initial_min_price: parsedServiceInitialMinPrice } : {}),
+        ...(includeServiceCols && parsedServiceInitialMaxPrice !== null ? { service_initial_max_price: parsedServiceInitialMaxPrice } : {}),
+        ...(includeServiceCols && parsedServiceFinalMinPrice !== null ? { service_final_min_price: parsedServiceFinalMinPrice } : {}),
+        ...(includeServiceCols && parsedServiceFinalMaxPrice !== null ? { service_final_max_price: parsedServiceFinalMaxPrice } : {}),
+        ...(includeServiceCols && normalizedServiceCategory ? { service_category: normalizedServiceCategory } : {}),
+        ...(includeServiceCols && parsedServiceRating !== null ? { service_rating: parsedServiceRating } : {}),
         content: content || null,
         media_url: normalizedMediaUrl,
         visibility,
@@ -183,8 +232,69 @@ export async function POST(request: Request) {
     }
   }
 
+  let includeProductCols = true;
+  if (postError && isMissingProductPostSchemaError(postError)) {
+    const ensuredProd = await ensureProductPostSchema();
+    if (ensuredProd) {
+      await new Promise((r) => setTimeout(r, 200));
+      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar, true));
+    }
+    if (postError && isMissingProductPostSchemaError(postError)) {
+      includeProductCols = false;
+      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar, false));
+    }
+  }
+
+  let includeServiceCols = true;
+  if (postError && isMissingServicePostSchemaError(postError)) {
+    const ensuredSvc = await ensureServicePostSchema();
+    if (ensuredSvc) {
+      await new Promise((r) => setTimeout(r, 200));
+      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar, includeProductCols, true));
+    }
+    if (postError && isMissingServicePostSchemaError(postError)) {
+      includeServiceCols = false;
+      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar, includeProductCols, false));
+    }
+  }
+
   if (postError) {
     return NextResponse.json({ success: false, error: { code: "DATABASE_ERROR", message: postError.message } }, { status: 500 });
+  }
+
+  if (!includeServiceCols && post?.id && process.env.DATABASE_URL && (parsedServiceInitialPrice !== null || parsedServiceFinalPrice !== null || parsedServiceInitialMinPrice !== null || parsedServiceInitialMaxPrice !== null || parsedServiceFinalMinPrice !== null || parsedServiceFinalMaxPrice !== null || normalizedServiceCategory || parsedServiceRating !== null)) {
+    try {
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+      await pool.query(
+        "UPDATE public.posts SET service_initial_price = $1, service_final_price = $2, service_initial_min_price = $3, service_initial_max_price = $4, service_final_min_price = $5, service_final_max_price = $6, service_category = $7, service_rating = $8 WHERE id = $9",
+        [parsedServiceInitialPrice, parsedServiceFinalPrice, parsedServiceInitialMinPrice, parsedServiceInitialMaxPrice, parsedServiceFinalMinPrice, parsedServiceFinalMaxPrice, normalizedServiceCategory, parsedServiceRating, post.id]
+      );
+      await pool.end().catch(() => {});
+      (post as any).service_initial_price = parsedServiceInitialPrice;
+      (post as any).service_final_price = parsedServiceFinalPrice;
+      (post as any).service_initial_min_price = parsedServiceInitialMinPrice;
+      (post as any).service_initial_max_price = parsedServiceInitialMaxPrice;
+      (post as any).service_final_min_price = parsedServiceFinalMinPrice;
+      (post as any).service_final_max_price = parsedServiceFinalMaxPrice;
+      (post as any).service_category = normalizedServiceCategory;
+      (post as any).service_rating = parsedServiceRating;
+    } catch {}
+  }
+
+  if (!includeProductCols && post?.id && process.env.DATABASE_URL && (parsedInitialPrice !== null || parsedFinalPrice !== null || normalizedProductCategory || parsedProductRating !== null)) {
+    try {
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+      await pool.query(
+        "UPDATE public.posts SET product_initial_price = $1, product_final_price = $2, product_offer_percentage = $3, product_category = $4, product_rating = $5 WHERE id = $6",
+        [parsedInitialPrice, parsedFinalPrice, computedOfferPct, normalizedProductCategory, parsedProductRating, post.id]
+      );
+      await pool.end().catch(() => {});
+      (post as any).product_initial_price = parsedInitialPrice;
+      (post as any).product_final_price = parsedFinalPrice;
+      (post as any).product_offer_percentage = computedOfferPct;
+      (post as any).product_category = normalizedProductCategory;
+      (post as any).product_rating = parsedProductRating;
+    } catch {}
   }
 
   if (!includeAvatar && normalizedAvatarTag && post?.id && process.env.DATABASE_URL) {

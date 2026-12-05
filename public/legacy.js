@@ -736,6 +736,7 @@
 
 
         window.downloadPostMedia = function (btn) {
+            if (typeof requireRegistrationForPostAction === 'function' && !requireRegistrationForPostAction()) return;
             const post = btn?.closest('.social-post-card');
             if (!post) return;
             const img = post.querySelector('.post-media-container img');
@@ -1583,7 +1584,11 @@
                         const extraAvatarsHtml = hasMulti
                             ? `<div style="display:none;flex-wrap:wrap;gap:4px;margin-top:4px;">${allAvatars.map(a => `<span style="padding:1px 6px;border-radius:999px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.35);color:#facc15;font-size:0.7rem;font-weight:700;">${escapeHtml(a)}</span>`).join('')}</div>`
                             : '';
-                        row.innerHTML = `${avatarHtml}<div style="min-width:0;flex:1;"><div style="color:#fff;font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</div><div style="color:rgba(0,240,255,0.85);font-size:0.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">∞${escapeHtml(username)}</div><div style="color:#facc15;font-weight:700;font-size:0.78rem;display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span>${escapeHtml(avatarTag)}</span>${plusHtml}</div>${extraAvatarsHtml}</div>`;
+                        const areaOfRegion = String(u.area_of_region || '').trim();
+                        const regionHtml = areaOfRegion
+                            ? `<div style="color:#d1d5db;font-size:0.76rem;display:flex;align-items:center;gap:5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><i class="fa-solid fa-map-location-dot" style="color:#cbd5e1;flex-shrink:0;"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(areaOfRegion)}</span></div>`
+                            : '';
+                        row.innerHTML = `${avatarHtml}<div style="min-width:0;flex:1;"><div style="color:#fff;font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</div><div style="color:rgba(0,240,255,0.85);font-size:0.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">∞${escapeHtml(username)}</div><div style="color:#facc15;font-weight:700;font-size:0.78rem;display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span>${escapeHtml(avatarTag)}</span>${plusHtml}</div>${extraAvatarsHtml}${regionHtml}</div>`;
                         row.addEventListener('click', () => {
                             if (String(u.account_type || '').toLowerCase() === 'creator' && u.id && typeof window.openReadOnlyWorkerProfile === 'function') {
                                 window.openReadOnlyWorkerProfile(u.id, { displayName, username, avatarUrl: u.avatar_url || '' });
@@ -1606,7 +1611,131 @@
         };
 
 
+
+        window.__infinityCache = window.__infinityCache || {
+            allHomeLoaded: false,
+            homePosts: [],
+            productPosts: [],
+            servicePosts: [],
+            postsByAuthorId: new Map(),
+            workerProfiles: new Map(),
+            contacts: new Map(),
+            avatars: new Map(),
+            prefetchStarted: false
+        };
+
+        function indexInfinityHomePosts(posts) {
+            const cache = window.__infinityCache;
+            cache.homePosts = Array.isArray(posts) ? posts.slice() : [];
+            cache.productPosts = [];
+            cache.servicePosts = [];
+            cache.postsByAuthorId.clear();
+            cache.homePosts.forEach(p => {
+                if (!p) return;
+                const typeTokens = [
+                    ...String(p.type || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
+                    ...(Array.isArray(p.types) ? p.types.map(t => String(t).toLowerCase().trim()).filter(Boolean) : [])
+                ];
+                if (typeTokens.includes('product')) {
+                    cache.productPosts.push(p);
+                }
+                if (typeTokens.includes('service')) {
+                    cache.servicePosts.push(p);
+                }
+                const aid = String(p.author?.id || p.author_id || '').trim();
+                if (aid) {
+                    if (!cache.postsByAuthorId.has(aid)) cache.postsByAuthorId.set(aid, []);
+                    cache.postsByAuthorId.get(aid).push(p);
+                }
+            });
+            cache.allHomeLoaded = true;
+        }
+
+        function addPostToInfinityCache(post) {
+            if (!post || !post.id) return;
+            const cache = window.__infinityCache;
+            const pid = String(post.id);
+            if (!cache.homePosts.some(p => String(p?.id) === pid)) {
+                cache.homePosts.unshift(post);
+                indexInfinityHomePosts(cache.homePosts);
+            }
+        }
+
+        async function prefetchWorkerProfileBundle(uid) {
+            const id = String(uid || '').trim();
+            if (!id) return;
+            const cache = window.__infinityCache;
+            const jobs = [];
+            if (!cache.workerProfiles.has(id)) {
+                jobs.push(
+                    fetch('/api/worker/profile?user_id=' + encodeURIComponent(id), { credentials: 'include', cache: 'no-store' })
+                        .then(r => r.ok ? r.json() : null)
+                        .then(j => { if (j && j.success && j.data) cache.workerProfiles.set(id, j.data); })
+                        .catch(() => {})
+                );
+            }
+            if (!cache.contacts.has(id)) {
+                jobs.push(
+                    fetch('/api/profile/contact?user_id=' + encodeURIComponent(id), { credentials: 'include', cache: 'no-store' })
+                        .then(r => r.ok ? r.json() : null)
+                        .then(j => { if (j && j.success && j.data) cache.contacts.set(id, j.data); })
+                        .catch(() => {})
+                );
+            }
+            if (!cache.avatars.has(id)) {
+                jobs.push(
+                    fetch('/api/profile/avatar?user_id=' + encodeURIComponent(id), { credentials: 'include', cache: 'no-store' })
+                        .then(r => r.ok ? r.json() : null)
+                        .then(j => { if (j && j.success && j.data && j.data.avatar_url) cache.avatars.set(id, j.data.avatar_url); })
+                        .catch(() => {})
+                );
+            }
+            await Promise.all(jobs);
+        }
+
+        async function prefetchAllSiteDataInBackground() {
+            const cache = window.__infinityCache;
+            if (cache.prefetchStarted) return;
+            cache.prefetchStarted = true;
+            try {
+                // Pre-render Product Hub feed & Business All Items feed from cache immediately
+                if (typeof renderProductHubFeed === 'function') {
+                    void renderProductHubFeed();
+                }
+                if (typeof renderServiceHubFeed === 'function') {
+                    void renderServiceHubFeed();
+                }
+                const bizUid = typeof getBusinessCatalogUserId === 'function' ? getBusinessCatalogUserId() : '';
+                if (bizUid && typeof renderBusinessAllItemsProductFeed === 'function') {
+                    void renderBusinessAllItemsProductFeed(bizUid);
+                }
+                if (bizUid && typeof renderBusinessAllItemsServiceFeed === 'function') {
+                    void renderBusinessAllItemsServiceFeed(bizUid);
+                }
+                if (bizUid && typeof window.loadBusinessCatalogFromDatabase === 'function') {
+                    void window.loadBusinessCatalogFromDatabase();
+                }
+
+                // Collect all Work (creator) account IDs from home posts + active session
+                const creatorIds = new Set();
+                cache.homePosts.forEach(p => {
+                    if (String(p?.author?.account_type || '').toLowerCase() === 'creator' && (p?.author?.id || p?.author_id)) {
+                        creatorIds.add(String(p.author?.id || p.author_id));
+                    }
+                });
+                try {
+                    const sessions = JSON.parse(localStorage.getItem('infinityAccountSessions') || '{}') || {};
+                    if (sessions.creator?.profile?.id) creatorIds.add(String(sessions.creator.profile.id));
+                } catch {}
+
+                await Promise.all(Array.from(creatorIds).map(id => prefetchWorkerProfileBundle(id)));
+            } catch {}
+        }
+        window.prefetchAllSiteDataInBackground = prefetchAllSiteDataInBackground;
+
+
         window.ensureHomeFilteredTypeLoaded = async function (filterType) {
+            if (window.__infinityCache && window.__infinityCache.allHomeLoaded) return;
             const typeKey = String(filterType || '').trim().toLowerCase();
             if (!typeKey || typeKey === 'all') return;
             const feedEl = document.getElementById('socialFeed');
@@ -1894,6 +2023,34 @@
             categoryHeader.style.display = 'flex';
             if (backBtn) backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> SPACE';
             document.getElementById('spaceCategoryTitle').textContent = title;
+            if (categoryHeader) {
+                let addBtn = document.getElementById('spaceCategoryAddBtn');
+                if (!addBtn) {
+                    addBtn = document.createElement('button');
+                    addBtn.id = 'spaceCategoryAddBtn';
+                    addBtn.type = 'button';
+                    addBtn.style.cssText = 'margin-left:auto;width:34px;height:34px;border-radius:50%;border:1px solid #ef4444;background:#dc2626;color:#fff;font-size:1rem;display:none;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;';
+                    addBtn.innerHTML = '<i class="fa-solid fa-plus"></i>';
+                    categoryHeader.appendChild(addBtn);
+                }
+                if (type === 'to-let' || type === 'free') {
+                    addBtn.style.display = 'inline-flex';
+                    addBtn.title = `Add ${title} Post`;
+                    addBtn.onclick = () => {
+                        if (typeof openPostCreatorModal === 'function') {
+                            openPostCreatorModal();
+                            const typeSel = document.getElementById('newPostType');
+                            if (typeSel) {
+                                typeSel.value = type;
+                                if (typeof syncNewPostMediaInputs === 'function') syncNewPostMediaInputs();
+                            }
+                        }
+                    };
+                } else {
+                    addBtn.style.display = 'none';
+                    addBtn.onclick = null;
+                }
+            }
             feed.classList.remove('matrix-grid');
 
             const normalizeTok = (val) => String(val || '').replace(/^(?:♾️|♾|∞|@|user:|business:|creator:)+/gu, '').trim().toLowerCase();
@@ -2125,6 +2282,7 @@
 
 
         window.openSupportivesFeed = async function () {
+            const _scAdd = document.getElementById('spaceCategoryAddBtn'); if (_scAdd) _scAdd.style.display = 'none';
             setHomeFeedFloatingActionsVisible(false);
             const socialPage = document.getElementById('socialMediaPage');
             const feed = document.getElementById('socialFeed');
@@ -2449,7 +2607,48 @@
                 nextBtn.style.opacity = atEnd ? '0.45' : '1';
                 nextBtn.style.cursor = atEnd ? 'not-allowed' : 'pointer';
             }
+            const selectBtn = document.getElementById('fullScreenSelectBtn');
+            if (selectBtn) {
+                const activeCard = mediaListItems[currentMediaIndex];
+                const frame = activeCard?.querySelector('.product-feed-rainbow-frame');
+                if (frame) {
+                    const isSvc = frame.dataset.cardKind === 'service';
+                    selectBtn.textContent = isSvc ? 'Get in' : 'Order';
+                    selectBtn.style.display = 'inline-flex';
+                } else {
+                    selectBtn.style.display = 'none';
+                }
+            }
         }
+
+        function selectCatalogItemFromFullScreen() {
+            const card = mediaListItems[currentMediaIndex];
+            if (!card) return;
+            const frame = card.querySelector('.product-feed-rainbow-frame');
+            const feedEl = card.closest('#productHubFeed, #serviceHubFeed');
+            closeFullScreenViewer();
+            if (feedEl && feedEl.classList.contains('matrix-grid') && typeof window.toggleHubMatrixView === 'function') {
+                window.toggleHubMatrixView(feedEl.id === 'serviceHubFeed' ? 'service' : 'product');
+            }
+            if (frame) {
+                if (card.closest('#productHubFeed, #serviceHubFeed, #businessAllItemsProductFeed, #businessAllItemsServiceFeed')) {
+                    const isSvc = frame.dataset.cardKind === 'service';
+                    const key = getFeedProductCartKey(card, frame);
+                    const targetState = isSvc ? serviceCartState : productCartState;
+                    const currentQty = Number(targetState[key]?.quantity || 0) || 0;
+                    upsertFeedProductIntoCart(card, frame, Math.max(1, currentQty));
+                    setTimeout(() => {
+                        try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+                    }, 50);
+                } else {
+                    const orderBtn = frame.querySelector('.product-feed-order-btn');
+                    if (orderBtn && typeof orderProductFromFeedCard === 'function') {
+                        orderProductFromFeedCard(orderBtn);
+                    }
+                }
+            }
+        }
+        window.selectCatalogItemFromFullScreen = selectCatalogItemFromFullScreen;
 
         function nextMediaItem() {
             if (currentMediaIndex < mediaListItems.length - 1) {
@@ -2872,6 +3071,10 @@
             if (_t) _t.value = '';
             if (_s) _s.value = '';
             if (_d) _d.value = '';
+            ['newPostServiceInitialMinPrice', 'newPostServiceInitialMaxPrice', 'newPostServiceFinalMinPrice', 'newPostServiceFinalMaxPrice', 'newPostServiceCategory', 'newPostServiceRating'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
             if (typeof window.toggleNewPostMediaInputs === 'function') window.toggleNewPostMediaInputs();
             setPublishPostButtonMode('create');
             document.getElementById('postCreatorModal').style.display = 'flex';
@@ -3017,6 +3220,7 @@
         };
 
         window.handlePostContactAction = async function (kind, btnEl) {
+            if (typeof requireRegistrationForPostAction === 'function' && !requireRegistrationForPostAction()) return;
             const card = btnEl?.closest('.post-comment, .social-post-card');
             if (!card) return;
             let phone = String(card.dataset.authorPhone || '').trim();
@@ -3395,8 +3599,24 @@
             const isCatalogItem = Boolean(firstCatalogType);
             if (textWrap) textWrap.style.display = isCatalogItem ? 'none' : 'block';
             if (catalogWrap) catalogWrap.style.display = isCatalogItem ? 'flex' : 'none';
+            const prodExtraEl = document.getElementById('newPostProductExtraFields');
+            if (prodExtraEl) prodExtraEl.style.display = firstCatalogType === 'product' ? 'flex' : 'none';
+            const svcExtraEl = document.getElementById('newPostServiceExtraFields');
+            if (svcExtraEl) svcExtraEl.style.display = firstCatalogType === 'service' ? 'flex' : 'none';
+            const subWrapEl = document.getElementById('newPostItemSubtitleWrap');
+            if (subWrapEl) subWrapEl.style.display = firstCatalogType === 'service' ? 'none' : 'block';
+            const subLabelEl = document.getElementById('newPostItemSubtitleLabel');
+            if (subLabelEl) {
+                subLabelEl.textContent = firstCatalogType === 'product'
+                    ? 'Final Value / Price (₹)'
+                    : 'Price / Subtitle';
+            }
             if (isCatalogItem && titleInput && subInput) {
-                if (firstCatalogType === 'product') {
+                if (firstCatalogType === 'product') subInput.placeholder = 'e.g. 327';
+            }
+            if (typeof updateNewPostProductOfferPreview === 'function') updateNewPostProductOfferPreview();
+            if (isCatalogItem && titleInput && subInput) {
+                if (combinedTypes.includes('product')) {
                     titleInput.placeholder = 'e.g. Water Pump 1HP';
                     subInput.placeholder = 'e.g. Product • ₹4,500';
                 } else if (firstCatalogType === 'service') {
@@ -3689,6 +3909,10 @@
             if (_t) _t.value = '';
             if (_s) _s.value = '';
             if (_d) _d.value = '';
+            ['newPostServiceInitialMinPrice', 'newPostServiceInitialMaxPrice', 'newPostServiceFinalMinPrice', 'newPostServiceFinalMaxPrice', 'newPostServiceCategory', 'newPostServiceRating'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
             document.getElementById('postCreatorModal').style.display = 'none';
             editingSocialPostCard = null;
             document.getElementById('newPostType').disabled = false;
@@ -3803,10 +4027,395 @@
         window.formatPostDateOnly = formatPostDateOnly;
         window.resolvePostAvatarTag = resolvePostAvatarTag;
 
-        function buildSocialPostCard(type, author, text, mediaUrl) {
+
+        function parseProductPostDetails(rawContent, fallbackTitle, postObj) {
+            const plain = String(rawContent || '').replace(/<[^>]+>/g, '\n');
+            const lines = plain.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            const title = lines[0] || fallbackTitle || 'NAME OF THE PRODUCT';
+            const metaLine = lines[1] || '';
+            const restText = lines.slice(1).join(' ');
+
+            const dbFinal = postObj && postObj.product_final_price !== null && postObj.product_final_price !== undefined ? Number(postObj.product_final_price) : null;
+            const dbInitial = postObj && postObj.product_initial_price !== null && postObj.product_initial_price !== undefined ? Number(postObj.product_initial_price) : null;
+            const dbOfferPct = postObj && postObj.product_offer_percentage !== null && postObj.product_offer_percentage !== undefined ? Number(postObj.product_offer_percentage) : null;
+
+            const priceMatches = restText.match(/₹\s*[\d,]+(?:\.\d+)?/g) || [];
+            const parsedSale = priceMatches[0] ? priceMatches[0].replace(/\s+/g, '') : '';
+            const parsedMrp = priceMatches[1] ? priceMatches[1].replace(/\s+/g, '') : '';
+
+            const formatInr = (num) => {
+                if (num === null || !Number.isFinite(num)) return '';
+                return '₹' + (Number.isInteger(num) ? String(num) : String(Number(num.toFixed(2))));
+            };
+
+            const salePrice = dbFinal !== null && Number.isFinite(dbFinal) ? formatInr(dbFinal) : parsedSale;
+            const mrpPrice = dbInitial !== null && Number.isFinite(dbInitial) && (dbFinal === null || dbInitial > dbFinal) ? formatInr(dbInitial) : parsedMrp;
+
+            let discountText = '';
+            if (dbOfferPct !== null && Number.isFinite(dbOfferPct) && dbOfferPct > 0) {
+                discountText = `${Math.round(dbOfferPct)}% OFF`;
+            } else if (dbInitial !== null && dbFinal !== null && dbInitial > dbFinal && dbInitial > 0) {
+                discountText = `${Math.round(((dbInitial - dbFinal) / dbInitial) * 100)}% OFF`;
+            } else {
+                const discMatch = restText.match(/\(?(\d+\s*%\s*OFF)\)?/i);
+                if (discMatch) {
+                    discountText = discMatch[1].toUpperCase().replace(/\s+/g, ' ').trim();
+                } else if (salePrice && mrpPrice) {
+                    const sNum = Number(salePrice.replace(/[^\d.]/g, ''));
+                    const mNum = Number(mrpPrice.replace(/[^\d.]/g, ''));
+                    if (mNum > sNum && mNum > 0) {
+                        discountText = `${Math.round(((mNum - sNum) / mNum) * 100)}% OFF`;
+                    }
+                }
+            }
+
+            let rating = '5★';
+            if (postObj && postObj.product_rating !== null && postObj.product_rating !== undefined && Number.isFinite(Number(postObj.product_rating))) {
+                rating = `${Number(postObj.product_rating)}★`;
+            } else {
+                const ratingMatch = restText.match(/(\d(?:\.\d)?)\s*★/);
+                if (ratingMatch) rating = `${ratingMatch[1]}★`;
+            }
+
+            let category = 'Category';
+            if (postObj && typeof postObj.product_category === 'string' && postObj.product_category.trim()) {
+                category = postObj.product_category.trim();
+            } else {
+                const catLabelMatch = restText.match(/category\s*:\s*([^|\n•]+)/i);
+                if (catLabelMatch && catLabelMatch[1].trim()) {
+                    category = catLabelMatch[1].trim();
+                } else if (metaLine.includes('|')) {
+                    const parts = metaLine.split('|').map(p => p.trim()).filter(Boolean);
+                    const catPart = parts.find(p => !/₹|\d+%\s*OFF|★|^MRP\b|^Initial\b/i.test(p));
+                    if (catPart) category = catPart;
+                } else if (metaLine.includes('•')) {
+                    const parts = metaLine.split('•').map(p => p.trim()).filter(Boolean);
+                    const catPart = parts.find(p => !/₹|\d+%\s*OFF|★|^Product$/i.test(p));
+                    if (catPart) category = catPart;
+                }
+            }
+
+            const description = lines.slice(2).join('\n').trim();
+            return {
+                title,
+                salePrice: salePrice || '₹0',
+                mrpPrice,
+                discountText,
+                category,
+                rating,
+                description
+            };
+        }
+
+        function parseServicePostDetails(rawContent, fallbackTitle, postObj) {
+            const plain = String(rawContent || '').replace(/<[^>]+>/g, '\n');
+            const lines = plain.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+            const title = lines[0] || fallbackTitle || 'SERVICE NAME';
+            const metaLine = lines[1] || '';
+            const restText = lines.slice(1).join(' ');
+
+            const toNumOrNull = (val) => (val !== null && val !== undefined && val !== '' && Number.isFinite(Number(val))) ? Number(val) : null;
+            const dbInitMin = postObj ? toNumOrNull(postObj.service_initial_min_price) : null;
+            const dbInitMax = postObj ? toNumOrNull(postObj.service_initial_max_price) : null;
+            const dbFinalMin = postObj ? toNumOrNull(postObj.service_final_min_price) : null;
+            const dbFinalMax = postObj ? toNumOrNull(postObj.service_final_max_price) : null;
+            const dbInit = postObj ? toNumOrNull(postObj.service_initial_price) : null;
+            const dbFinal = postObj ? toNumOrNull(postObj.service_final_price) : null;
+
+            const formatInr = (num) => {
+                if (num === null || !Number.isFinite(num)) return '';
+                return '₹' + (Number.isInteger(num) ? String(num) : String(Number(num.toFixed(2))));
+            };
+            const formatRange = (minNum, maxNum) => {
+                const s1 = formatInr(minNum);
+                const s2 = formatInr(maxNum);
+                if (s1 && s2 && s1 !== s2) return `${s1} - ${s2}`;
+                return s1 || s2 || '';
+            };
+
+            const hasRangeCols = dbInitMin !== null || dbInitMax !== null || dbFinalMin !== null || dbFinalMax !== null;
+            let salePrice = '';
+            let mrpPrice = '';
+
+            if (hasRangeCols) {
+                const initRange = formatRange(dbInitMin, dbInitMax);
+                const finalRange = formatRange(dbFinalMin, dbFinalMax);
+                if (finalRange) {
+                    salePrice = finalRange;
+                    if (initRange && initRange !== finalRange) mrpPrice = initRange;
+                } else if (initRange) {
+                    salePrice = initRange;
+                }
+            } else {
+                const priceMatches = restText.match(/₹\s*[\d,]+(?:\.\d+)?/g) || [];
+                const p1 = priceMatches[0] ? priceMatches[0].replace(/\s+/g, '') : '';
+                const p2 = priceMatches[1] ? priceMatches[1].replace(/\s+/g, '') : '';
+                const minStr = dbInit !== null ? formatInr(dbInit) : p1;
+                const maxStr = dbFinal !== null ? formatInr(dbFinal) : p2;
+                salePrice = (minStr && maxStr && minStr !== maxStr)
+                    ? `${minStr} - ${maxStr}`
+                    : (minStr || maxStr || '₹0');
+            }
+            const rangeText = salePrice || '₹0';
+
+            let rating = '5★';
+            if (postObj && postObj.service_rating !== null && postObj.service_rating !== undefined && Number.isFinite(Number(postObj.service_rating))) {
+                rating = `${Number(postObj.service_rating)}★`;
+            } else {
+                const ratingMatch = restText.match(/(\d(?:\.\d)?)\s*★/);
+                if (ratingMatch) rating = `${ratingMatch[1]}★`;
+            }
+
+            let category = 'Category';
+            if (postObj && typeof postObj.service_category === 'string' && postObj.service_category.trim()) {
+                category = postObj.service_category.trim();
+            } else {
+                const catLabelMatch = restText.match(/category\s*:\s*([^|\n•]+)/i);
+                if (catLabelMatch && catLabelMatch[1].trim()) {
+                    category = catLabelMatch[1].trim();
+                } else if (metaLine.includes('|')) {
+                    const parts = metaLine.split('|').map(p => p.trim()).filter(Boolean);
+                    const catPart = parts.find(p => !/₹|★|^Service$/i.test(p));
+                    if (catPart) category = catPart;
+                } else if (metaLine.includes('•')) {
+                    const parts = metaLine.split('•').map(p => p.trim()).filter(Boolean);
+                    const catPart = parts.find(p => !/₹|★|^Service$/i.test(p));
+                    if (catPart) category = catPart;
+                }
+            }
+
+            const description = lines.slice(2).join('\n').trim();
+            return {
+                title,
+                salePrice: rangeText,
+                mrpPrice: mrpPrice || '',
+                discountText: '',
+                category,
+                rating,
+                description,
+                buttonLabel: 'Get service'
+            };
+        }
+
+        function getFeedProductCartKey(card, frame) {
+            const postId = card?.dataset?.postId || '';
+            const kind = frame?.dataset?.cardKind === 'service' ? 'svc' : 'prod';
+            const title = frame?.dataset?.productTitle || frame?.querySelector('.product-feed-title')?.textContent?.trim() || kind;
+            return postId ? `feed-${kind}-${postId}` : `feed-${kind}-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+        }
+
+        function applyFeedProductSelectionToCard(targetCard, isSelected, qty) {
+            if (!targetCard) return;
+            const targetFrame = targetCard.querySelector('.product-feed-rainbow-frame');
+            if (!targetFrame) return;
+            const orderBtn = targetFrame.querySelector('.product-feed-order-btn');
+            const badge = targetFrame.querySelector('.product-feed-qty-badge');
+            targetCard.classList.toggle('product-selected', isSelected);
+            targetFrame.classList.toggle('product-selected', isSelected);
+            if (orderBtn) orderBtn.classList.toggle('selected', isSelected);
+            if (badge) {
+                badge.textContent = String(qty);
+                badge.style.display = isSelected ? 'inline-flex' : 'none';
+            }
+        }
+
+        function syncFeedProductCardSelection(card) {
+            if (!card) return;
+            const frame = card.querySelector('.product-feed-rainbow-frame');
+            if (!frame) return;
+            const key = getFeedProductCartKey(card, frame);
+            const isSvc = frame.dataset.cardKind === 'service';
+            const stateObj = isSvc ? serviceCartState : productCartState;
+            const qty = Number(stateObj[key]?.quantity || 0) || 0;
+            const isSelected = qty > 0;
+            applyFeedProductSelectionToCard(card, isSelected, qty);
+            document.querySelectorAll('.social-post-card.product-post-card').forEach(otherCard => {
+                if (otherCard === card) return;
+                const otherFrame = otherCard.querySelector('.product-feed-rainbow-frame');
+                if (!otherFrame) return;
+                if (getFeedProductCartKey(otherCard, otherFrame) === key) {
+                    applyFeedProductSelectionToCard(otherCard, isSelected, qty);
+                }
+            });
+        }
+        window.syncFeedProductCardSelection = syncFeedProductCardSelection;
+
+        function buildProductFeedCardHtml(details, mediaHtml, existingQty = 0, cardKind = 'product') {
+            const esc = (v) => String(v ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+            const mrpHtml = details.mrpPrice ? `<span class="product-feed-mrp">${esc(details.mrpPrice)}</span>` : '';
+            const discHtml = details.discountText ? `<span class="product-feed-discount">(${esc(details.discountText)})</span>` : '';
+            const safeMedia = mediaHtml && mediaHtml.trim()
+                ? mediaHtml
+                : `<div class="post-media-container"><div class="product-feed-placeholder-media"><i class="fa-regular fa-image"></i></div></div>`;
+            const eyeSvg = `<svg viewBox="0 0 28 18" width="24" height="16" fill="none" aria-hidden="true"><path d="M2 9C5.5 3.5 9.8 1.5 14 1.5C18.2 1.5 22.5 3.5 26 9C22.5 14.5 18.2 16.5 14 16.5C9.8 16.5 5.5 14.5 2 9Z" stroke="#f59e0b" stroke-width="2.2" fill="#ffffff"/><circle cx="14" cy="9" r="3.6" fill="#f59e0b"/></svg>`;
+            const isSelected = existingQty > 0;
+
+            return `
+                <div class="product-feed-rainbow-frame${isSelected ? ' product-selected' : ''}" data-card-kind="${esc(cardKind)}" data-product-title="${esc(details.title)}" data-product-price="${esc(details.salePrice)}" data-product-desc="${esc(details.description)}">
+                    <button type="button" class="product-post-eye-btn" onclick="toggleProductPostHeader(this, event)" title="Show post author" aria-label="Show post author" aria-expanded="false">${eyeSvg}</button>
+                    <div class="product-feed-info-box">
+                        <div class="product-feed-top-row">
+                            <div class="product-feed-title">${esc(details.title)}</div>
+                            <div class="product-feed-qty-controls" onclick="event.stopPropagation()">
+                                <button type="button" class="product-feed-minus-btn" onclick="decrementFeedProductQty(this, event)" title="Decrease quantity" aria-label="Decrease quantity">-</button>
+                                <button type="button" class="product-feed-order-btn${isSelected ? ' selected' : ''}" onclick="orderProductFromFeedCard(this, event)">${esc(details.buttonLabel || (cardKind === 'service' ? 'Get service' : 'Order now'))} <span class="product-order-circle"><i class="fa-solid fa-check"></i></span></button>
+                                <span class="product-feed-qty-badge" style="display:${isSelected ? 'inline-flex' : 'none'};">${existingQty}</span>
+                                <button type="button" class="product-feed-plus-btn" onclick="incrementFeedProductQty(this, event)" title="Increase quantity" aria-label="Increase quantity">+</button>
+                            </div>
+                        </div>
+                        <div class="product-feed-bottom-row">
+                            <div class="product-feed-price-row">
+                                <span class="product-feed-price">${esc(details.salePrice)}</span>
+                                ${mrpHtml}
+                                ${discHtml}
+                            </div>
+                            <div class="product-feed-meta-right">
+                                <span class="product-feed-category">${esc(details.category)}</span>
+                                <span class="product-feed-rating">${esc(details.rating)}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="product-feed-media-box">
+                        ${safeMedia}
+                    </div>
+                </div>
+            `;
+        }
+
+        function toggleProductPostHeader(btn, event) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            const card = btn?.closest('.social-post-card');
+            if (!card) return;
+            const isOpen = card.classList.toggle('product-header-open');
+            btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        }
+        window.toggleProductPostHeader = toggleProductPostHeader;
+
+        function upsertFeedProductIntoCart(card, frame, nextQty) {
+            const postId = card.dataset.postId || '';
+            const isSvc = frame.dataset.cardKind === 'service';
+            const title = frame.dataset.productTitle || frame.querySelector('.product-feed-title')?.textContent?.trim() || (isSvc ? 'Service' : 'Product');
+            const price = frame.dataset.productPrice || frame.querySelector('.product-feed-price')?.textContent?.trim() || '₹0';
+            const desc = frame.dataset.productDesc || '';
+            const imgEl = frame.querySelector('.post-media-container img');
+            const imageUrl = imgEl ? imgEl.src : '';
+            const key = getFeedProductCartKey(card, frame);
+            const targetState = isSvc ? serviceCartState : productCartState;
+            targetState[key] = {
+                key,
+                id: postId || key,
+                title,
+                subtitle: `${isSvc ? 'Service' : 'Product'} • ${price}`,
+                description: desc,
+                image_url: imageUrl,
+                quantity: nextQty
+            };
+            syncFeedProductCardSelection(card);
+            if (isSvc) updateServiceCartBadge();
+            else updateProductCartBadge();
+        }
+
+        function incrementFeedProductQty(btn, event) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            const card = btn?.closest('.social-post-card');
+            const frame = btn?.closest('.product-feed-rainbow-frame');
+            if (!card || !frame) return;
+            const key = getFeedProductCartKey(card, frame);
+            const isSvc = frame.dataset.cardKind === 'service';
+            const targetState = isSvc ? serviceCartState : productCartState;
+            const currentQty = Number(targetState[key]?.quantity || 0) || 0;
+            upsertFeedProductIntoCart(card, frame, currentQty + 1);
+        }
+        window.incrementFeedProductQty = incrementFeedProductQty;
+
+        function decrementFeedProductQty(btn, event) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            const card = btn?.closest('.social-post-card');
+            const frame = btn?.closest('.product-feed-rainbow-frame');
+            if (!card || !frame) return;
+            const key = getFeedProductCartKey(card, frame);
+            const isSvc = frame.dataset.cardKind === 'service';
+            const targetState = isSvc ? serviceCartState : productCartState;
+            const currentQty = Number(targetState[key]?.quantity || 0) || 0;
+            if (currentQty <= 1) {
+                delete targetState[key];
+                syncFeedProductCardSelection(card);
+                if (isSvc) updateServiceCartBadge();
+                else updateProductCartBadge();
+            } else {
+                upsertFeedProductIntoCart(card, frame, currentQty - 1);
+            }
+        }
+        window.decrementFeedProductQty = decrementFeedProductQty;
+
+        function orderProductFromFeedCard(btn, event) {
+            if (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            const card = btn?.closest('.social-post-card');
+            const frame = btn?.closest('.product-feed-rainbow-frame');
+            if (!card || !frame) return;
+            const isSvc = frame.dataset.cardKind === 'service';
+
+            if (card.closest('#socialFeed')) {
+                if (isSvc && typeof openServiceHub === 'function') {
+                    openServiceHub();
+                } else if (!isSvc && typeof openProductHub === 'function') {
+                    openProductHub();
+                }
+                return;
+            }
+
+            if (card.closest('#apPostsFeed') || card.closest('#visitorFeed') || card.closest('#userFeed')) {
+                const authorId = String(card.dataset.authorId || '').trim();
+                const isOwnerFeed = Boolean(card.closest('#userFeed'));
+                if (typeof openAllInfoHub === 'function') {
+                    void openAllInfoHub({
+                        userId: authorId || undefined,
+                        readonly: !isOwnerFeed && Boolean(authorId),
+                        initialTab: isSvc ? 'info-view-services' : 'info-view-all'
+                    });
+                }
+                return;
+            }
+
+            const key = getFeedProductCartKey(card, frame);
+            const targetState = isSvc ? serviceCartState : productCartState;
+            const currentQty = Number(targetState[key]?.quantity || 0) || 0;
+            if (currentQty > 0) {
+                delete targetState[key];
+                syncFeedProductCardSelection(card);
+                if (isSvc) updateServiceCartBadge();
+                else updateProductCartBadge();
+            } else {
+                upsertFeedProductIntoCart(card, frame, 1);
+            }
+        }
+        window.orderProductFromFeedCard = orderProductFromFeedCard;
+
+        function buildSocialPostCard(type, author, text, mediaUrl, extraMeta = null) {
             const initials = author.split(/\s+/).filter(Boolean).map(name => name[0]).join('').toUpperCase().substring(0, 2) || 'U';
             const newCard = document.createElement('div');
-            newCard.className = 'social-post-card';
+            const isProductType = type === 'product';
+            const isServiceType = type === 'service';
+            newCard.className = (isProductType || isServiceType)
+                ? ('social-post-card product-post-card' + (isServiceType ? ' service-post-card' : ''))
+                : 'social-post-card';
             newCard.dataset.type = type === 'job' ? 'job' : (type === 'audio' || type === 'file' ? 'image' : type);
             newCard.dataset.postType = type;
             newCard.dataset.postAuthor = author;
@@ -3833,8 +4442,13 @@
                     <button class="follow-btn" onclick="toggleFollow(this)">+ SUPPORT</button>
                     ${editButton}
                 </div>
-                <p class="post-text">${escapeHtml(text)}</p>
-                ${getSocialPostMediaHtml(type, mediaUrl)}
+                ${isProductType
+                    ? buildProductFeedCardHtml(parseProductPostDetails(text, author), getSocialPostMediaHtml(type, mediaUrl), 0, 'product')
+                    : (isServiceType
+                        ? buildProductFeedCardHtml(parseServicePostDetails(text, author, extraMeta), getSocialPostMediaHtml(type, mediaUrl), 0, 'service')
+                        : `<p class="post-text">${escapeHtml(text)}</p>
+                ${getSocialPostMediaHtml(type, mediaUrl)}`)
+                }
                 <div class="post-actions">
                     <div class="action-group-left">
                         <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">0</span></button>
@@ -3895,7 +4509,84 @@
             const itemSubtitleEl = document.getElementById('newPostItemSubtitle');
             const itemDescEl = document.getElementById('newPostItemDescription');
             const itemTitle = itemTitleEl ? itemTitleEl.value.trim() : '';
-            const itemSubtitle = itemSubtitleEl ? itemSubtitleEl.value.trim() : '';
+            let itemSubtitle = itemSubtitleEl ? itemSubtitleEl.value.trim() : '';
+            let productInitialNum = null;
+            let productFinalNum = null;
+            let productOfferPct = null;
+            let productCategoryVal = '';
+            let productRatingNum = null;
+            let serviceInitialNum = null;
+            let serviceFinalNum = null;
+            let serviceInitialMinNum = null;
+            let serviceInitialMaxNum = null;
+            let serviceFinalMinNum = null;
+            let serviceFinalMaxNum = null;
+            let serviceCategoryVal = '';
+            let serviceRatingNum = null;
+            if ([type, ...(Array.isArray(selectedExtraPostTypes) ? selectedExtraPostTypes : [])].includes('service')) {
+                const initMinVal = document.getElementById('newPostServiceInitialMinPrice')?.value?.trim() || '';
+                const initMaxVal = document.getElementById('newPostServiceInitialMaxPrice')?.value?.trim() || '';
+                const finalMinVal = document.getElementById('newPostServiceFinalMinPrice')?.value?.trim() || '';
+                const finalMaxVal = document.getElementById('newPostServiceFinalMaxPrice')?.value?.trim() || '';
+                const sCatVal = document.getElementById('newPostServiceCategory')?.value?.trim() || '';
+                const sRatVal = document.getElementById('newPostServiceRating')?.value?.trim() || '';
+                const toDigitsNum = (v) => {
+                    const d = String(v || '').replace(/[^\d.]/g, '');
+                    return d ? Number(d) : null;
+                };
+                serviceInitialMinNum = toDigitsNum(initMinVal);
+                serviceInitialMaxNum = toDigitsNum(initMaxVal);
+                serviceFinalMinNum = toDigitsNum(finalMinVal);
+                serviceFinalMaxNum = toDigitsNum(finalMaxVal);
+                serviceInitialNum = serviceInitialMinNum;
+                serviceFinalNum = serviceFinalMaxNum !== null ? serviceFinalMaxNum : serviceFinalMinNum;
+                serviceCategoryVal = sCatVal;
+                const sRatDigits = String(sRatVal || '').replace(/[^\d.]/g, '');
+                if (sRatDigits) serviceRatingNum = Number(sRatDigits);
+
+                const fmtInrStr = (v) => (v ? (v.includes('₹') ? v : `₹${v}`) : '');
+                const fmtRangeStr = (vMin, vMax) => {
+                    const a = fmtInrStr(vMin);
+                    const b = fmtInrStr(vMax);
+                    if (a && b && a !== b) return `${a} - ${b}`;
+                    return a || b || '';
+                };
+                const initRangeStr = fmtRangeStr(initMinVal, initMaxVal);
+                const finalRangeStr = fmtRangeStr(finalMinVal, finalMaxVal);
+
+                const sParts = [];
+                if (finalRangeStr) {
+                    sParts.push(finalRangeStr);
+                    if (initRangeStr && initRangeStr !== finalRangeStr) sParts.push(`Initial ${initRangeStr}`);
+                } else if (initRangeStr) {
+                    sParts.push(initRangeStr);
+                }
+                if (sCatVal) sParts.push(`Category: ${sCatVal}`);
+                if (sRatVal) sParts.push(sRatVal.includes('★') ? sRatVal : `${sRatVal}★`);
+                if (sParts.length > 0) itemSubtitle = sParts.join(' | ');
+            }
+            if ([type, ...(Array.isArray(selectedExtraPostTypes) ? selectedExtraPostTypes : [])].includes('product')) {
+                const mrpVal = document.getElementById('newPostProductMrp')?.value?.trim() || '';
+                const catVal = document.getElementById('newPostProductCategory')?.value?.trim() || '';
+                const ratVal = document.getElementById('newPostProductRating')?.value?.trim() || '';
+                const finalDigits = String(itemSubtitle || '').replace(/[^\d.]/g, '');
+                const initDigits = String(mrpVal || '').replace(/[^\d.]/g, '');
+                if (finalDigits) productFinalNum = Number(finalDigits);
+                if (initDigits) productInitialNum = Number(initDigits);
+                if (productInitialNum !== null && productFinalNum !== null && productInitialNum > productFinalNum && productInitialNum > 0) {
+                    productOfferPct = Math.round(((productInitialNum - productFinalNum) / productInitialNum) * 100);
+                }
+                productCategoryVal = catVal;
+                const ratDigits = String(ratVal || '').replace(/[^\d.]/g, '');
+                if (ratDigits) productRatingNum = Number(ratDigits);
+                const parts = [];
+                if (itemSubtitle) parts.push(itemSubtitle.includes('₹') ? itemSubtitle : `₹${itemSubtitle}`);
+                if (mrpVal) parts.push(mrpVal.includes('₹') ? `MRP ${mrpVal}` : `MRP ₹${mrpVal}`);
+                if (productOfferPct !== null) parts.push(`${productOfferPct}% OFF`);
+                if (catVal) parts.push(`Category: ${catVal}`);
+                if (ratVal) parts.push(ratVal.includes('★') ? ratVal : `${ratVal}★`);
+                if (parts.length > 0) itemSubtitle = parts.join(' | ');
+            }
             const itemDesc = itemDescEl ? itemDescEl.value.trim() : '';
             const text = isCatalogPostType
                 ? [itemTitle, itemSubtitle, itemDesc].filter(Boolean).join('\n')
@@ -3933,19 +4624,27 @@
                 post.querySelector('.post-avatar').textContent = author.split(/\s+/).filter(Boolean).map(name => name[0]).join('').toUpperCase().substring(0, 2) || 'U';
                 post.querySelector('.post-author-info h4').innerHTML = `${escapeHtml(author)} <span style="font-size:0.7rem;color:#00f0ff;">#${escapeHtml(type)}</span>`;
                 const editPostText = post.querySelector('.post-text');
-                if (richHtml) {
-                    editPostText.innerHTML = richHtml;
-                    if (richBg && richBg.toLowerCase() !== '#ffffff') {
-                        editPostText.style.backgroundColor = richBg;
-                        editPostText.style.padding = '10px';
-                        editPostText.style.color = '#111';
-                    }
-                } else {
-                    editPostText.textContent = text;
-                }
-                post.querySelector('.post-media-container')?.remove();
                 const mediaHtml = getSocialPostMediaHtml(type, mediaUrl);
-                if (mediaHtml) post.querySelector('.post-actions').insertAdjacentHTML('beforebegin', mediaHtml);
+                if (post.classList.contains('product-post-card')) {
+                    const oldFrame = post.querySelector('.product-feed-rainbow-frame');
+                    if (oldFrame) oldFrame.remove();
+                    post.querySelector('.post-actions')?.insertAdjacentHTML('beforebegin', buildProductFeedCardHtml(parseProductPostDetails(text, author), mediaHtml));
+                } else {
+                    if (editPostText) {
+                        if (richHtml) {
+                            editPostText.innerHTML = richHtml;
+                            if (richBg && richBg.toLowerCase() !== '#ffffff') {
+                                editPostText.style.backgroundColor = richBg;
+                                editPostText.style.padding = '10px';
+                                editPostText.style.color = '#111';
+                            }
+                        } else {
+                            editPostText.textContent = text;
+                        }
+                    }
+                    post.querySelector('.post-media-container')?.remove();
+                    if (mediaHtml) post.querySelector('.post-actions').insertAdjacentHTML('beforebegin', mediaHtml);
+                }
 
                 if (isCatalogPostType) {
                     post.dataset.itemTitle = itemTitle;
@@ -4009,7 +4708,16 @@
                 mediaUrlsToPublish.forEach((eachMediaUrl) => {
                     const currentMediaUrl = eachMediaUrl || '';
                     const activeAvatarTag = String(chosenAvatarTag || selectedPublishAvatarTag || '@AVATAR').trim() || '@AVATAR';
-                    const newCard = buildSocialPostCard(type, author, text, currentMediaUrl);
+                    const newCard = buildSocialPostCard(type, author, text, currentMediaUrl, type === 'service' ? {
+                        service_initial_min_price: serviceInitialMinNum,
+                        service_initial_max_price: serviceInitialMaxNum,
+                        service_final_min_price: serviceFinalMinNum,
+                        service_final_max_price: serviceFinalMaxNum,
+                        service_initial_price: serviceInitialNum,
+                        service_final_price: serviceFinalNum,
+                        service_category: serviceCategoryVal,
+                        service_rating: serviceRatingNum
+                    } : null);
                     newCard.dataset.avatarTag = activeAvatarTag;
                     if (selectedAuthorId) newCard.dataset.authorId = selectedAuthorId;
                     if (selectedAuthorType) newCard.dataset.authorAccountType = selectedAuthorType;
@@ -4039,6 +4747,19 @@
                         newCard.dataset.itemTitle = itemTitle;
                         newCard.dataset.itemSubtitle = itemSubtitle;
                         newCard.dataset.itemDescription = itemDesc;
+                        if (productInitialNum !== null && Number.isFinite(productInitialNum)) newCard.dataset.productInitialPrice = String(productInitialNum);
+                        if (productFinalNum !== null && Number.isFinite(productFinalNum)) newCard.dataset.productFinalPrice = String(productFinalNum);
+                        if (productOfferPct !== null && Number.isFinite(productOfferPct)) newCard.dataset.productOfferPercentage = String(productOfferPct);
+                        if (productCategoryVal) newCard.dataset.productCategory = productCategoryVal;
+                        if (productRatingNum !== null && Number.isFinite(productRatingNum)) newCard.dataset.productRating = String(productRatingNum);
+                        if (serviceInitialNum !== null && Number.isFinite(serviceInitialNum)) newCard.dataset.serviceInitialPrice = String(serviceInitialNum);
+                        if (serviceFinalNum !== null && Number.isFinite(serviceFinalNum)) newCard.dataset.serviceFinalPrice = String(serviceFinalNum);
+                        if (serviceInitialMinNum !== null && Number.isFinite(serviceInitialMinNum)) newCard.dataset.serviceInitialMinPrice = String(serviceInitialMinNum);
+                        if (serviceInitialMaxNum !== null && Number.isFinite(serviceInitialMaxNum)) newCard.dataset.serviceInitialMaxPrice = String(serviceInitialMaxNum);
+                        if (serviceFinalMinNum !== null && Number.isFinite(serviceFinalMinNum)) newCard.dataset.serviceFinalMinPrice = String(serviceFinalMinNum);
+                        if (serviceFinalMaxNum !== null && Number.isFinite(serviceFinalMaxNum)) newCard.dataset.serviceFinalMaxPrice = String(serviceFinalMaxNum);
+                        if (serviceCategoryVal) newCard.dataset.serviceCategory = serviceCategoryVal;
+                        if (serviceRatingNum !== null && Number.isFinite(serviceRatingNum)) newCard.dataset.serviceRating = String(serviceRatingNum);
                     }
                     allSelectedTypes.forEach((eachType) => {
                         if (['service', 'product', 'vacancy'].includes(eachType)) {
@@ -4113,6 +4834,12 @@
             if (_imgFile) _imgFile.value = '';
             if (_imgPreview) { _imgPreview.style.display = 'none'; _imgPreview.innerHTML = ''; }
             closePostCreatorModal();
+            const _aiOv = document.getElementById('allInfoHubOverlay');
+            if (_aiOv && _aiOv.style.display !== 'none') {
+                const bizUid = typeof getBusinessCatalogUserId === 'function' ? getBusinessCatalogUserId() : '';
+                if (typeof renderBusinessAllItemsProductFeed === 'function') void renderBusinessAllItemsProductFeed(bizUid);
+                if (typeof renderBusinessAllItemsServiceFeed === 'function') void renderBusinessAllItemsServiceFeed(bizUid);
+            }
             window.scrollTo(0, 0);
         }
 
@@ -4126,16 +4853,84 @@
             return element.innerHTML;
         }
 
+        let activeProductHubCategory = 'all';
+
+        function selectProductHubCategory(category, btnEl) {
+            activeProductHubCategory = String(category || 'all').trim().toLowerCase() || 'all';
+            document.querySelectorAll('#productHubCategoryBar .product-hub-cat-btn').forEach(btn => {
+                const isMatch = btn === btnEl || String(btn.dataset.category || '').toLowerCase() === activeProductHubCategory;
+                btn.classList.toggle('active', isMatch);
+            });
+            filterProductItems();
+        }
+        window.selectProductHubCategory = selectProductHubCategory;
+
+        async function renderProductHubFeed() {
+            const hubFeed = document.getElementById('productHubFeed');
+            if (!hubFeed) return;
+
+            const seenIds = new Set();
+            const frag = document.createDocumentFragment();
+
+            // Include any local/home-feed product cards already rendered in #socialFeed
+            const socialFeed = document.getElementById('socialFeed');
+            const localCards = socialFeed
+                ? Array.from(socialFeed.querySelectorAll('.social-post-card.product-post-card:not(.service-post-card)'))
+                : [];
+
+            if (window.__infinityCache && window.__infinityCache.allHomeLoaded && typeof buildDbPostCard === 'function') {
+                window.__infinityCache.productPosts.forEach(post => {
+                    const typeTokens = [
+                        ...String(post?.type || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
+                        ...(Array.isArray(post?.types) ? post.types.map(t => String(t).toLowerCase().trim()).filter(Boolean) : [])
+                    ];
+                    if (!typeTokens.includes('product')) return;
+                    if (post && post.id) seenIds.add(String(post.id));
+                    const card = buildDbPostCard(post);
+                    syncFeedProductCardSelection(card);
+                    frag.appendChild(card);
+                });
+            } else {
+                try {
+                    const res = await fetch('/api/posts/feed?feed_type=home&post_type=product&limit=all', {
+                        credentials: 'include',
+                        cache: 'no-store'
+                    });
+                    if (res.ok) {
+                        const json = await res.json();
+                        if (json && json.success && Array.isArray(json.data) && typeof buildDbPostCard === 'function') {
+                            json.data.forEach(post => {
+                                if (post && post.id) seenIds.add(String(post.id));
+                                const card = buildDbPostCard(post);
+                                syncFeedProductCardSelection(card);
+                                frag.appendChild(card);
+                            });
+                        }
+                    }
+                } catch (err) {
+                    console.warn('Could not load product posts for Product Hub:', err);
+                }
+            }
+
+            localCards.forEach(srcCard => {
+                const pid = String(srcCard.dataset.postId || '').trim();
+                if (pid && seenIds.has(pid)) return;
+                if (pid) seenIds.add(pid);
+                const clone = srcCard.cloneNode(true);
+                syncFeedProductCardSelection(clone);
+                frag.appendChild(clone);
+            });
+
+            hubFeed.replaceChildren(frag);
+            filterProductItems();
+        }
+        window.renderProductHubFeed = renderProductHubFeed;
+
         function openProductHub() {
             document.getElementById('productHubOverlay').style.display = 'block';
             document.getElementById('marketMatrixPage').style.display = 'none';
             window.scrollTo(0, 0);
-            if (typeof syncBusinessInfoCardsToJobsCatalog === 'function') {
-                syncBusinessInfoCardsToJobsCatalog('product');
-            }
-            if (typeof window.loadJobsCatalogFromDatabase === 'function') {
-                void window.loadJobsCatalogFromDatabase('product');
-            }
+            void renderProductHubFeed();
         }
 
         function closeProductHub() {
@@ -4285,9 +5080,83 @@
             document.getElementById('product-item-detail-page').style.display = 'none';
         }
 
+        function productCardMatchesHubCategory(card, categoryKey) {
+            if (!categoryKey || categoryKey === 'all') return true;
+            const frame = card.querySelector('.product-feed-rainbow-frame');
+            const catElText = (frame?.querySelector('.product-feed-category')?.textContent || '').toLowerCase().trim();
+            const dsCat = (card.dataset.productCategory || '').toLowerCase().trim();
+            const titleText = (frame?.querySelector('.product-feed-title')?.textContent || '').toLowerCase();
+            const descText = (frame?.dataset?.productDesc || '').toLowerCase();
+            const haystack = `${dsCat} ${catElText} ${titleText} ${descText}`;
+
+            const aliases = {
+                fashion: ['fashion', 'cloth', 'clothes', 'shirt', 'dress', 'shoes', 'wear', 'apparel'],
+                mobiles: ['mobile', 'mobiles', 'phone', 'smartphone', 'iphone', 'android'],
+                electronics: ['electronic', 'electronics', 'charger', 'laptop', 'tv', 'audio', 'headphone', 'gadget'],
+                beauty: ['beauty', 'cosmetic', 'makeup', 'skincare', 'cream', 'lipstick'],
+                home: ['home', 'kitchen', 'furniture', 'decor', 'lamp', 'appliance'],
+                sweets: ['sweet', 'sweets', 'laddu', 'gulab', 'jamun', 'mithai', 'dessert', 'cake'],
+                drinks: ['drink', 'drinks', 'beverage', 'pepsi', 'thumbsup', 'thumsup', 'cola', 'juice', 'soda'],
+                grocery: ['grocery', 'groceries', 'rice', 'dal', 'oil', 'vegetable', 'fruit'],
+                snacks: ['snack', 'snacks', 'chips', 'biscuit', 'namkeen', 'samosa']
+            };
+            const keywords = aliases[categoryKey] || [categoryKey];
+            return keywords.some(kw => haystack.includes(kw));
+        }
+
+
+        window.toggleHubMatrixView = function (kind) {
+            const feedEl = document.getElementById(kind === 'service' ? 'serviceHubFeed' : 'productHubFeed');
+            const btnEl = document.getElementById(kind === 'service' ? 'serviceHubFlipBtn' : 'productHubFlipBtn');
+            const catBarEl = document.getElementById(kind === 'service' ? 'serviceHubCategoryBar' : 'productHubCategoryBar');
+            if (!feedEl) return;
+            const isGrid = feedEl.classList.toggle('matrix-grid');
+            if (catBarEl) {
+                catBarEl.style.display = isGrid ? 'none' : 'flex';
+            }
+            if (btnEl) {
+                btnEl.style.borderColor = isGrid ? '#00f0ff' : '#333';
+                btnEl.style.boxShadow = isGrid ? '0 0 10px rgba(0, 240, 255, 0.45)' : 'none';
+            }
+            if (isGrid && typeof bindMatrixClickHandlers === 'function') {
+                bindMatrixClickHandlers(feedEl);
+            }
+            if (kind === 'service' && typeof filterServiceItems === 'function') {
+                filterServiceItems();
+            } else if (kind !== 'service' && typeof filterProductItems === 'function') {
+                filterProductItems();
+            }
+        };
+
         function filterProductItems() {
             const inputEl = document.getElementById('product-search-input');
             const query = (inputEl ? inputEl.value : '').toLowerCase().trim();
+            const hubCards = document.querySelectorAll('#productHubFeed .social-post-card');
+            let visibleCount = 0;
+
+            hubCards.forEach(card => {
+                const frame = card.querySelector('.product-feed-rainbow-frame');
+                const titleText = (frame?.querySelector('.product-feed-title')?.textContent || '').toLowerCase();
+                const catText = (frame?.querySelector('.product-feed-category')?.textContent || '').toLowerCase();
+                const descText = (frame?.dataset?.productDesc || '').toLowerCase();
+                const authorText = (card.dataset.postAuthor || card.querySelector('.post-author-info h4')?.textContent || '').toLowerCase();
+                const haystack = `${titleText} ${catText} ${descText} ${authorText}`;
+
+                const matchesSearch = !query || haystack.includes(query);
+                const matchesCategory = productCardMatchesHubCategory(card, activeProductHubCategory);
+                const isGridMode = Boolean(card.closest('.social-feed.matrix-grid'));
+                const hasRealMedia = Boolean(card.querySelector('.post-media-container img, .post-media-container video'));
+                const show = matchesSearch && matchesCategory && (!isGridMode || hasRealMedia);
+                card.style.display = show ? 'flex' : 'none';
+                if (show) visibleCount += 1;
+                syncFeedProductCardSelection(card);
+            });
+
+            const emptyEl = document.getElementById('productHubEmptyState');
+            if (emptyEl) {
+                emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
+            }
+
             document.querySelectorAll('#all-product-list .item-card').forEach(card => {
                 const titleAttr = (card.getAttribute('data-title') || '').toLowerCase();
                 const textTitle = (card.querySelector('.item-title')?.textContent || '').toLowerCase();
@@ -4349,11 +5218,13 @@
         }
 
         function updateProductCartBadge() {
-            const badge = document.getElementById('productCartBadgeCount');
-            if (!badge) return;
             const totalQty = Object.values(productCartState).reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
-            badge.textContent = String(totalQty);
-            badge.style.display = totalQty > 0 ? 'flex' : 'none';
+            ['productCartBadgeCount', 'allInfoCartBadgeCount'].forEach(id => {
+                const badge = document.getElementById(id);
+                if (!badge) return;
+                badge.textContent = String(totalQty);
+                badge.style.display = totalQty > 0 ? 'flex' : 'none';
+            });
         }
 
         function buildProductCartPayloadFromCard(card, qty) {
@@ -4558,6 +5429,7 @@
 
                 Object.keys(productCartState).forEach(k => delete productCartState[k]);
                 document.querySelectorAll('#all-product-list .item-card').forEach(card => applyProductCardCartVisual(card));
+                document.querySelectorAll('.social-post-card.product-post-card').forEach(card => syncFeedProductCardSelection(card));
                 updateProductCartBadge();
                 closeOrderConfirmationPage();
             } catch (err) {
@@ -4584,16 +5456,72 @@
         let serviceUploadedImgUrl = '';
         let currentEditingServiceCard = null;
 
+        let activeServiceHubCategory = 'all';
+
+        function selectServiceHubCategory(category, btnEl) {
+            activeServiceHubCategory = String(category || 'all').trim().toLowerCase() || 'all';
+            document.querySelectorAll('#serviceHubCategoryBar .product-hub-cat-btn').forEach(btn => {
+                const isMatch = btn === btnEl || String(btn.dataset.category || '').toLowerCase() === activeServiceHubCategory;
+                btn.classList.toggle('active', isMatch);
+            });
+            filterServiceItems();
+        }
+        window.selectServiceHubCategory = selectServiceHubCategory;
+
+        async function renderServiceHubFeed() {
+            const hubFeed = document.getElementById('serviceHubFeed');
+            if (!hubFeed) return;
+            const seenIds = new Set();
+            const frag = document.createDocumentFragment();
+            const socialFeed = document.getElementById('socialFeed');
+            const localCards = socialFeed ? Array.from(socialFeed.querySelectorAll('.social-post-card.service-post-card')) : [];
+
+            if (window.__infinityCache && window.__infinityCache.allHomeLoaded && typeof buildDbPostCard === 'function') {
+                window.__infinityCache.servicePosts.forEach(post => {
+                    if (post && post.id) seenIds.add(String(post.id));
+                    const card = buildDbPostCard(post);
+                    syncFeedProductCardSelection(card);
+                    frag.appendChild(card);
+                });
+            } else {
+                try {
+                    const res = await fetch('/api/posts/feed?feed_type=home&post_type=service&limit=all', {
+                        credentials: 'include',
+                        cache: 'no-store'
+                    });
+                    if (res.ok) {
+                        const json = await res.json();
+                        if (json && json.success && Array.isArray(json.data) && typeof buildDbPostCard === 'function') {
+                            json.data.forEach(post => {
+                                if (post && post.id) seenIds.add(String(post.id));
+                                const card = buildDbPostCard(post);
+                                syncFeedProductCardSelection(card);
+                                frag.appendChild(card);
+                            });
+                        }
+                    }
+                } catch {}
+            }
+
+            localCards.forEach(srcCard => {
+                const pid = String(srcCard.dataset.postId || '').trim();
+                if (pid && seenIds.has(pid)) return;
+                if (pid) seenIds.add(pid);
+                const clone = srcCard.cloneNode(true);
+                syncFeedProductCardSelection(clone);
+                frag.appendChild(clone);
+            });
+
+            hubFeed.replaceChildren(frag);
+            filterServiceItems();
+        }
+        window.renderServiceHubFeed = renderServiceHubFeed;
+
         function openServiceHub() {
             document.getElementById('serviceHubOverlay').style.display = 'block';
             document.getElementById('marketMatrixPage').style.display = 'none';
             window.scrollTo(0, 0);
-            if (typeof syncBusinessInfoCardsToJobsCatalog === 'function') {
-                syncBusinessInfoCardsToJobsCatalog('service');
-            }
-            if (typeof window.loadJobsCatalogFromDatabase === 'function') {
-                void window.loadJobsCatalogFromDatabase('service');
-            }
+            void renderServiceHubFeed();
         }
 
         function closeServiceHub() {
@@ -4741,6 +5669,29 @@
         function filterServiceItems() {
             const inputEl = document.getElementById('service-search-input');
             const query = (inputEl ? inputEl.value : '').toLowerCase().trim();
+            const hubCards = document.querySelectorAll('#serviceHubFeed .social-post-card');
+            let visibleCount = 0;
+
+            hubCards.forEach(card => {
+                const frame = card.querySelector('.product-feed-rainbow-frame');
+                const titleText = (frame?.querySelector('.product-feed-title')?.textContent || '').toLowerCase();
+                const catText = (frame?.querySelector('.product-feed-category')?.textContent || '').toLowerCase();
+                const descText = (frame?.dataset?.productDesc || '').toLowerCase();
+                const authorText = (card.dataset.postAuthor || card.querySelector('.post-author-info h4')?.textContent || '').toLowerCase();
+                const haystack = `${titleText} ${catText} ${descText} ${authorText}`;
+                const matchesSearch = !query || haystack.includes(query);
+                const matchesCat = !activeServiceHubCategory || activeServiceHubCategory === 'all' || haystack.includes(activeServiceHubCategory);
+                const isGridMode = Boolean(card.closest('.social-feed.matrix-grid'));
+                const hasRealMedia = Boolean(card.querySelector('.post-media-container img, .post-media-container video'));
+                const show = matchesSearch && matchesCat && (!isGridMode || hasRealMedia);
+                card.style.display = show ? 'flex' : 'none';
+                if (show) visibleCount += 1;
+                syncFeedProductCardSelection(card);
+            });
+
+            const emptyEl = document.getElementById('serviceHubEmptyState');
+            if (emptyEl) emptyEl.style.display = visibleCount === 0 ? 'block' : 'none';
+
             document.querySelectorAll('#all-services-list .item-card').forEach(card => {
                 const titleAttr = (card.getAttribute('data-title') || '').toLowerCase();
                 const textTitle = (card.querySelector('.item-title')?.textContent || '').toLowerCase();
@@ -4794,11 +5745,19 @@
         }
 
         function updateServiceCartBadge() {
-            const badge = document.getElementById('serviceCartBadgeCount');
-            if (!badge) return;
             const totalQty = Object.values(serviceCartState).reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
-            badge.textContent = String(totalQty);
-            badge.style.display = totalQty > 0 ? 'flex' : 'none';
+            const badge = document.getElementById('serviceCartBadgeCount');
+            if (badge) {
+                badge.textContent = String(totalQty);
+                badge.style.display = totalQty > 0 ? 'flex' : 'none';
+            }
+            if (typeof currentAllInfoTab !== 'undefined' && currentAllInfoTab === 'info-view-services') {
+                const aiBadge = document.getElementById('allInfoCartBadgeCount');
+                if (aiBadge) {
+                    aiBadge.textContent = String(totalQty);
+                    aiBadge.style.display = totalQty > 0 ? 'flex' : 'none';
+                }
+            }
         }
 
         function buildServiceCartPayloadFromCard(card, qty) {
@@ -5404,7 +6363,19 @@
                             media_url: mediaUrl || null,
                             visibility: 'public',
                             avatar_tag: card.dataset.avatarTag || undefined,
-                            author_id: card.dataset.authorId || undefined
+                            author_id: card.dataset.authorId || undefined,
+                            product_initial_price: card.dataset.productInitialPrice ? Number(card.dataset.productInitialPrice) : undefined,
+                            product_final_price: card.dataset.productFinalPrice ? Number(card.dataset.productFinalPrice) : undefined,
+                            product_category: card.dataset.productCategory || undefined,
+                            product_rating: card.dataset.productRating ? Number(card.dataset.productRating) : undefined,
+                            service_initial_price: card.dataset.serviceInitialPrice ? Number(card.dataset.serviceInitialPrice) : undefined,
+                            service_final_price: card.dataset.serviceFinalPrice ? Number(card.dataset.serviceFinalPrice) : undefined,
+                            service_initial_min_price: card.dataset.serviceInitialMinPrice ? Number(card.dataset.serviceInitialMinPrice) : undefined,
+                            service_initial_max_price: card.dataset.serviceInitialMaxPrice ? Number(card.dataset.serviceInitialMaxPrice) : undefined,
+                            service_final_min_price: card.dataset.serviceFinalMinPrice ? Number(card.dataset.serviceFinalMinPrice) : undefined,
+                            service_final_max_price: card.dataset.serviceFinalMaxPrice ? Number(card.dataset.serviceFinalMaxPrice) : undefined,
+                            service_category: card.dataset.serviceCategory || undefined,
+                            service_rating: card.dataset.serviceRating ? Number(card.dataset.serviceRating) : undefined
                         })
                     });
                     if (res.status === 401) {
@@ -5415,6 +6386,7 @@
                         const json = await res.json();
                         if (json.success && json.data?.id) {
                             card.dataset.postId = json.data.id;
+                            if (typeof addPostToInfinityCache === 'function') addPostToInfinityCache(json.data);
                             return json.data;
                         }
                     } else {
@@ -6054,14 +7026,16 @@
             if (tab === 'home') {
                 // Show home content (all business info cards)
                 if (homeContent) {
+                    homeContent.style.display = 'block';
                     const allCards = homeContent.querySelectorAll('.business-info-card');
                     allCards.forEach(card => card.style.display = 'block');
                 }
                 if (staffSection) staffSection.style.display = 'none';
                 if (allItemsSection) allItemsSection.style.display = 'none';
             } else if (tab === 'staff') {
-                // Hide home content, show staff section
+                // Hide home content, show staff section immediately below header
                 if (homeContent) {
+                    homeContent.style.display = 'none';
                     const allCards = homeContent.querySelectorAll('.business-info-card');
                     allCards.forEach(card => card.style.display = 'none');
                 }
@@ -6374,6 +7348,150 @@
         }
         window.openBusinessFeedFromInfoHub = openBusinessFeedFromInfoHub;
 
+        async function renderBusinessAllItemsProductFeed(targetUserId) {
+            const container = document.getElementById('businessAllItemsProductFeed');
+            if (!container) return;
+            const uid = String(targetUserId || getBusinessCatalogUserId() || '').trim();
+            const seenIds = new Set();
+            const frag = document.createDocumentFragment();
+
+            if (uid) {
+                if (window.__infinityCache && window.__infinityCache.allHomeLoaded && typeof buildDbPostCard === 'function') {
+                    const authorPosts = window.__infinityCache.postsByAuthorId.get(uid) || [];
+                    authorPosts.forEach(post => {
+                        const typeTokens = [
+                            ...String(post?.type || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
+                            ...(Array.isArray(post?.types) ? post.types.map(t => String(t).toLowerCase().trim()).filter(Boolean) : [])
+                        ];
+                        if (!typeTokens.includes('product')) return;
+                        if (post && post.id) seenIds.add(String(post.id));
+                        const card = buildDbPostCard(post);
+                        if (typeof syncFeedProductCardSelection === 'function') {
+                            syncFeedProductCardSelection(card);
+                        }
+                        frag.appendChild(card);
+                    });
+                } else {
+                    try {
+                        const res = await fetch(`/api/posts/feed?feed_type=author&author_id=${encodeURIComponent(uid)}&post_type=product&limit=all`, {
+                            credentials: 'include',
+                            cache: 'no-store'
+                        });
+                        if (res.ok) {
+                            const json = await res.json();
+                            if (json && json.success && Array.isArray(json.data) && typeof buildDbPostCard === 'function') {
+                                json.data.forEach(post => {
+                                    if (post && post.id) seenIds.add(String(post.id));
+                                    const card = buildDbPostCard(post);
+                                    if (typeof syncFeedProductCardSelection === 'function') {
+                                        syncFeedProductCardSelection(card);
+                                    }
+                                    frag.appendChild(card);
+                                });
+                            }
+                        }
+                    } catch (err) {
+                        console.warn('Could not load business product posts:', err);
+                    }
+                }
+            }
+
+            // Also include any matching product posts already in #socialFeed for this business owner
+            const socialFeed = document.getElementById('socialFeed');
+            if (socialFeed) {
+                socialFeed.querySelectorAll('.social-post-card.product-post-card:not(.service-post-card)').forEach(srcCard => {
+                    const cardAuthorId = String(srcCard.dataset.authorId || '').trim();
+                    if (uid && cardAuthorId && cardAuthorId !== uid) return;
+                    if (uid && !cardAuthorId) return;
+                    const pid = String(srcCard.dataset.postId || '').trim();
+                    if (pid && seenIds.has(pid)) return;
+                    if (pid) seenIds.add(pid);
+                    const clone = srcCard.cloneNode(true);
+                    if (typeof syncFeedProductCardSelection === 'function') {
+                        syncFeedProductCardSelection(clone);
+                    }
+                    frag.appendChild(clone);
+                });
+            }
+
+            container.replaceChildren(frag);
+            if (typeof filterAllInfoItems === 'function') {
+                filterAllInfoItems();
+            }
+        }
+        window.renderBusinessAllItemsProductFeed = renderBusinessAllItemsProductFeed;
+
+        function handleAllInfoFloatingCartClick() {
+            if (typeof currentAllInfoTab !== 'undefined' && currentAllInfoTab === 'info-view-services') {
+                if (typeof openServiceConfirmationPage === 'function') openServiceConfirmationPage();
+            } else {
+                if (typeof openOrderConfirmationPage === 'function') openOrderConfirmationPage();
+            }
+        }
+        window.handleAllInfoFloatingCartClick = handleAllInfoFloatingCartClick;
+
+        async function renderBusinessAllItemsServiceFeed(targetUserId) {
+            const container = document.getElementById('businessAllItemsServiceFeed');
+            if (!container) return;
+            const uid = String(targetUserId || getBusinessCatalogUserId() || '').trim();
+            const seenIds = new Set();
+            const frag = document.createDocumentFragment();
+
+            if (uid) {
+                if (window.__infinityCache && window.__infinityCache.allHomeLoaded && typeof buildDbPostCard === 'function') {
+                    const authorPosts = window.__infinityCache.postsByAuthorId.get(uid) || [];
+                    authorPosts.forEach(post => {
+                        const typeTokens = [
+                            ...String(post?.type || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
+                            ...(Array.isArray(post?.types) ? post.types.map(t => String(t).toLowerCase().trim()).filter(Boolean) : [])
+                        ];
+                        if (!typeTokens.includes('service')) return;
+                        if (post && post.id) seenIds.add(String(post.id));
+                        const card = buildDbPostCard(post);
+                        if (typeof syncFeedProductCardSelection === 'function') syncFeedProductCardSelection(card);
+                        frag.appendChild(card);
+                    });
+                } else {
+                    try {
+                        const res = await fetch(`/api/posts/feed?feed_type=author&author_id=${encodeURIComponent(uid)}&post_type=service&limit=all`, {
+                            credentials: 'include',
+                            cache: 'no-store'
+                        });
+                        if (res.ok) {
+                            const json = await res.json();
+                            if (json && json.success && Array.isArray(json.data) && typeof buildDbPostCard === 'function') {
+                                json.data.forEach(post => {
+                                    if (post && post.id) seenIds.add(String(post.id));
+                                    const card = buildDbPostCard(post);
+                                    if (typeof syncFeedProductCardSelection === 'function') syncFeedProductCardSelection(card);
+                                    frag.appendChild(card);
+                                });
+                            }
+                        }
+                    } catch {}
+                }
+            }
+
+            const socialFeed = document.getElementById('socialFeed');
+            if (socialFeed) {
+                socialFeed.querySelectorAll('.social-post-card.service-post-card').forEach(srcCard => {
+                    const cardAuthorId = String(srcCard.dataset.authorId || '').trim();
+                    if (uid && cardAuthorId && cardAuthorId !== uid) return;
+                    if (uid && !cardAuthorId) return;
+                    const pid = String(srcCard.dataset.postId || '').trim();
+                    if (pid && seenIds.has(pid)) return;
+                    if (pid) seenIds.add(pid);
+                    const clone = srcCard.cloneNode(true);
+                    if (typeof syncFeedProductCardSelection === 'function') syncFeedProductCardSelection(clone);
+                    frag.appendChild(clone);
+                });
+            }
+
+            container.replaceChildren(frag);
+            if (typeof filterAllInfoItems === 'function') filterAllInfoItems();
+        }
+        window.renderBusinessAllItemsServiceFeed = renderBusinessAllItemsServiceFeed;
+
         async function openAllInfoHub(options) {
             const overlay = document.getElementById('allInfoHubOverlay');
             if (!overlay) return;
@@ -6396,6 +7514,8 @@
                 overlay.dataset.readonlyAuthorId = targetUid;
                 overlay.style.display = 'block';
                 setAllInfoHubReadOnly(overlay, true);
+                            void renderBusinessAllItemsProductFeed(targetUid);
+                            void renderBusinessAllItemsServiceFeed(targetUid);
                 document.querySelectorAll('#allInfoHubOverlay [data-business-listing-id]').forEach(el => el.remove());
                 try {
                     const res = await fetch('/api/business/catalog?user_id=' + encodeURIComponent(targetUid), { credentials: 'include', cache: 'no-store' });
@@ -6420,6 +7540,8 @@
                 if (typeof window.loadBusinessCatalogFromDatabase === 'function') {
                     void window.loadBusinessCatalogFromDatabase();
                 }
+                void renderBusinessAllItemsProductFeed(targetUid || getBusinessCatalogUserId());
+                void renderBusinessAllItemsServiceFeed(targetUid || getBusinessCatalogUserId());
             }
             window.scrollTo(0, 0);
         }
@@ -6441,6 +7563,10 @@
 
         function switchAllInfoTab(viewId, btnElement) {
             currentAllInfoTab = viewId;
+            const cartWrap = document.getElementById('allInfoFloatingCartWrap');
+            if (cartWrap) cartWrap.style.display = (viewId === 'info-view-all' || viewId === 'info-view-services') ? 'flex' : 'none';
+            if (viewId === 'info-view-services' && typeof updateServiceCartBadge === 'function') updateServiceCartBadge();
+            else if (viewId === 'info-view-all' && typeof updateProductCartBadge === 'function') updateProductCartBadge();
             document.querySelectorAll('#allInfoHubOverlay .view-section').forEach(section => {
                 section.classList.remove('active');
                 section.style.display = 'none';
@@ -6468,6 +7594,26 @@
         }
 
         function handleAllInfoTopAddButtonClick() {
+            if (currentAllInfoTab === 'info-view-all' || currentAllInfoTab === 'info-view-services') {
+                if (typeof openPostCreatorModal === 'function') {
+                    openPostCreatorModal();
+                    const typeSel = document.getElementById('newPostType');
+                    if (typeSel) {
+                        typeSel.value = currentAllInfoTab === 'info-view-services' ? 'service' : 'product';
+                        if (typeof window.toggleNewPostMediaInputs === 'function') window.toggleNewPostMediaInputs();
+                    }
+                    const authorSel = document.getElementById('newPostAuthorSelect');
+                    if (authorSel && authorSel.querySelector('option[value="business"]')) {
+                        authorSel.value = 'business';
+                        const selectedOpt = authorSel.options[authorSel.selectedIndex];
+                        const authorInput = document.getElementById('newPostAuthor');
+                        if (authorInput && selectedOpt && selectedOpt.dataset.username) {
+                            authorInput.value = selectedOpt.dataset.username;
+                        }
+                    }
+                }
+                return;
+            }
             currentEditingAllInfoCard = null;
             allInfoUploadedImgUrl = '';
 
@@ -6829,12 +7975,20 @@
         }
 
         function filterAllInfoItems() {
-            const query = document.getElementById('all-info-search-input').value.toLowerCase().trim();
+            const query = (document.getElementById('all-info-search-input')?.value || '').toLowerCase().trim();
             const activeSection = document.querySelector('#allInfoHubOverlay .view-section.active');
             if (!activeSection) return;
+            activeSection.querySelectorAll('#businessAllItemsProductFeed .social-post-card, #businessAllItemsServiceFeed .social-post-card').forEach(card => {
+                const frame = card.querySelector('.product-feed-rainbow-frame');
+                const titleText = (frame?.querySelector('.product-feed-title')?.textContent || '').toLowerCase();
+                const catText = (frame?.querySelector('.product-feed-category')?.textContent || '').toLowerCase();
+                const descText = (frame?.dataset?.productDesc || '').toLowerCase();
+                const haystack = `${titleText} ${catText} ${descText}`;
+                card.style.display = (!query || haystack.includes(query)) ? 'flex' : 'none';
+            });
             activeSection.querySelectorAll('.item-card').forEach(card => {
-                const title = card.getAttribute('data-title');
-                card.style.display = (!query || (title && title.includes(query))) ? 'flex' : 'none';
+                const title = (card.getAttribute('data-title') || '').toLowerCase();
+                card.style.display = (!query || title.includes(query)) ? 'flex' : 'none';
             });
         }
 
@@ -7841,13 +8995,17 @@
 
     function buildDbPostCard(post) {
         const card = document.createElement('div');
-        card.className = 'social-post-card';
         const _typeColTokens = String(post.type || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);
         const _typesArrTokens = Array.isArray(post.types)
             ? post.types.map(t => String(t).toLowerCase().trim()).filter(Boolean)
             : [];
         const _dbTypes = Array.from(new Set([..._typeColTokens, ..._typesArrTokens]));
         if (_dbTypes.length === 0) _dbTypes.push('text');
+        const isProductDbPost = _dbTypes.includes('product') && !post.reposted_post;
+        const isServiceDbPost = !isProductDbPost && _dbTypes.includes('service') && !post.reposted_post;
+        card.className = (isProductDbPost || isServiceDbPost)
+            ? ('social-post-card product-post-card' + (isServiceDbPost ? ' service-post-card' : ''))
+            : 'social-post-card';
         card.dataset.type = _dbTypes[0] || post.type || 'text';
         card.dataset.types = _dbTypes.join(',');
         card.dataset.postId = post.id;
@@ -7891,8 +9049,13 @@
                 </div>
                 <button type="button" class="follow-btn${post.user_is_supporting ? ' following' : ''}" onclick="toggleFollow(this)">${post.user_is_supporting ? 'Supporting...' : '+ SUPPORT'}</button>
             </div>
-            ${post.content ? `<div class="post-text">${sanitizeRichPostHtml(post.content)}</div>` : ''}
-            ${buildDbMediaHtml(post)}
+            ${isProductDbPost
+                ? buildProductFeedCardHtml(parseProductPostDetails(post.content, authorName, post), buildDbMediaHtml(post), Number(productCartState[`feed-prod-${post.id}`]?.quantity || 0), 'product')
+                : (isServiceDbPost
+                    ? buildProductFeedCardHtml(parseServicePostDetails(post.content, authorName, post), buildDbMediaHtml(post), Number(serviceCartState[`feed-svc-${post.id}`]?.quantity || 0), 'service')
+                    : `${post.content ? `<div class="post-text">${sanitizeRichPostHtml(post.content)}</div>` : ''}
+            ${buildDbMediaHtml(post)}`)
+            }
             ${post.reposted_post ? (() => {
                 const rp = post.reposted_post;
                 const rpAuthor = rp.author?.display_name || rp.author?.username || 'User';
@@ -7976,6 +9139,10 @@
                 fragment.appendChild(buildDbPostCard(post));
             });
             feedEl.prepend(fragment);
+            if (feedId === 'socialFeed' && feedType === 'home') {
+                indexInfinityHomePosts(json.data);
+                void prefetchAllSiteDataInBackground();
+            }
             if (typeof window.syncTargetSupportsFromDatabase === 'function') {
                 void window.syncTargetSupportsFromDatabase();
             }
@@ -8352,6 +9519,10 @@
             const el = document.getElementById('display-prof-location');
             if (el) el.textContent = data.location;
         }
+        if (data.area_of_region) {
+            const el = document.getElementById('display-prof-region');
+            if (el) el.textContent = data.area_of_region;
+        }
         if (data.mail) {
             const el = document.getElementById('display-prof-mail');
             if (el) el.textContent = data.mail;
@@ -8585,6 +9756,16 @@
                     <input type="text" id="bizEditLocation" value="${esc(cleanVal)}" placeholder="Enter business location" style="${inputStyle()}">
                 </div>
             `;
+        } else if (section === 'region') {
+            titleEl.textContent = 'Edit Area of Region';
+            const currentVal = document.getElementById('display-prof-region')?.textContent.trim() || '';
+            const cleanVal = (currentVal === 'Add service coverage region' || currentVal === 'Not provided') ? '' : currentVal;
+            bodyEl.innerHTML = `
+                <div>
+                    <label style="${labelStyle()}">Area of Region (Service Coverage)</label>
+                    <input type="text" id="bizEditRegion" value="${esc(cleanVal)}" placeholder="e.g. All around Vijayawada, Guntur..." style="${inputStyle()}">
+                </div>
+            `;
         } else if (section === 'mail') {
             titleEl.textContent = 'Edit Mail';
             const currentVal = document.getElementById('display-prof-mail')?.textContent.trim() || '';
@@ -8758,6 +9939,11 @@
                 const el = document.getElementById('display-prof-location');
                 if (el) el.textContent = val || 'Add business location';
                 patch = { location: val };
+            } else if (activeBusinessEditSection === 'region') {
+                const val = (document.getElementById('bizEditRegion')?.value || '').trim();
+                const el = document.getElementById('display-prof-region');
+                if (el) el.textContent = val || 'Add service coverage region';
+                patch = { area_of_region: val };
             } else if (activeBusinessEditSection === 'mail') {
                 const val = (document.getElementById('bizEditMail')?.value || '').trim();
                 const el = document.getElementById('display-prof-mail');
@@ -9863,8 +11049,10 @@
             if (pickerMode) pickerMode.style.display = 'none';
             if (nameMode) nameMode.style.display = 'none';
             if (filterEl) filterEl.value = '';
-            document.body.classList.add('viewing-other-profile'); const _ff2 = document.querySelector('.fixed-footer'); if (_ff2) _ff2.style.display = 'none';
-            overlay.style.bottom = '0';
+            document.body.classList.remove('viewing-other-profile');
+            const _ff2 = document.querySelector('.fixed-footer');
+            if (_ff2) _ff2.style.display = 'flex';
+            overlay.style.bottom = '65px';
             overlay.style.display = 'flex';
             overlay.scrollTop = 0;
             listEl.innerHTML = '<div style="color:#888; font-size:13px; padding:8px 0;">Loading your teams...</div>';
@@ -10736,6 +11924,14 @@
             const rawHtml = srcEl.content.textContent || '';
             if (!rawHtml) return;
 
+            const targetUidStr = String(authorId || '').trim();
+            const cache = window.__infinityCache || {};
+            const preloadedWorkerProfile = cache.workerProfiles?.get ? (cache.workerProfiles.get(targetUidStr) || null) : null;
+            const preloadedWorkerContact = cache.contacts?.get ? (cache.contacts.get(targetUidStr) || null) : null;
+            const preloadedWorkerAvatar = cache.avatars?.get ? (cache.avatars.get(targetUidStr) || '') : '';
+            const preloadedWorkerPosts = (cache.allHomeLoaded && cache.postsByAuthorId?.get)
+                ? (cache.postsByAuthorId.get(targetUidStr) || [])
+                : null;
             const readonlyScript = `<style>
 .header-image-btn, .header-ellipse-btn, .section-edit, .edit-btn, .edit-button, .upload-btn, input[type="file"] {
   display: none !important;
@@ -10743,11 +11939,15 @@
 </style>
 <script>
 (function(){
-  const targetUid = ${JSON.stringify(String(authorId || ''))};
+  const targetUid = ${JSON.stringify(targetUidStr)};
   window.__INFINITY_READONLY_WORKER__ = true;
   window.__INFINITY_READONLY_TARGET_UID__ = targetUid;
   window.__INFINITY_READONLY_PREFILL__ = ${JSON.stringify(prefill || null)};
   window.__INFINITY_READONLY_TARGET_USERNAME__ = ${JSON.stringify((prefill && prefill.username) ? prefill.username : (window.__lastReadonlyWorkerUsername || ''))};
+  window.__INFINITY_PRELOADED_WORKER_PROFILE__ = ${JSON.stringify(preloadedWorkerProfile)};
+  window.__INFINITY_PRELOADED_WORKER_CONTACT__ = ${JSON.stringify(preloadedWorkerContact)};
+  window.__INFINITY_PRELOADED_WORKER_AVATAR__ = ${JSON.stringify(preloadedWorkerAvatar)};
+  window.__INFINITY_PRELOADED_WORKER_POSTS__ = ${JSON.stringify(preloadedWorkerPosts)};
   try {
     const origGetItem = Storage.prototype.getItem;
     const origSetItem = Storage.prototype.setItem;
@@ -11021,6 +12221,7 @@
                 const switchClonedBizTab = (tabName) => {
                     [btnHome, btnStaff, btnInfo, btnServices, btnVacancies].forEach(b => { if (b) b.classList.remove('active'); });
                     if (homeContent) {
+                        homeContent.style.display = tabName === 'home' ? 'block' : 'none';
                         homeContent.querySelectorAll('.business-info-card').forEach(c => {
                             c.style.display = tabName === 'home' ? 'block' : 'none';
                         });
@@ -11078,9 +12279,11 @@
                             if (bizAvEl) bizAvEl.textContent = prof.business_avatar || 'Not provided';
                             const phEl = infoClone.querySelector('[data-orig-id="display-prof-phone"]');
                             const locEl = infoClone.querySelector('[data-orig-id="display-prof-location"]');
+                            const regEl = infoClone.querySelector('[data-orig-id="display-prof-region"]');
                             const mailEl = infoClone.querySelector('[data-orig-id="display-prof-mail"]');
                             if (phEl) phEl.textContent = prof.phone_number || 'Not provided';
                             if (locEl) locEl.textContent = prof.location || 'Not provided';
+                            if (regEl) regEl.textContent = prof.area_of_region || 'Not provided';
                             if (mailEl) mailEl.textContent = prof.mail || 'Not provided';
                             const cP = infoClone.querySelector('[data-contact-kind="phone"]');
                             const cE = infoClone.querySelector('[data-contact-kind="email"]');
@@ -11379,274 +12582,4 @@
             }
         };
 
-        /* === BROWSER & MOBILE BACK/FORWARD HISTORY NAVIGATION === */
-        (function initAppHistoryNavigation() {
-            if (typeof window === 'undefined' || !window.history || typeof window.history.pushState !== 'function') return;
 
-            const TRACKED_IDS = [
-                'socialMediaPage',
-                'marketMatrixPage',
-                'marketQueryContactModal',
-                'jobsMatrixPage',
-                'visitorFeedPage',
-                'messageFloaterPage',
-                'socialFeed',
-                'userProfilePage',
-                'personalProfilePage',
-                'userFeedSection',
-                'userActivitySection',
-                'businessProfilePage',
-                'spaceCategoryHeader',
-                'imageHeaderIcon',
-                'videoHeaderIcon',
-                'userMenuOverlay',
-                'workerProfileOverlay',
-                'allInfoHubOverlay',
-                'all-info-item-detail-page',
-                'all-info-add-modal',
-                'productHubOverlay',
-                'product-item-detail-page',
-                'product-add-modal',
-                'serviceHubOverlay',
-                'service-item-detail-page',
-                'service-add-modal',
-                'vacancyHubOverlay',
-                'vacancy-item-detail-page',
-                'vacancy-add-modal',
-                'joinNetworkOverlay',
-                'networkChatOverlay',
-                'buildTeamsOverlay',
-                'joinTeamsOverlay',
-                'teamChatOverlay',
-                'individualOverlay',
-                'individualChatOverlay',
-                'myselfOverlay',
-                'fullScreenViewer',
-                'postCommentsOverlay',
-                'postCreatorModal',
-                'shareModalOverlay',
-                'businessEditModal'
-            ];
-
-            let navRestoring = false;
-            let lastPushedSig = '';
-
-            function captureUiSnapshot() {
-                const displays = {};
-                TRACKED_IDS.forEach((id) => {
-                    const el = document.getElementById(id);
-                    if (el) displays[id] = el.style.display || '';
-                });
-
-                const footerItems = Array.from(document.querySelectorAll('.fixed-footer .footer-item'));
-                const footerActiveIdx = footerItems.findIndex((item) => item.classList.contains('active'));
-                const mainHeader = document.getElementById('mainHeader');
-                const fixedFooter = document.querySelector('.fixed-footer');
-                const socialFeed = document.getElementById('socialFeed');
-                const spaceTitleEl = document.getElementById('spaceCategoryTitle');
-                const fabEl = document.querySelector('.create-post-fab');
-
-                return {
-                    displays,
-                    isMarketOpen: Boolean(typeof isMarketOpen !== 'undefined' ? isMarketOpen : false),
-                    isJobsOpen: Boolean(typeof isJobsOpen !== 'undefined' ? isJobsOpen : false),
-                    activeView: typeof activeView !== 'undefined' ? activeView : 'home',
-                    footerActiveIdx,
-                    headerHidden: Boolean(mainHeader && mainHeader.classList.contains('hidden')),
-                    footerDisplay: fixedFooter ? (fixedFooter.style.display || '') : '',
-                    socialFeedMatrix: Boolean(socialFeed && socialFeed.classList.contains('matrix-grid')),
-                    socialFeedPostsDisplay: socialFeed
-                        ? Array.from(socialFeed.querySelectorAll('.social-post-card')).map((p) => p.style.display || '')
-                        : [],
-                    spaceTitle: spaceTitleEl ? spaceTitleEl.textContent : '',
-                    homeFabDisplay: fabEl ? (fabEl.style.display || '') : '',
-                    scrollY: window.scrollY || 0
-                };
-            }
-
-            function snapshotSignature(snap) {
-                return JSON.stringify({
-                    d: snap.displays,
-                    m: snap.isMarketOpen,
-                    j: snap.isJobsOpen,
-                    v: snap.activeView,
-                    f: snap.footerActiveIdx,
-                    h: snap.headerHidden,
-                    g: snap.socialFeedMatrix,
-                    s: snap.spaceTitle,
-                    p: snap.socialFeedPostsDisplay
-                });
-            }
-
-            function restoreUiSnapshot(snap) {
-                if (!snap || typeof snap !== 'object') return;
-                navRestoring = true;
-                try {
-                    if (typeof window.closeNetworkAccountSwitcher === 'function') window.closeNetworkAccountSwitcher();
-                    if (typeof window.closeNetworkRecipientMenu === 'function') window.closeNetworkRecipientMenu();
-
-                    TRACKED_IDS.forEach((id) => {
-                        const el = document.getElementById(id);
-                        if (el && Object.prototype.hasOwnProperty.call(snap.displays, id)) {
-                            el.style.display = snap.displays[id];
-                        }
-                    });
-
-                    const apEl = document.getElementById('authorProfileOverlay');
-                    const wpEl = document.getElementById('workerProfileOverlay');
-                    const isViewingOther = Boolean(
-                        (apEl && apEl.style.display && apEl.style.display !== 'none') ||
-                        (wpEl && wpEl.style.display && wpEl.style.display !== 'none' && document.getElementById('workerProfileFrame')?.dataset?.readonlyMode === 'true')
-                    );
-                    document.body.classList.toggle('viewing-other-profile', isViewingOther);
-                    if (typeof isMarketOpen !== 'undefined') isMarketOpen = Boolean(snap.isMarketOpen);
-                    if (typeof isJobsOpen !== 'undefined') isJobsOpen = Boolean(snap.isJobsOpen);
-                    if (typeof activeView !== 'undefined') activeView = snap.activeView || 'home';
-
-                    const mainHeader = document.getElementById('mainHeader');
-                    if (mainHeader) mainHeader.classList.toggle('hidden', Boolean(snap.headerHidden));
-
-                    const fixedFooter = document.querySelector('.fixed-footer');
-                    if (fixedFooter) fixedFooter.style.display = snap.footerDisplay || 'flex';
-
-                    const footerItems = Array.from(document.querySelectorAll('.fixed-footer .footer-item'));
-                    footerItems.forEach((item, idx) => item.classList.toggle('active', idx === snap.footerActiveIdx));
-
-                    const socialFeed = document.getElementById('socialFeed');
-                    if (socialFeed) {
-                        socialFeed.classList.toggle('matrix-grid', Boolean(snap.socialFeedMatrix));
-                        const posts = Array.from(socialFeed.querySelectorAll('.social-post-card'));
-                        if (Array.isArray(snap.socialFeedPostsDisplay) && snap.socialFeedPostsDisplay.length === posts.length) {
-                            posts.forEach((p, idx) => { p.style.display = snap.socialFeedPostsDisplay[idx]; });
-                        }
-                    }
-
-                    const spaceTitleEl = document.getElementById('spaceCategoryTitle');
-                    if (spaceTitleEl && typeof snap.spaceTitle === 'string') {
-                        spaceTitleEl.textContent = snap.spaceTitle;
-                    }
-
-                    if (typeof setHomeFeedFloatingActionsVisible === 'function') {
-                        setHomeFeedFloatingActionsVisible(snap.homeFabDisplay === 'flex');
-                    }
-
-                    lastPushedSig = snapshotSignature(snap);
-                    window.scrollTo(0, Number(snap.scrollY || 0));
-                } finally {
-                    navRestoring = false;
-                }
-            }
-
-            function pushAppHistoryStep() {
-                if (navRestoring) return;
-                const snap = captureUiSnapshot();
-                const sig = snapshotSignature(snap);
-                if (sig === lastPushedSig) return;
-                lastPushedSig = sig;
-                try {
-                    window.history.pushState({ __infinityNav: true, snap }, '');
-                } catch {}
-            }
-
-            function wrapNavFn(fnName) {
-                const orig = window[fnName];
-                if (typeof orig !== 'function' || orig.__navWrapped) return;
-                const wrapped = function (...args) {
-                    const res = orig.apply(this, args);
-                    if (!navRestoring) {
-                        setTimeout(pushAppHistoryStep, 0);
-                        if (res && typeof res.then === 'function') {
-                            res.then(() => { setTimeout(pushAppHistoryStep, 0); }).catch(() => {});
-                        }
-                    }
-                    return res;
-                };
-                wrapped.__navWrapped = true;
-                window[fnName] = wrapped;
-            }
-
-            const NAV_FUNCTIONS = [
-                'filterFeed',
-                'filterJobsFeed',
-                'toggleMarketPage',
-                'toggleJobsPage',
-                'openJobsCategory',
-                'openSupportivesFeed',
-                'openTrendingFeed',
-                'openMarketCategory',
-                'openPaymentsDecryptModal',
-                'closePaymentsDecryptModal',
-                'submitPaymentsDecryptPassword',
-                'openMarketQueryContactModal',
-                'closeMarketQueryContactModal',
-                'openProductHub',
-                'toggleProductCardSelection',
-                'incrementProductCardQty',
-                'openOrderConfirmationPage',
-                'closeOrderConfirmationPage',
-                'adjustOrderItemQty',
-                'submitProductOrder',
-                'openItemDetails',
-                'openEditCardModal',
-                'openServiceHub',
-                'toggleServiceCardSelection',
-                'incrementServiceCardQty',
-                'openServiceConfirmationPage',
-                'closeServiceConfirmationPage',
-                'adjustServiceOrderItemQty',
-                'submitServiceOrder',
-                'openServiceItemDetails',
-                'openServiceEditCardModal',
-                'openVacancyHub',
-                'openVacancyItemDetails',
-                'openVacancyEditCardModal',
-                'openAllInfoHub',
-                'openAllInfoItemDetails',
-                'openAllInfoEditCardModal',
-                'openJoinNetworkPage',
-                'openNetworkChatPage',
-                'openAuthorProfileFromPost',
-                'openShareToAccountsPage',
-                'openBuildTeamsPage',
-                'openJoinTeamsPage',
-                'openTeamChatPage',
-                'openIndividualPage',
-                'openIndividualChat',
-                'openMyselfPage',
-                'openUserMenuOverlay',
-                'openWorkerProfilePage',
-                'openVisitorFeedPage',
-                'openMessageFloaterPage',
-                'selectUserMenuOption',
-                'openMyProfileFromMenu',
-                'openTargetAccountPage',
-                'openFullScreenViewer',
-                'openPostComments',
-                'openPostCreatorModal',
-                'openShareModal',
-                'openBusinessEditor'
-            ];
-
-            function initBaselineAndWrappers() {
-                NAV_FUNCTIONS.forEach(wrapNavFn);
-                const initialSnap = captureUiSnapshot();
-                lastPushedSig = snapshotSignature(initialSnap);
-                try {
-                    if (!window.history.state || !window.history.state.__infinityNav) {
-                        window.history.replaceState({ __infinityNav: true, snap: initialSnap }, '');
-                    }
-                } catch {}
-            }
-
-            window.addEventListener('popstate', (event) => {
-                if (event.state && event.state.__infinityNav && event.state.snap) {
-                    restoreUiSnapshot(event.state.snap);
-                }
-            });
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', initBaselineAndWrappers);
-            } else {
-                initBaselineAndWrappers();
-            }
-        })();

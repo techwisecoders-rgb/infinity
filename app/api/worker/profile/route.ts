@@ -8,6 +8,8 @@ const ALLOWED_FIELDS = [
   "name",
   "phone",
   "location",
+  "area_of_region",
+  "describe_work",
   "qualification",
   "experience",
   "profession",
@@ -23,7 +25,15 @@ function isValidUuid(val: unknown): val is string {
   return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
 }
 
+let workerSchemaEnsured = false;
+async function ensureWorkerSchemaOnce() {
+  if (workerSchemaEnsured) return;
+  const ok = await ensureWorkerSchema();
+  if (ok) workerSchemaEnsured = true;
+}
+
 export async function GET(request: Request) {
+  await ensureWorkerSchemaOnce();
   const url = new URL(request.url);
   const requestedUserId = String(url.searchParams.get("user_id") ?? "").trim();
 
@@ -68,10 +78,27 @@ export async function GET(request: Request) {
     );
   }
 
+  if (data && (data as any).area_of_region === undefined && process.env.DATABASE_URL) {
+    try {
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+      await pool.query("ALTER TABLE public.worker_profiles ADD COLUMN IF NOT EXISTS area_of_region TEXT");
+      await pool.query("ALTER TABLE public.worker_profiles ADD COLUMN IF NOT EXISTS describe_work TEXT");
+      const r = await pool.query("SELECT area_of_region, describe_work FROM public.worker_profiles WHERE user_id = $1 LIMIT 1", [targetUserId]);
+      await pool.end().catch(() => {});
+      if (r.rows?.[0]?.area_of_region !== undefined) {
+        (data as any).area_of_region = r.rows[0].area_of_region;
+      }
+      if (r.rows?.[0]?.describe_work !== undefined) {
+        (data as any).describe_work = r.rows[0].describe_work;
+      }
+    } catch {}
+  }
+
   return NextResponse.json({ success: true, data: data ?? null });
 }
 
 async function upsertWorkerProfile(request: Request) {
+  await ensureWorkerSchemaOnce();
   const supabase = await createClient();
   const {
     data: { user },
@@ -137,7 +164,34 @@ async function upsertWorkerProfile(request: Request) {
       .single());
   }
 
-  if (error && isMissingWorkerSchemaError(error) && payload.work_avatar !== undefined) {
+  if (error && isMissingWorkerSchemaError(error) && (payload.area_of_region !== undefined || payload.describe_work !== undefined)) {
+    const savedAreaOfRegion = payload.area_of_region !== undefined ? String(payload.area_of_region ?? "") : null;
+    const savedDescribeWork = payload.describe_work !== undefined ? String(payload.describe_work ?? "") : null;
+    const fallbackPayload = { ...payload };
+    delete fallbackPayload.area_of_region;
+    delete fallbackPayload.describe_work;
+    ({ data, error } = await admin
+      .from("worker_profiles")
+      .upsert(fallbackPayload, { onConflict: "user_id" })
+      .select()
+      .single());
+    if (!error && process.env.DATABASE_URL) {
+      try {
+        const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+        await pool.query("ALTER TABLE public.worker_profiles ADD COLUMN IF NOT EXISTS area_of_region TEXT");
+        await pool.query("ALTER TABLE public.worker_profiles ADD COLUMN IF NOT EXISTS describe_work TEXT");
+        if (savedAreaOfRegion !== null) {
+          await pool.query("UPDATE public.worker_profiles SET area_of_region = $1 WHERE user_id = $2", [savedAreaOfRegion, targetUserId]);
+          if (data) (data as any).area_of_region = savedAreaOfRegion;
+        }
+        if (savedDescribeWork !== null) {
+          await pool.query("UPDATE public.worker_profiles SET describe_work = $1 WHERE user_id = $2", [savedDescribeWork, targetUserId]);
+          if (data) (data as any).describe_work = savedDescribeWork;
+        }
+        await pool.end().catch(() => {});
+      } catch {}
+    }
+  }  if (error && isMissingWorkerSchemaError(error) && payload.work_avatar !== undefined) {
     const savedWorkAvatar = String(payload.work_avatar ?? "");
     const fallbackPayload = { ...payload };
     delete fallbackPayload.work_avatar;

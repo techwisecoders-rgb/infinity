@@ -42,6 +42,8 @@ export async function ensureWorkerSchema(): Promise<boolean> {
           name TEXT,
           phone TEXT,
           location TEXT,
+          area_of_region TEXT,
+          describe_work TEXT,
           qualification TEXT,
           experience TEXT,
           profession TEXT,
@@ -83,6 +85,8 @@ export async function ensureWorkerSchema(): Promise<boolean> {
           USING (auth.uid() = user_id);
 
         ALTER TABLE public.worker_profiles ADD COLUMN IF NOT EXISTS work_avatar TEXT;
+        ALTER TABLE public.worker_profiles ADD COLUMN IF NOT EXISTS area_of_region TEXT;
+        ALTER TABLE public.worker_profiles ADD COLUMN IF NOT EXISTS describe_work TEXT;
 
         NOTIFY pgrst, 'reload schema';
       `);

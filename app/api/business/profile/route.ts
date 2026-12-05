@@ -13,6 +13,7 @@ const ALLOWED_FIELDS = [
   "business_avatar",
   "phone_number",
   "location",
+  "area_of_region",
   "mail",
   "working_hours_weekday",
   "working_hours_sunday",
@@ -67,7 +68,15 @@ async function pgUpsertBusinessAvatar(userId: string, businessAvatar: string): P
   }
 }
 
+let bizSchemaEnsured = false;
+async function ensureBizSchemaOnce() {
+  if (bizSchemaEnsured) return;
+  const ok = await ensureBusinessContactSchema();
+  if (ok) bizSchemaEnsured = true;
+}
+
 export async function GET(request: Request) {
+  await ensureBizSchemaOnce();
   const url = new URL(request.url);
   const targetUserId = String(url.searchParams.get("user_id") ?? "").trim();
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUserId);
@@ -106,10 +115,22 @@ export async function GET(request: Request) {
       (data as any).business_avatar = pgAvatar;
     }
   }
+  if (data && (data as any).area_of_region === undefined && process.env.DATABASE_URL) {
+    try {
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+      await pool.query("ALTER TABLE public.business_profiles ADD COLUMN IF NOT EXISTS area_of_region TEXT");
+      const r = await pool.query("SELECT area_of_region FROM public.business_profiles WHERE user_id = $1 LIMIT 1", [effectiveUserId]);
+      await pool.end().catch(() => {});
+      if (r.rows?.[0]?.area_of_region !== undefined) {
+        (data as any).area_of_region = r.rows[0].area_of_region;
+      }
+    } catch {}
+  }
   return NextResponse.json({ success: true, data: data ?? null });
 }
 
 async function upsertBusinessProfile(request: Request) {
+  await ensureBizSchemaOnce();
   const supabase = await createClient();
   const {
     data: { user },
@@ -165,6 +186,41 @@ async function upsertBusinessProfile(request: Request) {
     if (pgRow) {
       data = pgRow as any;
       error = null as any;
+    }
+  }
+
+  if (error && isMissingBusinessContactSchemaError(error) && process.env.DATABASE_URL) {
+    const fallbackPayload: Record<string, unknown> = { ...payload };
+    const hasRegion = payload.area_of_region !== undefined;
+    const regionVal = hasRegion ? String(payload.area_of_region ?? "") : null;
+    const hasAvatar = payload.business_avatar !== undefined;
+    const avatarVal = hasAvatar ? String(payload.business_avatar ?? "") : null;
+    delete fallbackPayload.area_of_region;
+    delete fallbackPayload.business_avatar;
+    try {
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+      await pool.query("ALTER TABLE public.business_profiles ADD COLUMN IF NOT EXISTS area_of_region TEXT");
+      await pool.query("ALTER TABLE public.business_profiles ADD COLUMN IF NOT EXISTS business_avatar TEXT");
+      await pool.end().catch(() => {});
+    } catch {}
+    ({ data, error } = await admin
+      .from("business_profiles")
+      .upsert(fallbackPayload, { onConflict: "user_id" })
+      .select()
+      .single());
+    if (!error && (hasRegion || hasAvatar)) {
+      try {
+        const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+        if (hasRegion) {
+          await pool.query("UPDATE public.business_profiles SET area_of_region = $1, updated_at = NOW() WHERE user_id = $2", [regionVal, user.id]);
+          if (data) (data as any).area_of_region = regionVal;
+        }
+        if (hasAvatar) {
+          await pool.query("UPDATE public.business_profiles SET business_avatar = $1, updated_at = NOW() WHERE user_id = $2", [avatarVal, user.id]);
+          if (data) (data as any).business_avatar = avatarVal;
+        }
+        await pool.end().catch(() => {});
+      } catch {}
     }
   }
 
