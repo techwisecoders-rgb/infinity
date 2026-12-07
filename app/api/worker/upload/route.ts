@@ -18,8 +18,9 @@ async function uploadToImgBB(file: File, apiKey: string): Promise<{ url: string;
 
   const form = new FormData();
   form.append("image", base64Image);
-  if (file.name) {
-    form.append("name", file.name.replace(/\.[^.]+$/, ""));
+  const cleanName = (file.name || "").replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48);
+  if (cleanName) {
+    form.append("name", cleanName);
   }
 
   const res = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(apiKey)}`, {
@@ -45,10 +46,14 @@ async function uploadToImgBB(file: File, apiKey: string): Promise<{ url: string;
 
 export async function POST(request: Request) {
   const supabase = await createClient();
+  const [authRes, formData] = await Promise.all([
+    supabase.auth.getUser(),
+    request.formData().catch(() => null),
+  ]);
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = authRes;
 
   if (authError || !user) {
     return NextResponse.json(
@@ -57,10 +62,7 @@ export async function POST(request: Request) {
     );
   }
 
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
+  if (!formData) {
     return NextResponse.json(
       { success: false, error: { code: "INVALID_FORM", message: "Expected multipart/form-data" } },
       { status: 400 }
@@ -76,6 +78,7 @@ export async function POST(request: Request) {
   }
 
   const mime = file.type || "application/octet-stream";
+  const isImage = mime.startsWith("image/") || /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif|ico|jfif|tiff?)$/i.test(file.name || "");
   const isVideo = mime.startsWith("video/");
   const sizeLimit = isVideo ? MAX_VIDEO_SIZE : MAX_FILE_SIZE;
 
@@ -86,38 +89,30 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!mime.startsWith("image/") && !isVideo && mime !== "application/pdf") {
+  if (!isImage && !isVideo && mime !== "application/pdf") {
     return NextResponse.json(
       { success: false, error: { code: "VALIDATION_ERROR", message: "Only image, video, and PDF files are allowed" } },
       { status: 400 }
     );
   }
 
-  // Strictly use ImgBB Free API for all image uploads
-  if (mime.startsWith("image/")) {
+  // Try ImgBB Free API for image uploads, with automatic Supabase Storage fallback for exotic formats
+  if (isImage) {
     const imgbbKey = String(process.env.IMGBB_API_KEY ?? "").trim();
-    if (!imgbbKey) {
-      return NextResponse.json(
-        { success: false, error: { code: "CONFIG_ERROR", message: "IMGBB_API_KEY is not configured" } },
-        { status: 500 }
-      );
-    }
-    try {
-      const uploaded = await uploadToImgBB(file, imgbbKey);
-      return NextResponse.json({
-        success: true,
-        data: {
-          url: uploaded.url,
-          delete_url: uploaded.deleteUrl ?? null,
-          provider: "imgbb",
-        },
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "ImgBB upload failed";
-      return NextResponse.json(
-        { success: false, error: { code: "IMGBB_ERROR", message } },
-        { status: 502 }
-      );
+    if (imgbbKey) {
+      try {
+        const uploaded = await uploadToImgBB(file, imgbbKey);
+        return NextResponse.json({
+          success: true,
+          data: {
+            url: uploaded.url,
+            delete_url: uploaded.deleteUrl ?? null,
+            provider: "imgbb",
+          },
+        });
+      } catch (err) {
+        console.warn("[ImgBB fallback to storage]", err instanceof Error ? err.message : err);
+      }
     }
   }
 

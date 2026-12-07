@@ -254,20 +254,17 @@ export async function POST(request: Request) {
           .eq("id", user.id);
 
         if (updateError) {
-          console.error("Profile update error:", updateError.message, updateError.code);
+          console.error("Profile update error:", updateError.message);
           await supabase.auth.signOut();
           const isUsernameConflict = updateError.code === "23505";
-          const isMissingStudentEnum = account_type === "student" && (updateError.code === "22P02" || String(updateError.message || "").includes("account_type"));
           return NextResponse.json(
             {
               success: false,
               error: {
-                code: isUsernameConflict ? "USERNAME_TAKEN" : isMissingStudentEnum ? "STUDENT_SCHEMA_MISSING" : "PROFILE_UPDATE_FAILED",
+                code: isUsernameConflict ? "USERNAME_TAKEN" : "PROFILE_UPDATE_FAILED",
                 message: isUsernameConflict
                   ? "That username is already taken. Go back, choose another username and request a new code."
-                  : isMissingStudentEnum
-                    ? "Student account type is not enabled in Supabase yet. Run migration 059_student_account_type.sql in the Supabase SQL Editor and try again."
-                    : "Your account profile could not be saved. Please try again.",
+                  : "Your account profile could not be saved. Please try again.",
               },
             },
             { status: isUsernameConflict ? 409 : 500 },
@@ -288,17 +285,14 @@ export async function POST(request: Request) {
         console.error("Profile creation error:", profileError);
         await supabase.auth.signOut();
         const isUsernameConflict = profileError.code === "23505";
-        const isMissingStudentEnum = account_type === "student" && (profileError.code === "22P02" || String(profileError.message || "").includes("account_type"));
         return NextResponse.json(
           {
             success: false,
             error: {
-              code: isUsernameConflict ? "USERNAME_TAKEN" : isMissingStudentEnum ? "STUDENT_SCHEMA_MISSING" : "PROFILE_CREATION_FAILED",
+              code: isUsernameConflict ? "USERNAME_TAKEN" : "PROFILE_CREATION_FAILED",
               message: isUsernameConflict
                 ? "That username is already taken. Go back, choose another username and request a new code."
-                : isMissingStudentEnum
-                  ? "Student account type is not enabled in Supabase yet. Run migration 059_student_account_type.sql in the Supabase SQL Editor and try again."
-                  : "Your account could not be created. Please try again.",
+                : "Your account could not be created. Please try again.",
             },
           },
           { status: isUsernameConflict ? 409 : 500 },

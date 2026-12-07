@@ -56,18 +56,6 @@ export function prepareNext16Project(projectRoot = dirname(dirname(fileURLToPath
     throw new Error(`Legacy middleware files remain: ${remainingMiddleware.join(", ")}`);
   }
 
-  // Prefer native JS/ESM next.config.mjs over next.config.ts so Next.js 16 never emits CJS next.config.compiled.js in ESM scope.
-  const configExtensions = ["mjs", "js", "cjs", "ts", "mts"];
-  const existingConfigs = configExtensions
-    .map((ext) => join(projectRoot, `next.config.${ext}`))
-    .filter(existsSync);
-  if (existingConfigs.length > 1) {
-    for (const extraConfig of existingConfigs.slice(1)) {
-      unlinkSync(extraConfig);
-      console.log(`[Hostinger compatibility] Removed duplicate ${extraConfig.slice(projectRoot.length + 1)}.`);
-    }
-  }
-
   console.log(`[Hostinger compatibility] Using ${preferred.candidate.slice(projectRoot.length + 1)}; no middleware/proxy conflict remains.`);
 }
 

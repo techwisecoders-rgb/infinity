@@ -58,9 +58,6 @@ function extractSignatures(sql, filename) {
   // It is intentionally excluded from migration completeness checks because
   // Supabase may preinstall some extensions in a new project.
   for (const m of source.matchAll(/\bCREATE\s+TYPE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?["']?([\w]+)["']?/gi)) add('type', m[1]);
-  for (const m of source.matchAll(/\bALTER\s+TYPE\s+(?:(public|auth)\.)?["']?([\w]+)["']?\s+ADD\s+VALUE\s+(?:IF\s+NOT\s+EXISTS\s+)?'([^']+)'/gi)) {
-    add('enumValue', m[3], { schema: m[1] || 'public', typeName: m[2] });
-  }
   for (const m of source.matchAll(/\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?(["']?[\w]+["']?)/gi)) add('table', m[1]);
   for (const m of source.matchAll(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?(["']?[\w]+["']?)/gi)) add('index', m[1]);
   for (const m of source.matchAll(/\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:(public|auth)\.)?(["']?[\w]+["']?)\s*\(/gi)) {
@@ -110,18 +107,6 @@ async function signatureExists(client, signature) {
     }
     case 'type': {
       const r = await client.query("SELECT to_regtype('public.' || $1) IS NOT NULL AS present", [signature.name]);
-      return r.rows[0].present;
-    }
-    case 'enumValue': {
-      const r = await client.query(
-        `SELECT EXISTS (
-           SELECT 1 FROM pg_enum e
-           JOIN pg_type t ON t.oid = e.enumtypid
-           JOIN pg_namespace n ON n.oid = t.typnamespace
-           WHERE n.nspname = $1 AND t.typname = $2 AND e.enumlabel = $3
-         ) AS present`,
-        [signature.schema, signature.typeName, signature.name],
-      );
       return r.rows[0].present;
     }
     case 'table':

@@ -22,7 +22,11 @@ function normalizeMediaUrl(value: unknown): string | null {
 
 export async function POST(request: Request) {
   const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const [authRes, body] = await Promise.all([
+    supabase.auth.getUser(),
+    request.json().catch(() => ({})),
+  ]);
+  const { data: { user }, error: authError } = authRes;
   if (authError || !user) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
   }
@@ -35,7 +39,7 @@ export async function POST(request: Request) {
     service_initial_min_price = null, service_initial_max_price = null,
     service_final_min_price = null, service_final_max_price = null,
     service_category = null, service_rating = null
-  } = await request.json();
+  } = body;
 
   const parseNum = (v: unknown): number | null => {
     if (v === null || v === undefined || v === "") return null;
@@ -315,7 +319,7 @@ export async function POST(request: Request) {
     }
   }
 
-  await processTags(adminClient, postId, content, user.id);
+  void processTags(adminClient, postId, content, user.id);
 
   let repostedPostData: any = null;
   if (normalizedRepostId) {

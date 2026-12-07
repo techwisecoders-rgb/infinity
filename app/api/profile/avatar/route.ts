@@ -47,10 +47,14 @@ export async function GET(request: Request) {
 
 async function updateAvatar(request: Request) {
   const supabase = await createClient();
+  const [authRes, parsedBody] = await Promise.all([
+    supabase.auth.getUser(),
+    request.json().catch(() => null),
+  ]);
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = authRes;
 
   if (authError || !user) {
     return NextResponse.json(
@@ -59,15 +63,13 @@ async function updateAvatar(request: Request) {
     );
   }
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
+  if (!parsedBody || typeof parsedBody !== "object") {
     return NextResponse.json(
       { success: false, error: { code: "INVALID_JSON", message: "Invalid JSON payload" } },
       { status: 400 }
     );
   }
+  const body = parsedBody as Record<string, unknown>;
 
   const avatarUrl = typeof body.avatar_url === "string" ? body.avatar_url.trim() : "";
   if (!avatarUrl) {
@@ -98,12 +100,7 @@ async function updateAvatar(request: Request) {
     );
   }
 
-  try {
-    await admin
-      .from("networks")
-      .update({ image_url: avatarUrl })
-      .eq("owner_id", targetUserId);
-  } catch {}
+  void admin.from("networks").update({ image_url: avatarUrl }).eq("owner_id", targetUserId);
 
   return NextResponse.json({ success: true, data });
 }

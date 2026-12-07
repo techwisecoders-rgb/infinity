@@ -17,7 +17,7 @@ function normalizeHandle(value: unknown): string {
 
 function normalizeAccountType(value: unknown): string {
   const v = String(value ?? "").trim().toLowerCase();
-  return ["personal", "student", "creator", "business"].includes(v) ? v : "personal";
+  return ["personal", "creator", "business"].includes(v) ? v : "personal";
 }
 
 export async function GET(request: Request) {

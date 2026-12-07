@@ -127,7 +127,7 @@ export default function WordEditorOverlay() {
       if (target.closest("#wordEditorOverlay")) return;
 
       const editableTarget = target.closest(
-        'textarea, .profile-feed-caption[contenteditable="true"]'
+        'textarea:not([data-no-word-editor="true"]), .profile-feed-caption[contenteditable="true"]'
       ) as HTMLElement | null;
 
       if (!editableTarget) return;

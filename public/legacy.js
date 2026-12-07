@@ -1456,6 +1456,12 @@
                 'workerProfileOverlay',
                 'visitorFeedPage',
                 'homeJobsHubPage',
+                'playgroundTeamPage',
+                'viewOnlyImagesPage',
+                'viewOnlyUploadModal',
+                'studentQuestionsPage',
+                'sqAskModal',
+                'sqAnswerModal',
                 'allInfoHubOverlay',
                 'all-info-item-detail-page',
                 'all-info-add-modal',
@@ -1833,7 +1839,7 @@
                     emptyEl.style.cssText = 'padding:24px 16px;color:#aaa;text-align:center;';
                     feed.after(emptyEl);
                 }
-                emptyEl.textContent = 'Social Media Website Is Loading...';
+                emptyEl.textContent = (homeHeaderSearchQuery || (typeof homeHeaderSelectedType !== 'undefined' && homeHeaderSelectedType !== 'all')) ? 'No matching posts found.' : (window.__infinityHomeFeedLoaded ? 'No posts yet.' : 'Loading...');
                 emptyEl.style.display = 'block';
             } else if (emptyEl) {
                 emptyEl.style.display = 'none';
@@ -2655,6 +2661,8 @@
                 nextBtn.style.opacity = atEnd ? '0.45' : '1';
                 nextBtn.style.cursor = atEnd ? 'not-allowed' : 'pointer';
             }
+            const bookDlBtn = document.getElementById('fullScreenBookDownloadBtn');
+            if (bookDlBtn) bookDlBtn.style.display = 'none';
             const selectBtn = document.getElementById('fullScreenSelectBtn');
             if (selectBtn) {
                 const activeCard = mediaListItems[currentMediaIndex];
@@ -2722,6 +2730,16 @@
             const card = mediaListItems[currentMediaIndex];
             renderFullScreenActionRail(card);
             updateFullScreenNavButtons();
+            const bookDlBtn = document.getElementById('fullScreenBookDownloadBtn');
+            if (bookDlBtn) {
+                const isLibBook = Boolean(
+                    card &&
+                    card.classList.contains('voi-image-card') &&
+                    card.dataset.voiCategory === 'library' &&
+                    card.dataset.voiFileUrl
+                );
+                bookDlBtn.style.display = isLibBook ? 'inline-flex' : 'none';
+            }
 
             const mediaScope = card.querySelector('.post-media-container') || card;
             const img = mediaScope.querySelector('img');
@@ -3129,10 +3147,57 @@
             document.getElementById('postCreatorModal').style.display = 'flex';
         }
 
+        async function compressImageForFastUpload(file) {
+            try {
+                if (!file) return file;
+                const isImgMime = Boolean(file.type && file.type.startsWith('image/'));
+                const isImgExt = /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif|ico|jfif|tiff?)$/i.test(file.name || '');
+                if (!isImgMime && !isImgExt) return file;
+                if (file.type === 'image/gif') return file;
+                if ((file.type === 'image/jpeg' || file.type === 'image/png') && file.size <= 260 * 1024) return file;
+                const dataUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+                const img = await new Promise((resolve, reject) => {
+                    const im = new Image();
+                    im.onload = () => resolve(im);
+                    im.onerror = reject;
+                    im.src = dataUrl;
+                });
+                const maxDim = 1440;
+                let w = img.naturalWidth || img.width;
+                let h = img.naturalHeight || img.height;
+                if (w > maxDim || h > maxDim) {
+                    const ratio = Math.min(maxDim / w, maxDim / h);
+                    w = Math.round(w * ratio);
+                    h = Math.round(h * ratio);
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return file;
+                ctx.drawImage(img, 0, 0, w, h);
+                const outType = 'image/jpeg';
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, outType, 0.85));
+                if (!blob) return file;
+                if (file.type === 'image/jpeg' && blob.size >= file.size) return file;
+                const ext = '.jpg';
+                const baseName = (file.name || 'image').replace(/\.[^.]+$/, '');
+                return new File([blob], baseName + ext, { type: outType });
+            } catch {
+                return file;
+            }
+        }
+
         window.uploadImageToImgBB = async function (file, folder = 'works') {
             if (!file) return '';
+            const fastFile = await compressImageForFastUpload(file);
             const fd = new FormData();
-            fd.append('file', file);
+            fd.append('file', fastFile);
             fd.append('folder', folder);
             const res = await fetch('/api/worker/upload', {
                 method: 'POST',
@@ -8638,11 +8703,9 @@
         const initial = getInitial(profile, user);
         const accountLabel = profile.account_type === 'creator'
             ? 'Work'
-            : profile.account_type === 'student'
-                ? 'Student'
-                : profile.account_type === 'business'
-                    ? 'Business'
-                    : 'User';
+            : profile.account_type === 'business'
+                ? 'Business'
+                : 'User';
 
         // Replace the generic cyan user silhouette icon with the logged-in user's profile badge/avatar
         document.querySelectorAll('.header-profile-trigger').forEach(trigger => {
@@ -9101,7 +9164,7 @@
 
         card.innerHTML = `
             <div class="post-header">
-                <div class="post-avatar" style="overflow:hidden;">${post.author?.avatar_url ? `<img src="${escapeHtmlSafe(post.author.avatar_url)}" alt="${escapeHtmlSafe(authorName)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />` : escapeHtmlSafe(initial)}</div>
+                <div class="post-avatar" style="overflow:hidden;"><img src="${escapeHtmlSafe(post.author?.avatar_url || '/default-avatar.png')}" alt="${escapeHtmlSafe(authorName)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" /></div>
                 <div class="post-author-info">
                     <h4>${escapeHtmlSafe(authorName)}</h4>
                     <div class="post-meta-line">
@@ -9138,7 +9201,7 @@
                         <span class="repost-label">Reposted</span>
                     </div>
                     <div class="post-header repost-origin-header"${rpAuthorId ? ` data-author-id="${escapeHtmlSafe(rpAuthorId)}"` : ''}>
-                        <div class="post-avatar" style="overflow:hidden;">${rp.author?.avatar_url ? `<img src="${escapeHtmlSafe(rp.author.avatar_url)}" alt="${escapeHtmlSafe(rpAuthor)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />` : escapeHtmlSafe(rpInitial)}</div>
+                        <div class="post-avatar" style="overflow:hidden;"><img src="${escapeHtmlSafe(rp.author?.avatar_url || '/default-avatar.png')}" alt="${escapeHtmlSafe(rpAuthor)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" /></div>
                         <div class="post-author-info">
                             <h4>${escapeHtmlSafe(rpAuthor)}</h4>
                             <div class="post-meta-line">
@@ -9197,6 +9260,13 @@
             }
             const json = await res.json();
             if (!json.success || !Array.isArray(json.data)) return;
+            if (feedId === 'socialFeed' && feedType === 'home') {
+                window.__infinityHomeFeedLoaded = true;
+                try { localStorage.setItem('infinityCachedHomeFeedPosts', JSON.stringify(json.data.slice(0, 60))); } catch {}
+                if (typeof window.preloadWebsiteImages === 'function') {
+                    window.preloadWebsiteImages(json.data);
+                }
+            }
 
             feedEl.querySelectorAll('.social-post-card[data-db-synced="true"]').forEach(el => el.remove());
             const fragment = document.createDocumentFragment();
@@ -9225,6 +9295,44 @@
         }
     }
 
+    window.preloadWebsiteImages = function (posts) {
+        if (!window.__infinityPreloadedUrls) window.__infinityPreloadedUrls = new Set();
+        const addUrl = (u) => {
+            if (!u || typeof u !== 'string') return;
+            const clean = u.trim();
+            if (!clean || window.__infinityPreloadedUrls.has(clean)) return;
+            window.__infinityPreloadedUrls.add(clean);
+            const img = new Image();
+            img.decoding = 'async';
+            img.src = clean;
+        };
+        addUrl('/default-avatar.png');
+        if (Array.isArray(posts)) {
+            posts.forEach(p => {
+                addUrl(p?.media_url);
+                addUrl(p?.author?.avatar_url);
+                addUrl(p?.reposted_post?.media_url);
+                addUrl(p?.reposted_post?.author?.avatar_url);
+            });
+        }
+    };
+
+    function renderCachedHomeFeedImmediately() {
+        try {
+            const raw = localStorage.getItem('infinityCachedHomeFeedPosts');
+            if (!raw) return;
+            const cached = JSON.parse(raw);
+            if (!Array.isArray(cached) || !cached.length) return;
+            const feedEl = document.getElementById('socialFeed');
+            if (!feedEl) return;
+            if (feedEl.querySelector('.social-post-card[data-db-synced="true"]')) return;
+            const fragment = document.createDocumentFragment();
+            cached.forEach(post => fragment.appendChild(buildDbPostCard(post)));
+            feedEl.prepend(fragment);
+            window.preloadWebsiteImages(cached);
+        } catch {}
+    }
+
     window.refreshInfinityDatabaseFeeds = async function () {
         await Promise.all([
             renderDbFeedInto('socialFeed', 'home'),
@@ -9233,14 +9341,29 @@
         ]);
     };
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => {
-            if (typeof window.applyHomeHeaderFilters === 'function') window.applyHomeHeaderFilters();
-            void window.refreshInfinityDatabaseFeeds();
-        });
-    } else {
+    function bootInfinityFeeds() {
+        renderCachedHomeFeedImmediately();
         if (typeof window.applyHomeHeaderFilters === 'function') window.applyHomeHeaderFilters();
         void window.refreshInfinityDatabaseFeeds();
+        fetch('/api/view-only-images?category=library', { credentials: 'include' })
+            .then(r => r.ok ? r.json() : null)
+            .then(j => {
+                if (Array.isArray(j?.data)) {
+                    j.data.forEach(row => {
+                        if (row?.image_url) {
+                            const im = new Image();
+                            im.src = row.image_url;
+                        }
+                    });
+                }
+            })
+            .catch(() => {});
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootInfinityFeeds);
+    } else {
+        bootInfinityFeeds();
     }
 })();
 
@@ -9617,6 +9740,7 @@
         const res = await fetch('/api/business/profile', {
             method: 'PUT',
             credentials: 'include',
+            keepalive: true,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(patch)
         });
@@ -10090,8 +10214,10 @@
                 patch = { staff_roles: readStaffFromDom() };
             }
 
-            await persistBusinessPatch(patch);
             window.closeBusinessEditor();
+            void persistBusinessPatch(patch).catch(err => {
+                console.error('[Business Save Error]', err);
+            });
         } catch (err) {
             showModalError(err instanceof Error ? err.message : 'Failed to save business changes.');
         } finally {
@@ -12800,6 +12926,8 @@
         tagged_friends: 20,
         tagged_teachers: 21,
         hobbies: 22,
+        specialized_in: 23,
+        autobiograph: 24,
     };
 
     async function saveStudentInfoPostRecord(payload, options) {
@@ -12969,8 +13097,7 @@
             if (data.profile_image) {
                 postAvEl.innerHTML = `<img src="${escapeHtml(data.profile_image)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`;
             } else {
-                const nm = String(data.name || 'S').trim();
-                postAvEl.textContent = (nm[0] || 'S').toUpperCase();
+                postAvEl.innerHTML = `<img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`;
             }
         }
 
@@ -12987,8 +13114,7 @@
             if (data.profile_image) {
                 rAvEl.innerHTML = `<img src="${escapeHtml(data.profile_image)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`;
             } else {
-                const nm = String(data.name || 'S').trim();
-                rAvEl.textContent = (nm[0] || 'S').toUpperCase();
+                rAvEl.innerHTML = `<img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`;
             }
         }
         const rMedia = document.getElementById('spResumeMediaContainer');
@@ -13019,8 +13145,7 @@
             if (data.profile_image) {
                 el.innerHTML = `<img src="${escapeHtml(data.profile_image)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`;
             } else {
-                const nm = String(data.name || 'S').trim();
-                el.textContent = (nm[0] || 'S').toUpperCase();
+                el.innerHTML = `<img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`;
             }
         });
 
@@ -13183,6 +13308,7 @@
         }
 
         window.switchStudentProfileTab('info', document.getElementById('spTabInfo'));
+        if (typeof window.switchStudentInfoSlide === 'function') window.switchStudentInfoSlide(0);
 
         const uidQs = '?user_id=' + encodeURIComponent(authorId);
         try {
@@ -13282,6 +13408,7 @@
         }
 
         window.switchStudentProfileTab('info', document.getElementById('spTabInfo'));
+        if (typeof window.switchStudentInfoSlide === 'function') window.switchStudentInfoSlide(0);
 
         // Render cached local data immediately if present
         const localCaches = loadStudentCaches();
@@ -13337,6 +13464,25 @@
             void window.renderDbFeedInto('spPostsFeed', 'mine');
         }
         window.scrollTo(0, 0);
+    };
+
+    let spCurrentSlideIdx = 0;
+    window.switchStudentInfoSlide = function (slideIdx) {
+        const idx = Math.max(0, Math.min(2, Number(slideIdx) || 0));
+        spCurrentSlideIdx = idx;
+        const mainPage = document.getElementById('spInfoMainPage');
+        const hubPage = document.getElementById('spInfoHubPage');
+        const hubPage3 = document.getElementById('spInfoHubPage3');
+        if (mainPage) mainPage.style.display = idx === 0 ? 'block' : 'none';
+        if (hubPage) hubPage.style.display = idx === 1 ? 'block' : 'none';
+        if (hubPage3) hubPage3.style.display = idx === 2 ? 'block' : 'none';
+        document.querySelectorAll('#spCarouselFooterBar .sp-carousel-dot').forEach(dot => {
+            dot.classList.toggle('active', Number(dot.getAttribute('data-sp-slide')) === idx);
+        });
+        window.scrollTo(0, 0);
+    };
+    window.stepStudentInfoSlide = function (delta) {
+        window.switchStudentInfoSlide(spCurrentSlideIdx + (Number(delta) || 0));
     };
 
     window.switchStudentProfileTab = function (tab, btnEl) {
@@ -13922,3 +14068,675 @@
             void window.saveStudentCardFromButton(saveBtn);
         }
     });
+
+    const PG_GAME_TEAM_SIZES = {
+        cricket: 11,
+        kabaddi: 7,
+        chess: 1,
+        carrom: 2,
+        kho_kho: 9,
+        volleyball: 6,
+        football: 11,
+    };
+    const PG_GAME_LABELS = {
+        cricket: 'Cricket',
+        kabaddi: 'Kabaddi',
+        chess: 'Chess',
+        carrom: 'Carrom',
+        kho_kho: 'Kho Kho',
+        volleyball: 'Volleyball',
+        football: 'Football',
+    };
+    let pgTaggedMembers = {};
+    let pgSearchTimer = null;
+
+    window.onPlaygroundGameChange = function (gameVal) {
+        const numEl = document.getElementById('pgRequiredMembersInput');
+        if (numEl && PG_GAME_TEAM_SIZES[gameVal]) {
+            numEl.value = String(PG_GAME_TEAM_SIZES[gameVal]);
+        }
+    };
+
+    window.openPlaygroundTeamPage = function () {
+        const page = document.getElementById('playgroundTeamPage');
+        if (!page) return;
+        pgTaggedMembers = {};
+        const sel = document.getElementById('pgGameSelect');
+        if (sel) {
+            sel.value = 'cricket';
+            window.onPlaygroundGameChange('cricket');
+        }
+        const searchEl = document.getElementById('pgMemberSearchInput');
+        if (searchEl) searchEl.value = '';
+        page.style.display = 'block';
+        window.searchPlaygroundMembers('');
+    };
+
+    window.closePlaygroundTeamPage = function () {
+        const page = document.getElementById('playgroundTeamPage');
+        if (page) page.style.display = 'none';
+    };
+
+    window.togglePlaygroundTagMember = function (btnEl, userKey, displayName, username) {
+        if (!userKey) return;
+        if (pgTaggedMembers[userKey]) {
+            delete pgTaggedMembers[userKey];
+            btnEl.textContent = 'Tag +';
+            btnEl.style.background = '#7c3aed';
+            btnEl.style.color = '#ffffff';
+        } else {
+            pgTaggedMembers[userKey] = { id: userKey, displayName, username };
+            btnEl.textContent = 'Tagged ✓';
+            btnEl.style.background = '#f3e8ff';
+            btnEl.style.color = '#7c3aed';
+        }
+    };
+
+    window.searchPlaygroundMembers = function (query) {
+        clearTimeout(pgSearchTimer);
+        pgSearchTimer = setTimeout(async () => {
+            const listEl = document.getElementById('pgMembersList');
+            if (!listEl) return;
+            listEl.innerHTML = '<div style="padding:10px;color:#64748b;font-size:0.86rem;">Searching members...</div>';
+            try {
+                const res = await fetch('/api/teams/search-users?q=' + encodeURIComponent(query || ''), { credentials: 'include' });
+                const json = await res.json().catch(() => ({}));
+                const users = Array.isArray(json?.data) ? json.data.slice(0, 15) : [];
+                if (!users.length) {
+                    listEl.innerHTML = '<div style="padding:10px;color:#64748b;font-size:0.86rem;">No matching members found.</div>';
+                    return;
+                }
+                listEl.innerHTML = '';
+                users.forEach(acc => {
+                    const rawUn = String(acc.raw_username || acc.username || 'user').replace(/^(?:♾️|♾|∞|@)+/u, '');
+                    const disp = String(acc.display_name || rawUn || 'User');
+                    const key = String(acc.id || rawUn);
+                    const isTagged = Boolean(pgTaggedMembers[key]);
+                    const initial = escapeHtml(disp.trim()[0]?.toUpperCase() || 'U');
+
+                    const row = document.createElement('div');
+                    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;background:#ffffff;';
+                    row.innerHTML = `
+                        <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                            <div style="width:42px;height:42px;border-radius:50%;background:#ede9fe;color:#6d28d9;font-weight:700;font-size:0.95rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;">
+                                ${acc.avatar_url ? `<img src="${escapeHtml(acc.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover;" />` : initial}
+                            </div>
+                            <div style="min-width:0;">
+                                <div style="font-weight:700;color:#0f172a;font-size:0.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(disp)}</div>
+                                <div style="color:#64748b;font-size:0.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@${escapeHtml(rawUn)}</div>
+                            </div>
+                        </div>
+                        <button type="button" style="border:none;border-radius:10px;padding:9px 16px;font-weight:700;font-size:0.88rem;cursor:pointer;flex-shrink:0;background:${isTagged ? '#f3e8ff' : '#7c3aed'};color:${isTagged ? '#7c3aed' : '#ffffff'};">${isTagged ? 'Tagged ✓' : 'Tag +'}</button>
+                    `;
+                    const tagBtn = row.querySelector('button');
+                    if (tagBtn) {
+                        tagBtn.onclick = () => window.togglePlaygroundTagMember(tagBtn, key, disp, rawUn);
+                    }
+                    listEl.appendChild(row);
+                });
+            } catch {
+                listEl.innerHTML = '<div style="padding:10px;color:#ef4444;font-size:0.86rem;">Failed to load members.</div>';
+            }
+        }, 180);
+    };
+
+    window.submitPlaygroundTeam = async function () {
+        const game = document.getElementById('pgGameSelect')?.value || 'cricket';
+        const gameName = PG_GAME_LABELS[game] || game;
+        const teamName = document.getElementById('pgTeamNameInput')?.value.trim() || '';
+        const reqMembers = document.getElementById('pgRequiredMembersInput')?.value.trim() || String(PG_GAME_TEAM_SIZES[game] || 1);
+        const desc = document.getElementById('pgDescriptionInput')?.value.trim() || '';
+        const tagged = Object.values(pgTaggedMembers).map(m => '@' + m.username).join(', ');
+        if (!teamName) {
+            alert('Please enter a Team Name.');
+            return;
+        }
+        const btn = document.getElementById('pgCreateTeamBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Creating...';
+        }
+        try {
+            const uid = getActiveStudentUserId();
+            const content = `⚡ ${gameName} Team: ${teamName}\nRequired Team Members: ${reqMembers}${desc ? '\n' + desc : ''}${tagged ? '\nTagged Members: ' + tagged : ''}`;
+            const res = await fetch('/api/posts', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    type: 'text',
+                    types: ['text'],
+                    content,
+                    visibility: 'public',
+                    author_id: uid || undefined,
+                }),
+            });
+            if (res.ok) {
+                if (typeof window.renderDbFeedInto === 'function') {
+                    void window.renderDbFeedInto('socialFeed', 'home');
+                    void window.renderDbFeedInto('spPostsFeed', 'mine');
+                }
+                window.closePlaygroundTeamPage();
+            } else {
+                alert('Could not create team. Please make sure you are signed in.');
+            }
+        } catch {
+            alert('Network error creating team.');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Create Team';
+            }
+        }
+    };
+
+    let voiActiveCategory = 'library';
+    let voiSelectedFiles = [];
+
+    window.openViewOnlyImagesPage = async function (category, title) {
+        voiActiveCategory = String(category || 'library').trim().toLowerCase() || 'library';
+        const page = document.getElementById('viewOnlyImagesPage');
+        const titleEl = document.getElementById('voiPageTitle');
+        if (titleEl) titleEl.textContent = String(title || voiActiveCategory).toUpperCase();
+        if (page) page.style.display = 'block';
+        await window.loadViewOnlyImages(voiActiveCategory);
+    };
+
+    window.closeViewOnlyImagesPage = function () {
+        const page = document.getElementById('viewOnlyImagesPage');
+        if (page) page.style.display = 'none';
+    };
+
+    window.loadViewOnlyImages = async function (category) {
+        const grid = document.getElementById('voiImagesGrid');
+        const emptyEl = document.getElementById('voiEmptyState');
+        if (!grid) return;
+        grid.innerHTML = '';
+        if (emptyEl) {
+            emptyEl.textContent = 'Loading...';
+            emptyEl.style.display = 'block';
+        }
+        try {
+            const res = await fetch('/api/view-only-images?category=' + encodeURIComponent(category || 'library'), {
+                credentials: 'include',
+                cache: 'no-store',
+            });
+            const json = await res.json().catch(() => ({}));
+            const rows = Array.isArray(json?.data) ? json.data : [];
+            if (!rows.length) {
+                if (emptyEl) {
+                    emptyEl.textContent = 'No view-only images yet. Tap + to upload.';
+                    emptyEl.style.display = 'block';
+                }
+                return;
+            }
+            if (emptyEl) emptyEl.style.display = 'none';
+            rows.forEach(row => {
+                if (!row?.image_url) return;
+                const card = document.createElement('div');
+                card.className = 'voi-image-card';
+                card.dataset.voiCategory = String(row.category || category || 'library').toLowerCase();
+                card.dataset.voiFileUrl = row.file_url ? String(row.file_url) : '';
+                card.style.cssText = 'position:relative;width:100%;aspect-ratio:9/16;border-radius:12px;overflow:hidden;border:1px solid rgba(0,240,255,0.28);background:#0a0e16;cursor:pointer;';
+                const img = document.createElement('img');
+                img.src = row.image_url;
+                img.alt = 'View-only image';
+                img.loading = 'eager';
+                img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+                card.appendChild(img);
+                card.onclick = () => {
+                    mediaListItems = Array.from(grid.querySelectorAll('.voi-image-card'));
+                    currentMediaIndex = Math.max(0, mediaListItems.indexOf(card));
+                    const selectBtn = document.getElementById('fullScreenSelectBtn');
+                    if (selectBtn) selectBtn.style.display = 'none';
+                    if (typeof renderFullScreenMedia === 'function') renderFullScreenMedia();
+                    const viewer = document.getElementById('fullScreenViewer');
+                    if (viewer) {
+                        viewer.style.display = 'flex';
+                        document.body.style.overflow = 'hidden';
+                    }
+                };
+                grid.appendChild(card);
+            });
+        } catch {
+            if (emptyEl) {
+                emptyEl.textContent = 'Failed to load images.';
+                emptyEl.style.display = 'block';
+            }
+        }
+    };
+
+    window.openViewOnlyUploadModal = function () {
+        voiSelectedFiles = [];
+        const urlGroup = document.getElementById('voiBookFileUrlGroup');
+        const urlInp = document.getElementById('voiBookFileUrlInput');
+        if (urlGroup) urlGroup.style.display = (voiActiveCategory === 'library') ? 'block' : 'none';
+        if (urlInp) urlInp.value = '';
+        const inp = document.getElementById('voiFileInput');
+        if (inp) inp.value = '';
+        const prev = document.getElementById('voiSelectedPreview');
+        if (prev) {
+            prev.innerHTML = '';
+            prev.style.display = 'none';
+        }
+        const modal = document.getElementById('viewOnlyUploadModal');
+        if (modal) modal.style.display = 'flex';
+    };
+
+    window.closeViewOnlyUploadModal = function () {
+        const modal = document.getElementById('viewOnlyUploadModal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.handleViewOnlyFileSelection = function (input) {
+        const files = Array.from(input?.files || []).filter(f => f && f.type && f.type.startsWith('image/'));
+        voiSelectedFiles = files;
+        const prev = document.getElementById('voiSelectedPreview');
+        if (!prev) return;
+        prev.innerHTML = '';
+        if (!files.length) {
+            prev.style.display = 'none';
+            return;
+        }
+        prev.style.display = 'grid';
+        files.forEach(file => {
+            const box = document.createElement('div');
+            box.style.cssText = 'width:100%;aspect-ratio:9/16;border-radius:8px;overflow:hidden;border:1px solid rgba(0,240,255,0.3);background:#05080f;';
+            const img = document.createElement('img');
+            img.src = URL.createObjectURL(file);
+            img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+            box.appendChild(img);
+            prev.appendChild(box);
+        });
+    };
+
+    window.submitViewOnlyImagesUpload = async function () {
+        if (!voiSelectedFiles.length) {
+            alert('Please choose at least one image.');
+            return;
+        }
+        const btn = document.getElementById('voiUploadSubmitBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Uploading...';
+        }
+        try {
+            const uploadedUrls = [];
+            for (const file of voiSelectedFiles) {
+                const url = typeof window.uploadImageToImgBB === 'function'
+                    ? await window.uploadImageToImgBB(file, 'view-only')
+                    : '';
+                if (url) uploadedUrls.push(url);
+            }
+            if (!uploadedUrls.length) {
+                alert('Image upload failed. Please try again.');
+                return;
+            }
+            const res = await fetch('/api/view-only-images', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    category: voiActiveCategory || 'library',
+                    image_urls: uploadedUrls,
+                    file_url: (voiActiveCategory === 'library' ? (document.getElementById('voiBookFileUrlInput')?.value.trim() || null) : null),
+                }),
+            });
+            if (res.ok) {
+                window.closeViewOnlyUploadModal();
+                await window.loadViewOnlyImages(voiActiveCategory || 'library');
+            } else {
+                alert('Failed to save uploaded images to database.');
+            }
+        } catch {
+            alert('Network error uploading images.');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Upload';
+            }
+        }
+    };
+
+    window.downloadLibraryBookFromFullScreen = function () {
+        const card = (typeof mediaListItems !== 'undefined' && typeof currentMediaIndex !== 'undefined')
+            ? mediaListItems[currentMediaIndex]
+            : null;
+        const fileUrl = card?.dataset?.voiFileUrl ? String(card.dataset.voiFileUrl).trim() : '';
+        if (!fileUrl) return;
+        const a = document.createElement('a');
+        a.href = fileUrl;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.setAttribute('download', '');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    };
+
+    let sqActiveQuestionId = '';
+    let sqQuestionsList = [];
+    let sqCurrentIndex = 0;
+
+    function formatSqDate(isoStr) {
+        try {
+            const d = isoStr ? new Date(isoStr) : new Date();
+            const day = String(d.getDate()).padStart(2, '0');
+            const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+            return `${day} ${months[d.getMonth()]} ${d.getFullYear()}`;
+        } catch {
+            return 'TODAY';
+        }
+    }
+
+    function buildSqActionRowHtml() {
+        return `
+            <div class="post-actions" style="margin-top: 10px; padding-top: 8px;">
+                <div class="action-group-left">
+                    <button type="button" class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">0</span></button>
+                    <button type="button" class="action-btn" onclick="openPostComments(this.closest('.social-post-card'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">0</span></button>
+                    <button type="button" class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">0</span></button>
+                </div>
+                <div class="action-group-right">
+                    <button type="button" class="action-btn" onclick="handlePostContactAction('phone', this)" title="Phone"><i class="fa-solid fa-phone"></i></button>
+                    <button type="button" class="action-btn" onclick="handlePostContactAction('email', this)" title="Mail"><i class="fa-solid fa-envelope"></i></button>
+                    <button type="button" class="action-btn" onclick="handlePostContactAction('location', this)" title="Location"><i class="fa-solid fa-location-dot"></i></button>
+                    <button type="button" class="action-btn" onclick="handlePostContactAction('whatsapp', this)" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
+                    <button type="button" class="action-btn" onclick="sharePost(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
+                    <button type="button" class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                </div>
+            </div>
+        `;
+    }
+
+    function buildSqAvatarHtml(name, avatarUrl) {
+        const src = avatarUrl || '/default-avatar.png';
+        return `<div class="post-avatar" style="border-radius: 6px; overflow: hidden;"><img src="${escapeHtml(src)}" alt="" style="width: 100%; height: 100%; object-fit: cover; display: block;" /></div>`;
+    }
+
+    window.openStudentQuestionsPage = async function () {
+        const page = document.getElementById('studentQuestionsPage');
+        if (page) page.style.display = 'block';
+        const ff = document.querySelector('.fixed-footer');
+        if (ff) ff.style.display = 'flex';
+        sqCurrentIndex = 0;
+        await window.loadStudentQuestions();
+    };
+
+    window.closeStudentQuestionsPage = function () {
+        const page = document.getElementById('studentQuestionsPage');
+        if (page) page.style.display = 'none';
+    };
+
+    window.renderStudentQuestionCarouselDots = function () {
+        const bar = document.getElementById('sqCarouselFooterBar');
+        const pill = document.getElementById('sqCarouselDotsPill');
+        if (!bar || !pill) return;
+        if (sqQuestionsList.length <= 1) {
+            bar.style.display = 'none';
+            pill.innerHTML = '';
+            return;
+        }
+        bar.style.display = 'flex';
+        pill.innerHTML = '';
+        sqQuestionsList.forEach((_, idx) => {
+            const dot = document.createElement('button');
+            dot.type = 'button';
+            dot.className = 'sp-carousel-dot' + (idx === sqCurrentIndex ? ' active' : '');
+            dot.setAttribute('aria-label', 'Question ' + (idx + 1));
+            dot.onclick = () => window.goToStudentQuestion(idx);
+            pill.appendChild(dot);
+        });
+    };
+
+    window.goToStudentQuestion = function (idx) {
+        if (!sqQuestionsList.length) return;
+        sqCurrentIndex = Math.max(0, Math.min(sqQuestionsList.length - 1, Number(idx) || 0));
+        window.renderActiveStudentQuestion();
+    };
+
+    window.stepStudentQuestion = function (delta) {
+        window.goToStudentQuestion(sqCurrentIndex + (Number(delta) || 0));
+    };
+
+    window.renderActiveStudentQuestion = function () {
+        const feed = document.getElementById('sqQuestionsFeed');
+        const emptyEl = document.getElementById('sqEmptyState');
+        if (!feed) return;
+        feed.innerHTML = '';
+        if (!sqQuestionsList.length) {
+            if (emptyEl) {
+                emptyEl.textContent = 'No questions yet. Tap + ASK to post a question!';
+                emptyEl.style.display = 'block';
+            }
+            window.renderStudentQuestionCarouselDots();
+            return;
+        }
+        if (emptyEl) emptyEl.style.display = 'none';
+        if (sqCurrentIndex >= sqQuestionsList.length) sqCurrentIndex = sqQuestionsList.length - 1;
+        if (sqCurrentIndex < 0) sqCurrentIndex = 0;
+
+        const q = sqQuestionsList[sqCurrentIndex];
+        [q].forEach(q => {
+                const threadWrap = document.createElement('div');
+                threadWrap.style.cssText = 'border-bottom: 1px solid rgba(255,255,255,0.16); padding-bottom: 16px;';
+
+                const qName = String(q.author_name || 'NAME OF THE STUDENT').toUpperCase();
+                const qUser = String(q.author_username || '@STUDENT').toUpperCase();
+                const qDate = formatSqDate(q.created_at);
+
+                const qCard = document.createElement('div');
+                qCard.className = 'social-post-card';
+                qCard.dataset.authorId = q.author_id || '';
+                qCard.style.cssText = 'border-bottom: none; padding-bottom: 6px;';
+                qCard.innerHTML = `
+                    <div class="post-header" style="align-items: center;">
+                        ${buildSqAvatarHtml(qName, q.author_avatar)}
+                        <div class="post-author-info" style="flex: 1; min-width: 0;">
+                            <h4 style="font-weight: 800; color: #ffffff; margin: 0;">${escapeHtml(qName)}</h4>
+                            <div style="font-size: 0.78rem; margin-top: 2px;">
+                                <span style="color: #facc15; font-weight: 700;">${escapeHtml(qUser)}</span>
+                                <span style="color: #94a3b8; margin-left: 8px;">${escapeHtml(qDate)}</span>
+                            </div>
+                        </div>
+                        <button type="button" class="sq-answer-btn" style="background: rgba(0, 240, 255, 0.08); border: 1px solid #00f0ff; border-radius: 6px; color: #00f0ff; padding: 5px 10px; font-size: 0.78rem; font-weight: 800; cursor: pointer; flex-shrink: 0;">+ ANSWER</button>
+                    </div>
+                    <div style="margin-top: 8px; padding: 12px 14px; border: 1px dashed rgba(0, 240, 255, 0.38); border-radius: 8px; background: rgba(0, 240, 255, 0.04); font-size: 1.08rem; font-weight: 800; color: #ffffff; white-space: pre-wrap; line-height: 1.4;">${escapeHtml(q.question_text || '')}</div>
+                    ${buildSqActionRowHtml()}
+                `;
+                const ansBtn = qCard.querySelector('.sq-answer-btn');
+                if (ansBtn) {
+                    ansBtn.onclick = () => window.openStudentAnswerModal(q.id, q.question_text || '');
+                }
+                threadWrap.appendChild(qCard);
+
+                const answers = Array.isArray(q.answers) ? q.answers : [];
+                if (answers.length > 0) {
+                    const answersThread = document.createElement('div');
+                    answersThread.style.cssText = 'position: relative; margin-left: 16px; padding-left: 22px; border-left: 2px solid rgba(255,255,255,0.85); display: flex; flex-direction: column; gap: 10px; margin-top: 6px;';
+
+                    answers.forEach(ans => {
+                        const aName = String(ans.author_name || 'NAME OF THE STUDENT').toUpperCase();
+                        const aUser = String(ans.author_username || '@STUDENT').toUpperCase();
+                        const aDate = formatSqDate(ans.created_at);
+
+                        const aRow = document.createElement('div');
+                        aRow.className = 'social-post-card';
+                        aRow.dataset.authorId = ans.author_id || '';
+                        aRow.style.cssText = 'position: relative; border-top: 1px solid rgba(255,255,255,0.45); border-bottom: none; padding-top: 10px; padding-bottom: 4px;';
+                        aRow.innerHTML = `
+                            <span aria-hidden="true" style="position: absolute; left: -24px; top: 38px; color: #ffffff; font-size: 1.05rem; font-weight: 800; line-height: 1;">&#8594;</span>
+                            <div class="post-header" style="align-items: center;">
+                                ${buildSqAvatarHtml(aName, ans.author_avatar)}
+                                <div class="post-author-info" style="flex: 1; min-width: 0;">
+                                    <h4 style="font-weight: 800; color: #ffffff; margin: 0; font-size: 0.92rem;">${escapeHtml(aName)}</h4>
+                                    <div style="font-size: 0.72rem; margin-top: 2px;">
+                                        <span style="color: #facc15; font-weight: 700;">${escapeHtml(aUser)}</span>
+                                        <span style="color: #94a3b8; margin-left: 8px;">${escapeHtml(aDate)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div style="margin-top: 6px; font-size: 0.95rem; color: rgba(255,255,255,0.92); white-space: pre-wrap; line-height: 1.45;">${escapeHtml(ans.answer_text || '')}</div>
+                            ${buildSqActionRowHtml()}
+                        `;
+                        answersThread.appendChild(aRow);
+                    });
+
+                    threadWrap.appendChild(answersThread);
+                }
+
+                feed.appendChild(threadWrap);
+        });
+        window.renderStudentQuestionCarouselDots();
+        const page = document.getElementById('studentQuestionsPage');
+        if (page) page.scrollTop = 0;
+    };
+
+    window.loadStudentQuestions = async function () {
+        const feed = document.getElementById('sqQuestionsFeed');
+        const emptyEl = document.getElementById('sqEmptyState');
+        if (feed) feed.innerHTML = '';
+        if (emptyEl) {
+            emptyEl.textContent = 'Loading questions...';
+            emptyEl.style.display = 'block';
+        }
+        try {
+            const res = await fetch('/api/student/questions', { credentials: 'include', cache: 'no-store' });
+            const json = await res.json().catch(() => ({}));
+            sqQuestionsList = Array.isArray(json?.data) ? json.data : [];
+            window.renderActiveStudentQuestion();
+        } catch {
+            sqQuestionsList = [];
+            window.renderStudentQuestionCarouselDots();
+            if (emptyEl) {
+                emptyEl.textContent = 'Failed to load questions.';
+                emptyEl.style.display = 'block';
+            }
+        }
+    };
+
+    window.openStudentAskModal = function () {
+        const inp = document.getElementById('sqAskInput');
+        if (inp) inp.value = '';
+        const modal = document.getElementById('sqAskModal');
+        if (modal) modal.style.display = 'flex';
+        if (inp) setTimeout(() => inp.focus(), 40);
+    };
+
+    window.closeStudentAskModal = function () {
+        const modal = document.getElementById('sqAskModal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.submitStudentQuestion = async function () {
+        const inp = document.getElementById('sqAskInput');
+        const text = inp?.value.trim() || '';
+        if (!text) {
+            alert('Please write a question.');
+            return;
+        }
+        const btn = document.getElementById('sqAskSubmitBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
+        try {
+            const uid = getActiveStudentUserId();
+            const res = await fetch('/api/student/questions', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    question_text: text,
+                    author_id: uid || undefined,
+                }),
+            });
+            if (res.ok) {
+                window.closeStudentAskModal();
+                sqCurrentIndex = 0;
+                await window.loadStudentQuestions();
+            } else {
+                alert('Please sign in to post a question.');
+            }
+        } catch {
+            alert('Network error posting question.');
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Post Question'; }
+        }
+    };
+
+    window.openStudentAnswerModal = function (questionId, questionText) {
+        sqActiveQuestionId = String(questionId || '');
+        const prev = document.getElementById('sqAnswerQuestionPreview');
+        if (prev) prev.textContent = String(questionText || '');
+        const inp = document.getElementById('sqAnswerInput');
+        if (inp) inp.value = '';
+        const modal = document.getElementById('sqAnswerModal');
+        if (modal) modal.style.display = 'flex';
+        if (inp) setTimeout(() => inp.focus(), 40);
+    };
+
+    window.closeStudentAnswerModal = function () {
+        const modal = document.getElementById('sqAnswerModal');
+        if (modal) modal.style.display = 'none';
+        sqActiveQuestionId = '';
+    };
+
+    window.submitStudentAnswer = async function () {
+        if (!sqActiveQuestionId) return;
+        const inp = document.getElementById('sqAnswerInput');
+        const text = inp?.value.trim() || '';
+        if (!text) {
+            alert('Please write an answer.');
+            return;
+        }
+        const btn = document.getElementById('sqAnswerSubmitBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Posting...'; }
+        try {
+            const uid = getActiveStudentUserId();
+            const res = await fetch('/api/student/questions', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    question_id: sqActiveQuestionId,
+                    answer_text: text,
+                    author_id: uid || undefined,
+                }),
+            });
+            if (res.ok) {
+                window.closeStudentAnswerModal();
+                await window.loadStudentQuestions();
+            } else {
+                alert('Please sign in to post an answer.');
+            }
+        } catch {
+            alert('Network error posting answer.');
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Post Answer'; }
+        }
+    };
+
+    window.goHomeFromBusinessProfile = function () {
+        if (typeof closeAllAppOverlaysForFooter === 'function') {
+            closeAllAppOverlaysForFooter();
+        }
+        const ap = document.getElementById('authorProfileOverlay');
+        if (ap) ap.style.display = 'none';
+        const up = document.getElementById('userProfilePage');
+        if (up) up.style.display = 'none';
+        const pp = document.getElementById('personalProfilePage');
+        if (pp) pp.style.display = 'none';
+        const homeBtn = document.querySelector('.fixed-footer .footer-item[onclick*="filterFeed(\'all\'"]') || document.querySelectorAll('.fixed-footer .footer-item')[2];
+        if (typeof filterFeed === 'function') {
+            filterFeed('all', homeBtn || null);
+        } else {
+            const sp = document.getElementById('socialMediaPage');
+            if (sp) sp.style.display = 'flex';
+            const sf = document.getElementById('socialFeed');
+            if (sf) sf.style.display = 'flex';
+            const mh = document.getElementById('mainHeader');
+            if (mh) mh.classList.remove('hidden');
+            const ff = document.querySelector('.fixed-footer');
+            if (ff) ff.style.display = 'flex';
+            activeView = 'home';
+        }
+        window.scrollTo(0, 0);
+    };

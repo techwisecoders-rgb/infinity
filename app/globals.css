@@ -198,7 +198,7 @@
             font-size: clamp(1.2rem, 3vw, 1.8rem);
             font-weight: 800;
             text-transform: uppercase;
-            background: linear-gradient(135deg, #00f0ff, #ff007f);
+            background: url('/default-avatar.png') center/cover no-repeat;
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
         }
@@ -569,7 +569,7 @@
             width: 40px;
             height: 40px;
             overflow: hidden;
-            background: linear-gradient(135deg, #00f0ff, #ff007f);
+            background: url('/default-avatar.png') center/cover no-repeat;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -4251,4 +4251,87 @@ body.viewing-other-profile .fixed-footer {
   -webkit-text-fill-color: transparent;
   animation: jobsBlinkOpenClose 1.6s ease-in-out infinite, jobsMultiColorShift 2.4s linear infinite;
   user-select: none;
+}
+
+/* Student Info upper carousel footer row */
+#spInfoSection {
+  padding-bottom: 112px;
+}
+.sp-carousel-footer-bar {
+  position: fixed;
+  bottom: 65px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 430px;
+  height: 42px;
+  background: rgba(10, 10, 15, 0.96);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 999;
+}
+.sp-carousel-arrow {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sp-carousel-dots-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.sp-carousel-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+.sp-carousel-dot.active {
+  background: #ffffff;
+  border-color: #ffffff;
+  transform: scale(1.1);
+}
+
+/* Highlighted glowing cyan edge for all Student Info input fields */
+#studentProfilePage #spPostAboutText,
+#studentProfilePage [data-sp-section-key] {
+  border: 1.5px solid rgba(0, 240, 255, 0.52) !important;
+  border-radius: 10px !important;
+  background: rgba(0, 240, 255, 0.05) !important;
+  padding: 10px 12px !important;
+  margin-top: 6px !important;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.14), inset 0 0 8px rgba(0, 240, 255, 0.06) !important;
+  box-sizing: border-box !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+#studentProfilePage #spPostAboutText:focus,
+#studentProfilePage [data-sp-section-key]:focus {
+  border-color: #00f0ff !important;
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.32), inset 0 0 10px rgba(0, 240, 255, 0.1) !important;
+  outline: none !important;
+}
+#studentProfilePage input[data-sp-tag-group] {
+  border: 1.5px solid rgba(0, 240, 255, 0.52) !important;
+  border-radius: 8px !important;
+  background: rgba(0, 240, 255, 0.05) !important;
+  padding: 6px 10px !important;
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.12) !important;
 }

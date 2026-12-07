@@ -34,7 +34,6 @@ async function ensureStudentSchemaOnce() {
 }
 
 export async function GET(request: Request) {
-  await ensureStudentSchemaOnce();
   const url = new URL(request.url);
   const requestedUserId = String(url.searchParams.get("user_id") ?? "").trim();
 
@@ -72,9 +71,6 @@ export async function GET(request: Request) {
   }
 
   if (error) {
-    if (isMissingStudentSchemaError(error)) {
-      return NextResponse.json({ success: true, data: null });
-    }
     return NextResponse.json(
       { success: false, error: { code: "DATABASE_ERROR", message: error.message } },
       { status: 500 }
@@ -85,7 +81,6 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  await ensureStudentSchemaOnce();
   const supabase = await createClient();
   const {
     data: { user },
