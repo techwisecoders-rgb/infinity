@@ -9,7 +9,7 @@ const BUCKET_NAME = "myself-media";
 
 function normalizeAccountType(value: unknown): string {
   const v = String(value ?? "").trim().toLowerCase();
-  return ["personal", "creator", "business"].includes(v) ? v : "personal";
+  return ["personal", "student", "creator", "business"].includes(v) ? v : "personal";
 }
 
 function detectItemType(mimeType: string, fileName: string): "image" | "video" | "audio" | "file" {

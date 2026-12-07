@@ -207,7 +207,7 @@ export async function POST(req: NextRequest) {
     const rawUsername = String(body.username || "").trim();
     const displayName = String(body.display_name || "").trim();
     const accountTypeRaw = String(body.account_type || "personal").trim();
-    const accountType = ["personal", "creator", "business"].includes(
+    const accountType = ["personal", "student", "creator", "business"].includes(
       accountTypeRaw
     )
       ? accountTypeRaw

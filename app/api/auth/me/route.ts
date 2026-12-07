@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function GET() {
   const supabase = await createClient();
-  
+
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  
+
   if (authError || !user) {
     return NextResponse.json(
       { success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } },
@@ -13,14 +14,14 @@ export async function GET() {
     );
   }
 
-  // Get profile
-  const { data: profile, error: profileError } = await supabase
+  const admin = createAdminClient();
+  const { data: profile, error: profileError } = await admin
     .from("profiles")
     .select("*")
     .eq("id", user.id)
-    .single();
+    .maybeSingle();
 
-  if (profileError) {
+  if (profileError || !profile) {
     return NextResponse.json(
       { success: false, error: { code: "NOT_FOUND", message: "Profile not found" } },
       { status: 404 }

@@ -34,7 +34,7 @@ function normalizeNetworkUsername(value: unknown): string {
 
 function normalizeAccountType(value: unknown): string {
   const v = String(value ?? "").trim().toLowerCase();
-  return ["personal", "creator", "business"].includes(v) ? v : "";
+  return ["personal", "student", "creator", "business"].includes(v) ? v : "";
 }
 
 export async function GET(request: Request) {

@@ -8638,9 +8638,11 @@
         const initial = getInitial(profile, user);
         const accountLabel = profile.account_type === 'creator'
             ? 'Work'
-            : profile.account_type === 'business'
-                ? 'Business'
-                : 'User';
+            : profile.account_type === 'student'
+                ? 'Student'
+                : profile.account_type === 'business'
+                    ? 'Business'
+                    : 'User';
 
         // Replace the generic cyan user silhouette icon with the logged-in user's profile badge/avatar
         document.querySelectorAll('.header-profile-trigger').forEach(trigger => {

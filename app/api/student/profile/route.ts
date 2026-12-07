@@ -72,6 +72,9 @@ export async function GET(request: Request) {
   }
 
   if (error) {
+    if (isMissingStudentSchemaError(error)) {
+      return NextResponse.json({ success: true, data: null });
+    }
     return NextResponse.json(
       { success: false, error: { code: "DATABASE_ERROR", message: error.message } },
       { status: 500 }

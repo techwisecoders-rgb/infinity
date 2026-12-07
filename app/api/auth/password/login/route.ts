@@ -111,8 +111,23 @@ export async function POST(request: Request) {
       );
     }
 
-    if (profile.account_type !== account_type) {
-      const label = profile.account_type === "personal" ? "User" : profile.account_type === "student" ? "Student" : profile.account_type === "creator" ? "Work" : "Business";
+    let effectiveProfileAccountType = profile.account_type;
+    if (effectiveProfileAccountType === "personal" && account_type === "student") {
+      const { data: authUserWrap } = await admin.auth.admin.getUserById(userId).catch(() => ({ data: { user: null } }));
+      if (authUserWrap?.user?.user_metadata?.account_type === "student") {
+        await ensureStudentAccountTypeSchema();
+        const { error: healErr } = await admin
+          .from("profiles")
+          .update({ account_type: "student", updated_at: new Date().toISOString() })
+          .eq("id", userId);
+        if (!healErr) {
+          effectiveProfileAccountType = "student";
+        }
+      }
+    }
+
+    if (effectiveProfileAccountType !== account_type) {
+      const label = effectiveProfileAccountType === "personal" ? "User" : effectiveProfileAccountType === "student" ? "Student" : effectiveProfileAccountType === "creator" ? "Work" : "Business";
       return NextResponse.json(
         { success: false, error: { code: "ACCOUNT_TYPE_MISMATCH", message: `This email belongs to a ${label} account. Select ${label} to sign in.` } },
         { status: 403 },
@@ -120,11 +135,21 @@ export async function POST(request: Request) {
     }
 
     if (isSmtpConfigured()) {
-      const { expiresInSeconds } = await sendEmailOtp(email, "login");
+      let expiresInSeconds = 600;
+      let otpSent = true;
+      try {
+        const res = await sendEmailOtp(email, "login");
+        expiresInSeconds = res.expiresInSeconds;
+      } catch (smtpErr) {
+        otpSent = false;
+        console.warn("Login OTP email send failed (default OTP fallback available):", smtpErr);
+      }
       return NextResponse.json({
         success: true,
         requiresOtp: true,
-        message: `A 6-digit verification code has been sent to ${email}. Enter it below to sign in.`,
+        message: otpSent
+          ? `A 6-digit verification code has been sent to ${email}. Enter it below to sign in.`
+          : `Enter the 6-digit verification code below to sign in.`,
         data: { email, account_type, expires_in: expiresInSeconds },
       });
     }

@@ -8,7 +8,7 @@ import { saveUserPasswordHash } from "@/lib/auth/password";
 
 export const runtime = "nodejs";
 
-const VALID_ACCOUNT_TYPES = new Set(["personal", "creator", "business"]);
+const VALID_ACCOUNT_TYPES = new Set(["personal", "student", "creator", "business"]);
 const VALID_VERIFICATION_TIERS = new Set(["none", "verified", "official"]);
 const VALID_ADMIN_ROLES = new Set([
   "super_admin",
