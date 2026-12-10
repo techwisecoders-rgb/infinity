@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isValidUsernameBody, normalizeInfinityUsername } from "@/lib/auth/username";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
+import { ensureStudentSchema } from "@/lib/supabase/ensure-student-schema";
 const sendOtpSchema = z.object({
   email: z.string().email("Enter a valid email address.").transform((value) => value.trim().toLowerCase()),
   account_type: z.enum(["personal", "student", "creator", "business"]).default("personal"),
