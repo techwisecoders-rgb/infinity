@@ -3763,7 +3763,7 @@ body.viewing-other-profile .fixed-footer {
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: #8cff00;
+    background: #4b5563;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -4202,6 +4202,31 @@ body.viewing-other-profile .fixed-footer {
   display: none !important;
 }
 
+#studentProfilePage.sp-readonly-mode input,
+#studentProfilePage.sp-readonly-mode textarea,
+#studentProfilePage.sp-readonly-mode select {
+  pointer-events: none !important;
+  opacity: 0.72 !important;
+  cursor: default !important;
+}
+
+#studentProfilePage.sp-readonly-mode input::placeholder,
+#studentProfilePage.sp-readonly-mode textarea::placeholder {
+  color: transparent !important;
+}
+
+#studentProfilePage.sp-readonly-mode [data-sp-section-key],
+#studentProfilePage.sp-readonly-mode #spPostAboutText {
+  pointer-events: none !important;
+  caret-color: transparent !important;
+  cursor: default !important;
+}
+
+#studentProfilePage.sp-readonly-mode [data-sp-section-key]:empty::before,
+#studentProfilePage.sp-readonly-mode #spPostAboutText:empty::before {
+  content: none !important;
+}
+
 
 /* Separate card SAVE button hidden on Student Info page (Word Editor green SAVE is used instead) */
 #studentProfilePage .sp-card-save-btn {
@@ -4334,4 +4359,215 @@ body.viewing-other-profile .fixed-footer {
   background: rgba(0, 240, 255, 0.05) !important;
   padding: 6px 10px !important;
   box-shadow: 0 0 8px rgba(0, 240, 255, 0.12) !important;
+}
+
+.infinity-pinned-welcome-card {
+    width: 100%;
+    max-width: 650px;
+    margin: 14px 0 2px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(0, 240, 255, 0.35);
+    background: linear-gradient(180deg, rgba(10, 18, 30, 0.96) 0%, rgba(6, 10, 18, 0.96) 100%);
+    box-shadow: 0 0 18px rgba(0, 240, 255, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    box-sizing: border-box;
+}
+.infinity-pinned-badge {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.5);
+    background: rgba(0, 240, 255, 0.12);
+    color: #00f0ff;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    flex-shrink: 0;
+}
+.infinity-pinned-subtitle {
+    font-size: 0.92rem;
+    font-weight: 800;
+    color: #00ffcc;
+    letter-spacing: 0.3px;
+}
+.infinity-pinned-body {
+    position: relative;
+    color: #00ffcc;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.infinity-pinned-body h5 {
+    margin: 4px 0 2px;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: #00ffcc;
+}
+.infinity-pinned-body p,
+.infinity-pinned-body strong {
+    margin: 0;
+    color: #00ffcc;
+}
+
+/* === GLOBAL MOBILE-VIEW-ONLY LOCK (430px CENTERED SHELL FOR NEW/UNCONSTRAINED OVERLAYS) === */
+#marketMatrixPage,
+#jobsMatrixPage,
+#playgroundTeamPage,
+#viewOnlyImagesPage,
+#studentQuestionsPage,
+#messageFloaterPage,
+#product-item-detail-page,
+#orderConfirmationOverlay,
+#service-item-detail-page,
+#serviceConfirmationOverlay,
+#vacancy-item-detail-page,
+#allInfoHubOverlay,
+#all-info-item-detail-page,
+#studentEditModal,
+#sqAskModal,
+#sqAnswerModal,
+#viewOnlyUploadModal,
+#paymentsDecryptModal,
+#marketQueryContactModal,
+#userProfileHeaderModal,
+#profileContactEditModal,
+#businessEditModal,
+#product-add-modal,
+#service-add-modal,
+#vacancy-add-modal,
+#all-info-add-modal {
+    max-width: 430px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    left: 0 !important;
+    right: 0 !important;
+    box-sizing: border-box !important;
+}
+
+#voiFabAddBtn {
+    right: max(16px, calc((100vw - 430px) / 2 + 16px)) !important;
+}
+
+/* === SLOW CONNECTION / FULL-IMAGE-LOAD ALERT OVERLAY === */
+#slowConnectionImageLoaderOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
+    width: 100%;
+    max-width: 430px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    left: 0 !important;
+    right: 0 !important;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: rgba(5, 5, 8, 0.9);
+    backdrop-filter: blur(6px);
+    font-family: Arial, sans-serif;
+    padding: 20px;
+    box-sizing: border-box;
+    transition: opacity 0.28s ease;
+}
+
+#slowConnectionImageLoaderOverlay.slow-conn-hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.slow-conn-alert-container,
+.slow-conn-alert-container * {
+    box-sizing: border-box;
+}
+
+.slow-conn-alert-container {
+    width: 100%;
+    max-width: 390px;
+    background: #ffffff;
+    border: 5px solid #ff8c00;
+    border-radius: 24px;
+    text-align: center;
+    position: relative;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    margin-top: 72px;
+}
+
+.slow-conn-warning-icon {
+    position: absolute;
+    width: 145px;
+    height: 130px;
+    top: -95px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #990000;
+    clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+}
+
+.slow-conn-warning-icon::before {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    background: linear-gradient(145deg, #ff4545, #cc0000);
+    clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+}
+
+.slow-conn-warning-icon svg {
+    position: relative;
+    z-index: 2;
+    width: 75%;
+    height: 75%;
+    margin-top: 26px;
+}
+
+.slow-conn-alert-heading {
+    background: linear-gradient(135deg, #ffb347, #ff8c00);
+    color: #ffffff;
+    font-size: clamp(20px, 5vw, 28px);
+    font-weight: 900;
+    padding: 58px 15px 22px;
+    border-radius: 18px 18px 0 0;
+    line-height: 1.2;
+}
+
+.slow-conn-alert-content {
+    padding: 25px 14px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+}
+
+.slow-conn-loader {
+    width: 42px;
+    height: 42px;
+    border: 5px solid #dddddd;
+    border-top: 5px solid #ff8c00;
+    border-radius: 50%;
+    animation: slowConnSpin 0.9s linear infinite;
+    flex-shrink: 0;
+}
+
+@keyframes slowConnSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.slow-conn-alert-message {
+    font-size: clamp(16px, 4vw, 22px);
+    font-weight: bold;
+    color: #111111;
+    text-align: left;
+    line-height: 1.4;
 }

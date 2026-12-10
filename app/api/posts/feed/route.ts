@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ensureAllAccountProfilesBackfilled } from "@/lib/supabase/backfill-account-profiles";
 import { Pool } from "pg";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -9,7 +10,45 @@ import { ensurePostAvatarSchema, isMissingPostAvatarSchemaError } from "@/lib/su
 import { ensureProductPostSchema, isMissingProductPostSchemaError } from "@/lib/supabase/ensure-product-post-schema";
 import { ensureServicePostSchema, isMissingServicePostSchemaError } from "@/lib/supabase/ensure-service-post-schema";
 
+function distributePostsRoundRobinByAccount<T extends Record<string, any>>(posts: T[]): T[] {
+  if (!Array.isArray(posts) || posts.length <= 1) return posts;
+
+  const buckets = new Map<string, T[]>();
+  const accountOrder: string[] = [];
+
+  for (const post of posts) {
+    if (!post) continue;
+    const accountKey = String(post.author_id || post.author?.id || post.id || "");
+    if (!buckets.has(accountKey)) {
+      buckets.set(accountKey, []);
+      accountOrder.push(accountKey);
+    }
+    buckets.get(accountKey)!.push(post);
+  }
+
+  const distributed: T[] = [];
+  let round = 0;
+  let remaining = true;
+
+  while (remaining) {
+    remaining = false;
+    for (const accountKey of accountOrder) {
+      const accountPosts = buckets.get(accountKey);
+      if (accountPosts && round < accountPosts.length) {
+        distributed.push(accountPosts[round]);
+        if (round + 1 < accountPosts.length) {
+          remaining = true;
+        }
+      }
+    }
+    round += 1;
+  }
+
+  return distributed;
+}
+
 export async function GET(request: Request) {
+  void ensureAllAccountProfilesBackfilled();
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   const admin = createAdminClient();
@@ -432,8 +471,12 @@ export async function GET(request: Request) {
     ),
   }));
 
+  const responsePosts = feedType === "home"
+    ? distributePostsRoundRobinByAccount(enriched)
+    : enriched;
+
   return NextResponse.json({
     success: true,
-    data: enriched,
+    data: responsePosts,
   });
 }

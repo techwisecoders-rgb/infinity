@@ -1796,6 +1796,18 @@
             return false;
         }
 
+        window.syncPinnedWelcomeVisibility = function () {
+            const card = document.getElementById('homePinnedWelcomeCard');
+            const feed = document.getElementById('socialFeed');
+            if (!card || !feed) return;
+            const spaceHdrOpen = document.getElementById('spaceCategoryHeader')?.style.display === 'flex';
+            const isMatrix = feed.classList.contains('matrix-grid');
+            const typeFiltered = typeof homeHeaderSelectedType !== 'undefined' && homeHeaderSelectedType !== 'all';
+            const hasSearch = typeof homeHeaderSearchQuery !== 'undefined' && Boolean(homeHeaderSearchQuery);
+            const show = (typeof activeView === 'undefined' || activeView === 'home') && !spaceHdrOpen && !isMatrix && !typeFiltered && !hasSearch;
+            card.style.display = show ? 'flex' : 'none';
+        };
+
         window.applyHomeHeaderFilters = function () {
             const feed = document.getElementById('socialFeed');
             if (!feed) return;
@@ -1804,6 +1816,10 @@
             const posts = feed.querySelectorAll('.social-post-card');
             let visibleCount = 0;
             posts.forEach(post => {
+                if (post.dataset.voiImageFeed === 'true' && homeHeaderSelectedType !== 'image') {
+                    post.style.display = 'none';
+                    return;
+                }
                 const matchesType = postCardMatchesType(post, homeHeaderSelectedType);
 
                 let matchesUser = true;
@@ -1844,6 +1860,7 @@
             } else if (emptyEl) {
                 emptyEl.style.display = 'none';
             }
+            if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
         };
 
         function filterFeed(type, element) {
@@ -1933,6 +1950,10 @@
             }
 
             posts.forEach(post => {
+                if (post.dataset.voiImageFeed === 'true' && type !== 'image') {
+                    post.style.display = 'none';
+                    return;
+                }
                 if (type === 'all' || postCardMatchesType(post, type)) {
                     post.style.display = 'flex';
                 } else {
@@ -1942,6 +1963,7 @@
 
             // Bind click listeners for full screen view on matrix grid items
             bindMatrixClickHandlers(feedContainer);
+            if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
 
             window.scrollTo({
                 top: 0,
@@ -2032,6 +2054,7 @@
             socialPage.style.display = 'flex';
             document.getElementById('mainHeader').classList.add('hidden');
             categoryHeader.style.display = 'flex';
+            if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
             if (backBtn) backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> SPACE';
             document.getElementById('spaceCategoryTitle').textContent = title;
             if (categoryHeader) {
@@ -2282,6 +2305,12 @@
         window.closeMarketQueryContactModal = closeMarketQueryContactModal;
 
         function openMarketCategory(type, title, paymentsUnlocked) {
+            if (type === 'to-let' || type === 'free') {
+                if (typeof window.openViewOnlyImagesPage === 'function') {
+                    void window.openViewOnlyImagesPage(type, title || type.toUpperCase());
+                    return;
+                }
+            }
             if (type === 'ads' || type === 'marketing' || type === 'freelancing') {
                 openMarketQueryContactModal(type, title);
                 return;
@@ -2295,21 +2324,28 @@
             const feed = document.getElementById('socialFeed');
             const categoryHeader = document.getElementById('spaceCategoryHeader');
 
+            const spOpenEl = document.getElementById('studentProfilePage');
+            const openedFromStudentInfo = Boolean(
+                (spOpenEl && spOpenEl.style.display !== 'none') ||
+                activeView === 'student' ||
+                activeView === 'student-readonly'
+            );
             activeView = 'home';
             isMarketOpen = false;
             isJobsOpen = false;
-            lastMatrixSource = 'market';
+            lastMatrixSource = openedFromStudentInfo ? 'student-info' : 'market';
             document.getElementById('marketMatrixPage').style.display = 'none';
             const jp = document.getElementById('jobsMatrixPage');
             if (jp) jp.style.display = 'none';
             const backBtn = categoryHeader ? categoryHeader.querySelector('button') : null;
-            if (backBtn) backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> JOBS';
+            if (backBtn) backBtn.innerHTML = openedFromStudentInfo ? '<i class="fa-solid fa-arrow-left"></i> INFO' : '<i class="fa-solid fa-arrow-left"></i> JOBS';
             document.getElementById('userProfilePage').style.display = 'none';
             const _spClose = document.getElementById('studentProfilePage'); if (_spClose) _spClose.style.display = 'none';
             (document.getElementById('personalProfilePage') || { style: {} }).style.display = 'none';
             socialPage.style.display = 'flex';
             document.getElementById('mainHeader').classList.add('hidden');
             categoryHeader.style.display = 'flex';
+            if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
             document.getElementById('spaceCategoryTitle').textContent = title;
             feed.classList.remove('matrix-grid');
 
@@ -2354,6 +2390,7 @@
             socialPage.style.display = 'flex';
             document.getElementById('mainHeader').classList.add('hidden');
             categoryHeader.style.display = 'flex';
+            if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
             if (backBtn) backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> SPACE';
             document.getElementById('spaceCategoryTitle').textContent = 'SUPPORTIVES';
             feed.classList.remove('matrix-grid');
@@ -2485,6 +2522,7 @@
             socialPage.style.display = 'flex';
             document.getElementById('mainHeader').classList.add('hidden');
             categoryHeader.style.display = 'flex';
+            if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
             if (backBtn) backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> SPACE';
             document.getElementById('spaceCategoryTitle').textContent = 'TRENDING';
             feed.classList.remove('matrix-grid');
@@ -2521,7 +2559,18 @@
             document.getElementById('spaceCategoryHeader').style.display = 'none';
             document.getElementById('spaceCategoryEmpty')?.remove();
             document.getElementById('socialMediaPage').style.display = 'none';
-            if (lastMatrixSource === 'jobs') {
+            if (lastMatrixSource === 'student-info') {
+                document.getElementById('marketMatrixPage').style.display = 'none';
+                const jp = document.getElementById('jobsMatrixPage');
+                if (jp) jp.style.display = 'none';
+                isMarketOpen = false;
+                isJobsOpen = false;
+                const sp = document.getElementById('studentProfilePage');
+                if (sp) {
+                    sp.style.display = 'flex';
+                    activeView = sp.dataset?.readonly === 'true' ? 'student-readonly' : 'student';
+                }
+            } else if (lastMatrixSource === 'jobs') {
                 document.getElementById('marketMatrixPage').style.display = 'none';
                 const jp = document.getElementById('jobsMatrixPage');
                 if (jp) jp.style.display = 'flex';
@@ -9241,6 +9290,38 @@
         return card;
     }
 
+    function distributeHomePostsByAccount(posts) {
+        if (!Array.isArray(posts) || posts.length <= 1) return posts;
+        const buckets = new Map();
+        const accountOrder = [];
+        for (const post of posts) {
+            if (!post) continue;
+            const accountKey = String(post.author_id || post.author?.id || post.id || '');
+            if (!buckets.has(accountKey)) {
+                buckets.set(accountKey, []);
+                accountOrder.push(accountKey);
+            }
+            buckets.get(accountKey).push(post);
+        }
+        const distributed = [];
+        let round = 0;
+        let remaining = true;
+        while (remaining) {
+            remaining = false;
+            for (const accountKey of accountOrder) {
+                const accountPosts = buckets.get(accountKey);
+                if (accountPosts && round < accountPosts.length) {
+                    distributed.push(accountPosts[round]);
+                    if (round + 1 < accountPosts.length) {
+                        remaining = true;
+                    }
+                }
+            }
+            round += 1;
+        }
+        return distributed;
+    }
+
     window.buildDbPostCard = buildDbPostCard;
     window.renderDbFeedInto = renderDbFeedInto;
     async function renderDbFeedInto(feedId, feedType, authorId) {
@@ -9260,23 +9341,30 @@
             }
             const json = await res.json();
             if (!json.success || !Array.isArray(json.data)) return;
+            const feedPosts = (feedId === 'socialFeed' && feedType === 'home')
+                ? distributeHomePostsByAccount(json.data)
+                : json.data;
+
             if (feedId === 'socialFeed' && feedType === 'home') {
                 window.__infinityHomeFeedLoaded = true;
-                try { localStorage.setItem('infinityCachedHomeFeedPosts', JSON.stringify(json.data.slice(0, 60))); } catch {}
+                try { localStorage.setItem('infinityCachedHomeFeedPosts', JSON.stringify(feedPosts.slice(0, 60))); } catch {}
                 if (typeof window.preloadWebsiteImages === 'function') {
-                    window.preloadWebsiteImages(json.data);
+                    window.preloadWebsiteImages(feedPosts);
                 }
             }
 
             feedEl.querySelectorAll('.social-post-card[data-db-synced="true"]').forEach(el => el.remove());
             const fragment = document.createDocumentFragment();
-            json.data.forEach(post => {
+            feedPosts.forEach(post => {
                 fragment.appendChild(buildDbPostCard(post));
             });
             feedEl.prepend(fragment);
             if (feedId === 'socialFeed' && feedType === 'home') {
-                indexInfinityHomePosts(json.data);
+                indexInfinityHomePosts(feedPosts);
                 void prefetchAllSiteDataInBackground();
+                if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') {
+                    void window.syncViewOnlyImagesIntoImageFeed();
+                }
             }
             if (typeof window.syncTargetSupportsFromDatabase === 'function') {
                 void window.syncTargetSupportsFromDatabase();
@@ -9321,8 +9409,9 @@
         try {
             const raw = localStorage.getItem('infinityCachedHomeFeedPosts');
             if (!raw) return;
-            const cached = JSON.parse(raw);
-            if (!Array.isArray(cached) || !cached.length) return;
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed) || !parsed.length) return;
+            const cached = distributeHomePostsByAccount(parsed);
             const feedEl = document.getElementById('socialFeed');
             if (!feedEl) return;
             if (feedEl.querySelector('.social-post-card[data-db-synced="true"]')) return;
@@ -9341,10 +9430,101 @@
         ]);
     };
 
+    let initialFeedsBooted = false;
+    let mediaMonitorTimer = null;
+
+    function showSlowConnectionImageLoader() {
+        const ov = document.getElementById('slowConnectionImageLoaderOverlay');
+        if (!ov) return;
+        ov.dataset.dismissed = 'false';
+        ov.style.display = 'flex';
+        ov.classList.remove('slow-conn-hidden');
+    }
+
+    function hideSlowConnectionImageLoader() {
+        const ov = document.getElementById('slowConnectionImageLoaderOverlay');
+        if (!ov || ov.dataset.dismissed === 'true') return;
+        ov.dataset.dismissed = 'true';
+        ov.classList.add('slow-conn-hidden');
+        setTimeout(() => {
+            if (ov.dataset.dismissed === 'true') {
+                ov.style.display = 'none';
+            }
+        }, 300);
+    }
+
+    function hasIncompleteOrBrokenWebsiteMedia() {
+        const imgs = document.querySelectorAll('img');
+        for (let i = 0; i < imgs.length; i++) {
+            const img = imgs[i];
+            if (img.closest('#slowConnectionImageLoaderOverlay')) continue;
+            const rawSrc = (img.getAttribute('src') || '').trim();
+            if (!rawSrc || rawSrc === 'undefined' || rawSrc === 'null' || rawSrc === '#' || rawSrc === 'data:,') continue;
+            if (img.getAttribute('loading') === 'lazy' && img.offsetParent === null) continue;
+            if (!img.complete || img.naturalWidth === 0) {
+                return true;
+            }
+        }
+        const videos = document.querySelectorAll('video');
+        for (let i = 0; i < videos.length; i++) {
+            const vid = videos[i];
+            const rawSrc = (vid.getAttribute('src') || vid.currentSrc || '').trim();
+            if (!rawSrc || rawSrc === 'undefined' || rawSrc === 'null' || rawSrc === '#') continue;
+            if (vid.offsetParent === null && vid.preload === 'none') continue;
+            if (vid.error || vid.readyState < 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function syncGlobalMediaLoaderOverlay() {
+        if (!initialFeedsBooted) {
+            showSlowConnectionImageLoader();
+            return;
+        }
+        if (hasIncompleteOrBrokenWebsiteMedia()) {
+            showSlowConnectionImageLoader();
+        } else {
+            hideSlowConnectionImageLoader();
+        }
+    }
+
+    function scheduleGlobalMediaCheck() {
+        clearTimeout(mediaMonitorTimer);
+        mediaMonitorTimer = setTimeout(syncGlobalMediaLoaderOverlay, 80);
+    }
+
+    function startContinuousWebsiteMediaMonitor() {
+        if (window.__infinityMediaMonitorStarted) return;
+        window.__infinityMediaMonitorStarted = true;
+        document.addEventListener('load', scheduleGlobalMediaCheck, true);
+        document.addEventListener('error', scheduleGlobalMediaCheck, true);
+        document.addEventListener('loadeddata', scheduleGlobalMediaCheck, true);
+        document.addEventListener('loadedmetadata', scheduleGlobalMediaCheck, true);
+        document.addEventListener('canplay', scheduleGlobalMediaCheck, true);
+        if (typeof MutationObserver !== 'undefined' && document.body) {
+            const mo = new MutationObserver(() => scheduleGlobalMediaCheck());
+            mo.observe(document.body, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['src', 'style', 'class']
+            });
+        }
+        setInterval(syncGlobalMediaLoaderOverlay, 1000);
+    }
+
     function bootInfinityFeeds() {
+        startContinuousWebsiteMediaMonitor();
+        showSlowConnectionImageLoader();
         renderCachedHomeFeedImmediately();
         if (typeof window.applyHomeHeaderFilters === 'function') window.applyHomeHeaderFilters();
-        void window.refreshInfinityDatabaseFeeds();
+        Promise.resolve(window.refreshInfinityDatabaseFeeds()).finally(() => {
+            initialFeedsBooted = true;
+            syncGlobalMediaLoaderOverlay();
+        });
+        if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') void window.syncViewOnlyImagesIntoImageFeed();
         fetch('/api/view-only-images?category=library', { credentials: 'include' })
             .then(r => r.ok ? r.json() : null)
             .then(j => {
@@ -10982,6 +11162,8 @@
             overlay.style.display = 'block';
             overlay.scrollTop = 0;
 
+            const _jnCntInit = document.getElementById('jnTotalAccountsCount');
+            if (_jnCntInit) _jnCntInit.textContent = '...';
             listEl.innerHTML = '<div class="jn-empty-state">Loading networks...</div>';
 
             const activeIdentity = getActiveAccountIdentity();
@@ -11018,6 +11200,11 @@
                     );
                     return !(sameOwnerAndType || sameUsername);
                 });
+            }
+
+            const countEl = document.getElementById('jnTotalAccountsCount');
+            if (countEl) {
+                countEl.textContent = networks.length + ' Accounts';
             }
 
             if (networks.length === 0) {
@@ -11193,7 +11380,7 @@
             const listEl = document.getElementById('btMyTeamsList');
             if (!listEl) return;
             if (!teams || teams.length === 0) {
-                listEl.innerHTML = '<div style="color:#888; font-size:13px; padding:12px 0;">No teams yet. Tap + at the top right to build a team.</div>';
+                listEl.innerHTML = '<div style="color:#888; font-size:13px; padding:12px 0;">No connections yet. Tap + at the top right to build a connection</div>';
                 return;
             }
             listEl.innerHTML = '';
@@ -11246,7 +11433,7 @@
             overlay.style.bottom = '65px';
             overlay.style.display = 'flex';
             overlay.scrollTop = 0;
-            listEl.innerHTML = '<div style="color:#888; font-size:13px; padding:8px 0;">Loading your teams...</div>';
+            listEl.innerHTML = '<div style="color:#888; font-size:13px; padding:8px 0;">Loading your connections...</div>';
 
             const teams = await fetchMyTeams();
             cachedOwnedTeams = teams.filter(t => t.is_owner);
@@ -11497,7 +11684,7 @@
 
             overlay.style.display = 'flex';
             overlay.scrollTop = 0;
-            listEl.innerHTML = '<div class="jn-empty-state">Loading teams &amp; join requests...</div>';
+            listEl.innerHTML = '<div class="jn-empty-state">Loading connections &amp; join requests...</div>';
 
             const teams = await fetchMyTeams();
             const pending = teams.filter(t => t.membership_status === 'pending');
@@ -13221,28 +13408,36 @@
         }
     }
 
+    function isStudentProfileReadOnly() {
+        return document.getElementById('studentProfilePage')?.dataset?.readonly === 'true';
+    }
+
     window.setStudentProfileReadOnly = function (isReadOnly) {
         const sp = document.getElementById('studentProfilePage');
         if (!sp) return;
-        sp.classList.toggle('sp-readonly-mode', Boolean(isReadOnly));
-        sp.dataset.readonly = isReadOnly ? 'true' : 'false';
-        if (!isReadOnly) {
+        const ro = Boolean(isReadOnly);
+        sp.classList.toggle('sp-readonly-mode', ro);
+        sp.dataset.readonly = ro ? 'true' : 'false';
+        if (!ro) {
             delete sp.dataset.readonlyAuthorId;
         }
         const aboutEl = document.getElementById('spPostAboutText');
-        if (aboutEl) aboutEl.setAttribute('contenteditable', isReadOnly ? 'false' : 'true');
+        if (aboutEl) {
+            aboutEl.setAttribute('contenteditable', ro ? 'false' : 'true');
+            if (ro) aboutEl.setAttribute('aria-disabled', 'true');
+            else aboutEl.removeAttribute('aria-disabled');
+        }
         sp.querySelectorAll('[data-sp-section-key]').forEach(el => {
-            el.setAttribute('contenteditable', isReadOnly ? 'false' : 'true');
+            el.setAttribute('contenteditable', ro ? 'false' : 'true');
+            if (ro) el.setAttribute('aria-disabled', 'true');
+            else el.removeAttribute('aria-disabled');
         });
-        sp.querySelectorAll('input[data-sp-tag-group]').forEach(inp => {
-            inp.readOnly = Boolean(isReadOnly);
+        sp.querySelectorAll('input, textarea, select').forEach(inp => {
+            inp.disabled = ro;
+            if ('readOnly' in inp) inp.readOnly = ro;
         });
-        const avInput = document.getElementById('spAvatarFileInput');
-        if (avInput) avInput.disabled = Boolean(isReadOnly);
-        const bnInput = document.getElementById('spBannerFileInput');
-        if (bnInput) bnInput.disabled = Boolean(isReadOnly);
         const avLabel = sp.querySelector('label.profile-feed-avatar-wrap');
-        if (avLabel) avLabel.style.pointerEvents = isReadOnly ? 'none' : '';
+        if (avLabel) avLabel.style.pointerEvents = ro ? 'none' : '';
     };
 
     window.closeReadOnlyStudentProfile = function () {
@@ -13522,6 +13717,7 @@
     };
 
     window.handleStudentBannerUpload = async function (input) {
+        if (isStudentProfileReadOnly()) return;
         const file = input?.files?.[0];
         if (!file) return;
         try {
@@ -13542,6 +13738,7 @@
     };
 
     window.handleStudentAvatarUpload = async function (input) {
+        if (isStudentProfileReadOnly()) return;
         const file = input?.files?.[0];
         if (!file) return;
         try {
@@ -13622,6 +13819,7 @@
     };
 
     window.openStudentEditModal = function () {
+        if (isStudentProfileReadOnly()) return;
         const modal = document.getElementById('studentEditModal');
         if (!modal) return;
         const d = cachedStudentProfile || {};
@@ -13679,6 +13877,7 @@
 
 
     window.handleStudentResumeUpload = async function (input) {
+        if (isStudentProfileReadOnly()) return;
         const file = input?.files?.[0];
         if (!file) return;
         try {
@@ -13694,6 +13893,7 @@
     };
 
     window.removeStudentResume = async function () {
+        if (isStudentProfileReadOnly()) return;
         const saved = await saveStudentInfoPostRecord({
             section_key: 'resume',
             title: 'Upload Your Resume',
@@ -13703,6 +13903,7 @@
     };
 
     window.scheduleStudentSectionSave = function (el) {
+        if (isStudentProfileReadOnly()) return;
         if (!el) return;
         if (!getEditableText(el) && el.innerHTML !== '') el.innerHTML = '';
         setStudentCardSaveState(el, 'dirty');
@@ -13717,6 +13918,7 @@
     };
 
     window.saveStudentSectionText = async function (el, options) {
+        if (isStudentProfileReadOnly()) return;
         if (!el) return;
         const key = el.getAttribute('data-sp-section-key');
         if (!key) return;
@@ -13734,6 +13936,7 @@
     };
 
     window.handleStudentSectionImageUpload = async function (input, key) {
+        if (isStudentProfileReadOnly()) return;
         const file = input?.files?.[0];
         if (!file || !key) return;
         try {
@@ -13749,6 +13952,7 @@
     };
 
     window.removeStudentSectionImage = async function (key) {
+        if (isStudentProfileReadOnly()) return;
         if (!key) return;
         const saved = await saveStudentInfoPostRecord({
             section_key: key,
@@ -13765,14 +13969,19 @@
         row.className = 'sp-tag-row';
         row.style.cssText = 'display: flex; align-items: center; gap: 10px; margin-bottom: 8px;';
         row.innerHTML = `<button type="button" onclick="openStudentTagAccountPicker(this, '${groupKey}')" title="Tag an account" style="background: transparent; border: none; color: #fff; font-size: 1.15rem; font-weight: 800; cursor: pointer; padding: 0 2px; line-height: 1;"><i class="fa-solid fa-plus"></i></button><span style="color: rgba(255,255,255,0.65); font-size: 1.05rem; line-height: 1;">∞</span><input type="text" data-sp-tag-group="${groupKey}" placeholder="Search or type username" oninput="onStudentTagInput(this, '${groupKey}')" onblur="setTimeout(() => saveStudentTagGroup('${groupKey}'), 180)" style="flex: 1; max-width: 280px; background: transparent; border: none; border-bottom: 1px solid rgba(255,255,255,0.45); color: #fff; font-size: 0.9rem; padding: 3px 4px; outline: none;" />`;
+        const inp = row.querySelector('input');
+        if (inp && isStudentProfileReadOnly()) {
+            inp.disabled = true;
+            inp.readOnly = true;
+        }
         listEl.appendChild(row);
-        if (!skipFocus) {
-            const inp = row.querySelector('input');
-            if (inp) inp.focus();
+        if (!skipFocus && !isStudentProfileReadOnly() && inp) {
+            inp.focus();
         }
     };
 
     window.saveStudentTagGroup = async function (groupKey, options) {
+        if (isStudentProfileReadOnly()) return;
         clearTimeout(spSaveTimers[groupKey]);
         delete spPendingFlushFns[groupKey];
         const listEl = document.getElementById('spTagList_' + groupKey);
@@ -13858,6 +14067,7 @@
     }
 
     window.openStudentTagAccountPicker = function (btnEl, groupKey) {
+        if (isStudentProfileReadOnly()) return;
         const row = btnEl?.closest('.sp-tag-row');
         const targetInp = row ? row.querySelector('input[data-sp-tag-group]') : null;
         window.closeStudentTagPicker();
@@ -14097,10 +14307,171 @@
         }
     };
 
+    let pgActiveTeamsTab = 'create';
+    let pgCachedTeams = [];
+
+    function normalizePlaygroundUsername(val) {
+        return String(val || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim().toLowerCase();
+    }
+
+    function getActivePlaygroundAccount() {
+        try {
+            if (typeof activeAuthUser !== 'undefined' && activeAuthUser && activeAuthUser.profile && activeAuthUser.profile.id) {
+                const t = String(activeAuthUser.profile.account_type || 'personal').toLowerCase();
+                return {
+                    id: String(activeAuthUser.profile.id).trim(),
+                    accountType: ['personal', 'student', 'creator', 'business'].includes(t) ? t : 'personal',
+                    username: normalizePlaygroundUsername(activeAuthUser.profile.username || activeAuthUser.username || ''),
+                };
+            }
+            const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+            if (ud && ud.profile && ud.profile.id) {
+                const t = String(ud.profile.account_type || 'personal').toLowerCase();
+                return {
+                    id: String(ud.profile.id).trim(),
+                    accountType: ['personal', 'student', 'creator', 'business'].includes(t) ? t : 'personal',
+                    username: normalizePlaygroundUsername(ud.profile.username || ud.username || ''),
+                };
+            }
+            const sessions = JSON.parse(localStorage.getItem('infinityAccountSessions') || '{}') || {};
+            for (const key of ['personal', 'student', 'creator', 'business']) {
+                const sess = sessions[key];
+                if (sess && sess.profile && sess.profile.id) {
+                    const t = String(sess.profile.account_type || key).toLowerCase();
+                    return {
+                        id: String(sess.profile.id).trim(),
+                        accountType: ['personal', 'student', 'creator', 'business'].includes(t) ? t : 'personal',
+                        username: normalizePlaygroundUsername(sess.profile.username || sess.username || ''),
+                    };
+                }
+            }
+        } catch {}
+        return { id: '', accountType: 'personal', username: '' };
+    }
+
+    function isCurrentUserInPlaygroundTeam(team, acct) {
+        if (!team || !acct) return false;
+        const creatorId = String(team.creator_id || '').trim();
+        if (acct.id && creatorId && creatorId === acct.id) return true;
+        const tagged = Array.isArray(team.tagged_members) ? team.tagged_members : [];
+        return tagged.some(m => {
+            if (!m) return false;
+            const mid = String(m.id || '').trim();
+            if (acct.id && mid && mid === acct.id) return true;
+            const mun = normalizePlaygroundUsername(m.username || '');
+            if (acct.username && mun && mun === acct.username) return true;
+            return false;
+        });
+    }
+
+    function renderPlaygroundTeamsInto(listEl, teams, emptyMsg) {
+        if (!listEl) return;
+        if (!Array.isArray(teams) || !teams.length) {
+            listEl.innerHTML = `<div style="padding:12px 0;color:#64748b;font-size:0.86rem;">${escapeHtml(emptyMsg || 'No teams found.')}</div>`;
+            return;
+        }
+        listEl.innerHTML = '';
+        teams.forEach(team => {
+            const gLabel = PG_GAME_LABELS[team.game] || team.game || 'Game';
+            const tagged = Array.isArray(team.tagged_members) ? team.tagged_members : [];
+            const taggedStr = tagged.map(m => '@' + String(m.username || m.displayName || '').replace(/^@+/, '')).filter(Boolean).join(', ');
+            const creatorName = String(team.creator_display_name || '').trim();
+            const creatorUn = String(team.creator_username || '').replace(/^@+/, '').trim();
+            const creatorLabel = creatorName && creatorUn
+                ? `${creatorName} (@${creatorUn})`
+                : (creatorUn ? `@${creatorUn}` : creatorName);
+            const card = document.createElement('div');
+            card.style.cssText = 'padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;';
+            card.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                    <strong style="font-size:0.95rem;color:#0f172a;">${escapeHtml(team.team_name || '')}</strong>
+                    <span style="font-size:0.75rem;font-weight:700;color:#6d28d9;background:#ede9fe;padding:3px 8px;border-radius:999px;">${escapeHtml(gLabel)} • ${Number(team.required_members || 1)}</span>
+                </div>
+                ${creatorLabel ? `<div style="font-size:0.78rem;color:#475569;margin-bottom:4px;font-weight:600;">By ${escapeHtml(creatorLabel)}</div>` : ''}
+                ${team.description ? `<div style="font-size:0.84rem;color:#334155;margin-bottom:4px;white-space:pre-wrap;">${escapeHtml(team.description)}</div>` : ''}
+                ${taggedStr ? `<div style="font-size:0.8rem;color:#6d28d9;font-weight:600;">Tagged: ${escapeHtml(taggedStr)}</div>` : ''}
+            `;
+            listEl.appendChild(card);
+        });
+    }
+
+    function renderActivePlaygroundTabList() {
+        const tabListEl = document.getElementById('pgTabTeamsList');
+        const titleEl = document.getElementById('pgTabViewTitle');
+        if (!tabListEl) return;
+        const acct = getActivePlaygroundAccount();
+        if (pgActiveTeamsTab === 'my') {
+            if (titleEl) titleEl.textContent = 'MY TEAMS';
+            const myTeams = pgCachedTeams.filter(t => isCurrentUserInPlaygroundTeam(t, acct));
+            renderPlaygroundTeamsInto(tabListEl, myTeams, 'You are not in any teams yet.');
+        } else if (pgActiveTeamsTab === 'other') {
+            if (titleEl) titleEl.textContent = 'OTHER TEAMS';
+            const otherTeams = pgCachedTeams.filter(t => !isCurrentUserInPlaygroundTeam(t, acct));
+            renderPlaygroundTeamsInto(tabListEl, otherTeams, 'No other teams formed yet.');
+        }
+    }
+
+    window.switchPlaygroundTeamsTab = function (mode) {
+        const nextMode = (mode === pgActiveTeamsTab && mode !== 'create') ? 'create' : (mode || 'create');
+        pgActiveTeamsTab = nextMode;
+
+        const createWrap = document.getElementById('pgCreateFormWrap');
+        const tabView = document.getElementById('pgTeamsTabView');
+        const myBtn = document.getElementById('pgTabMyTeamsBtn');
+        const otherBtn = document.getElementById('pgTabOtherTeamsBtn');
+
+        if (myBtn) {
+            myBtn.style.background = nextMode === 'my' ? '#09444c' : '#05282e';
+            myBtn.style.color = nextMode === 'my' ? '#00ffcc' : '#ffffff';
+            myBtn.style.boxShadow = nextMode === 'my' ? 'inset 0 -3px 0 #00f0ff' : 'none';
+        }
+        if (otherBtn) {
+            otherBtn.style.background = nextMode === 'other' ? '#09444c' : '#05282e';
+            otherBtn.style.color = nextMode === 'other' ? '#00ffcc' : '#ffffff';
+            otherBtn.style.boxShadow = nextMode === 'other' ? 'inset 0 -3px 0 #00f0ff' : 'none';
+        }
+
+        if (nextMode === 'create') {
+            if (createWrap) createWrap.style.display = 'block';
+            if (tabView) tabView.style.display = 'none';
+        } else {
+            if (createWrap) createWrap.style.display = 'none';
+            if (tabView) tabView.style.display = 'block';
+            renderActivePlaygroundTabList();
+        }
+    };
+
+    window.loadPlaygroundTeams = async function () {
+        const listEl = document.getElementById('pgSavedTeamsList');
+        const tabListEl = document.getElementById('pgTabTeamsList');
+        if (listEl) listEl.innerHTML = '<div style="padding:8px 0;color:#64748b;font-size:0.85rem;">Loading teams...</div>';
+        if (tabListEl && pgActiveTeamsTab !== 'create') {
+            tabListEl.innerHTML = '<div style="padding:8px 0;color:#64748b;font-size:0.85rem;">Loading teams...</div>';
+        }
+        try {
+            const res = await fetch('/api/playground', { credentials: 'include', cache: 'no-store' });
+            const json = await res.json().catch(() => ({}));
+            pgCachedTeams = Array.isArray(json?.data) ? json.data : [];
+            if (listEl) {
+                renderPlaygroundTeamsInto(listEl, pgCachedTeams, 'No teams created yet.');
+            }
+            if (pgActiveTeamsTab === 'my' || pgActiveTeamsTab === 'other') {
+                renderActivePlaygroundTabList();
+            }
+        } catch {
+            if (listEl) listEl.innerHTML = '<div style="padding:8px 0;color:#ef4444;font-size:0.85rem;">Failed to load teams.</div>';
+            if (tabListEl && pgActiveTeamsTab !== 'create') {
+                tabListEl.innerHTML = '<div style="padding:8px 0;color:#ef4444;font-size:0.85rem;">Failed to load teams.</div>';
+            }
+        }
+    };
+
     window.openPlaygroundTeamPage = function () {
         const page = document.getElementById('playgroundTeamPage');
         if (!page) return;
         pgTaggedMembers = {};
+        pgActiveTeamsTab = 'create';
+        window.switchPlaygroundTeamsTab('create');
         const sel = document.getElementById('pgGameSelect');
         if (sel) {
             sel.value = 'cricket';
@@ -14110,6 +14481,7 @@
         if (searchEl) searchEl.value = '';
         page.style.display = 'block';
         window.searchPlaygroundMembers('');
+        void window.loadPlaygroundTeams();
     };
 
     window.closePlaygroundTeamPage = function () {
@@ -14139,9 +14511,10 @@
             if (!listEl) return;
             listEl.innerHTML = '<div style="padding:10px;color:#64748b;font-size:0.86rem;">Searching members...</div>';
             try {
-                const res = await fetch('/api/teams/search-users?q=' + encodeURIComponent(query || ''), { credentials: 'include' });
+                const activeAcct = getActivePlaygroundAccount();
+                const res = await fetch('/api/teams/search-users?q=' + encodeURIComponent(query || '') + '&account_type=' + encodeURIComponent(activeAcct.accountType), { credentials: 'include' });
                 const json = await res.json().catch(() => ({}));
-                const users = Array.isArray(json?.data) ? json.data.slice(0, 15) : [];
+                const users = Array.isArray(json?.data) ? json.data : [];
                 if (!users.length) {
                     listEl.innerHTML = '<div style="padding:10px;color:#64748b;font-size:0.86rem;">No matching members found.</div>';
                     return;
@@ -14197,28 +14570,36 @@
             btn.textContent = 'Creating...';
         }
         try {
-            const uid = getActiveStudentUserId();
-            const content = `⚡ ${gameName} Team: ${teamName}\nRequired Team Members: ${reqMembers}${desc ? '\n' + desc : ''}${tagged ? '\nTagged Members: ' + tagged : ''}`;
-            const res = await fetch('/api/posts', {
+            const activeAcct = getActivePlaygroundAccount();
+            const res = await fetch('/api/playground', {
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    type: 'text',
-                    types: ['text'],
-                    content,
-                    visibility: 'public',
-                    author_id: uid || undefined,
+                    creator_id: activeAcct.id || null,
+                    account_type: activeAcct.accountType,
+                    game,
+                    team_name: teamName,
+                    required_members: Number(reqMembers) || 1,
+                    description: desc,
+                    tagged_members: Object.values(pgTaggedMembers),
                 }),
             });
-            if (res.ok) {
+            const json = await res.json().catch(() => ({}));
+            if (res.ok && json?.success) {
+                const nameInp = document.getElementById('pgTeamNameInput');
+                const descInp = document.getElementById('pgDescriptionInput');
+                if (nameInp) nameInp.value = '';
+                if (descInp) descInp.value = '';
+                pgTaggedMembers = {};
                 if (typeof window.renderDbFeedInto === 'function') {
                     void window.renderDbFeedInto('socialFeed', 'home');
                     void window.renderDbFeedInto('spPostsFeed', 'mine');
                 }
-                window.closePlaygroundTeamPage();
+                await window.loadPlaygroundTeams();
+                window.searchPlaygroundMembers('');
             } else {
-                alert('Could not create team. Please make sure you are signed in.');
+                alert(json?.error?.message || 'Could not create team. Please try again.');
             }
         } catch {
             alert('Network error creating team.');
@@ -14247,10 +14628,57 @@
         if (page) page.style.display = 'none';
     };
 
+    window.syncViewOnlyImagesIntoImageFeed = async function () {
+        const feedEl = document.getElementById('socialFeed');
+        if (!feedEl) return;
+        const categories = ['library', 'to-let', 'free'];
+        try {
+            const results = await Promise.all(
+                categories.map(cat =>
+                    fetch('/api/view-only-images?category=' + encodeURIComponent(cat), {
+                        credentials: 'include',
+                        cache: 'no-store',
+                    })
+                        .then(r => (r.ok ? r.json() : null))
+                        .then(j => (Array.isArray(j?.data) ? j.data : []))
+                        .catch(() => [])
+                )
+            );
+            const allRows = results.flat().filter(r => r && r.image_url);
+            allRows.sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
+
+            feedEl.querySelectorAll('.social-post-card[data-voi-image-feed="true"]').forEach(el => el.remove());
+            const isImageMode = feedEl.classList.contains('matrix-grid') && document.getElementById('imageHeaderIcon')?.style.display === 'block';
+            const frag = document.createDocumentFragment();
+            allRows.forEach(row => {
+                const card = document.createElement('div');
+                card.className = 'social-post-card';
+                card.dataset.type = 'image';
+                card.dataset.types = 'image';
+                card.dataset.voiImageFeed = 'true';
+                card.dataset.postId = 'voi-' + String(row.id || Math.random().toString(36).slice(2));
+                card.style.display = isImageMode ? 'flex' : 'none';
+                card.innerHTML =
+                    '<div class="post-header">' +
+                        '<div class="post-avatar"><img src="/default-avatar.png" alt="INFINITY" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;"></div>' +
+                        '<div class="post-author-info"><h4>' + String(row.category || 'library').toUpperCase() + '</h4><span>' + new Date(row.created_at || Date.now()).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase() + '</span></div>' +
+                    '</div>' +
+                    '<div class="post-media-container"><img src="' + String(row.image_url).replace(/"/g, '&quot;') + '" alt="Image" loading="lazy"></div>';
+                frag.appendChild(card);
+            });
+            feedEl.appendChild(frag);
+        } catch {}
+    };
+
     window.loadViewOnlyImages = async function (category) {
         const grid = document.getElementById('voiImagesGrid');
         const emptyEl = document.getElementById('voiEmptyState');
         if (!grid) return;
+        const cat = String(category || 'library').trim().toLowerCase() || 'library';
+        const isNineSixteenFeed = (cat === 'to-let' || cat === 'free');
+        grid.style.gridTemplateColumns = isNineSixteenFeed ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)';
+        grid.style.gap = isNineSixteenFeed ? '2px' : '10px';
+        grid.style.padding = isNineSixteenFeed ? '2px' : '12px';
         grid.innerHTML = '';
         if (emptyEl) {
             emptyEl.textContent = 'Loading...';
@@ -14277,7 +14705,7 @@
                 card.className = 'voi-image-card';
                 card.dataset.voiCategory = String(row.category || category || 'library').toLowerCase();
                 card.dataset.voiFileUrl = row.file_url ? String(row.file_url) : '';
-                card.style.cssText = 'position:relative;width:100%;aspect-ratio:9/16;border-radius:12px;overflow:hidden;border:1px solid rgba(0,240,255,0.28);background:#0a0e16;cursor:pointer;';
+                card.style.cssText = isNineSixteenFeed ? 'position:relative;width:100%;aspect-ratio:9/16;border-radius:0;overflow:hidden;border:none;background:#050508;cursor:pointer;' : 'position:relative;width:100%;aspect-ratio:9/16;border-radius:12px;overflow:hidden;border:1px solid rgba(0,240,255,0.28);background:#0a0e16;cursor:pointer;';
                 const img = document.createElement('img');
                 img.src = row.image_url;
                 img.alt = 'View-only image';
@@ -14385,6 +14813,9 @@
             if (res.ok) {
                 window.closeViewOnlyUploadModal();
                 await window.loadViewOnlyImages(voiActiveCategory || 'library');
+                if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') {
+                    void window.syncViewOnlyImagesIntoImageFeed();
+                }
             } else {
                 alert('Failed to save uploaded images to database.');
             }
@@ -14455,6 +14886,8 @@
     }
 
     window.openStudentQuestionsPage = async function () {
+        const spBar = document.getElementById('spCarouselFooterBar');
+        if (spBar) spBar.style.display = 'none';
         const page = document.getElementById('studentQuestionsPage');
         if (page) page.style.display = 'block';
         const ff = document.querySelector('.fixed-footer');
@@ -14466,6 +14899,8 @@
     window.closeStudentQuestionsPage = function () {
         const page = document.getElementById('studentQuestionsPage');
         if (page) page.style.display = 'none';
+        const spBar = document.getElementById('spCarouselFooterBar');
+        if (spBar) spBar.style.display = 'flex';
     };
 
     window.renderStudentQuestionCarouselDots = function () {

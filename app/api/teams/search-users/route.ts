@@ -19,6 +19,10 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const rawQuery = String(url.searchParams.get("q") ?? "").trim().replace(/^(?:♾️|♾|∞|@)+/u, "");
   const viewerId = String(url.searchParams.get("viewer_id") ?? "").trim();
+  const rawAccountType = String(url.searchParams.get("account_type") ?? "").trim().toLowerCase();
+  const accountTypeFilter = ["personal", "student", "creator", "business"].includes(rawAccountType)
+    ? rawAccountType
+    : "";
 
   const admin = createAdminClient();
   const safe = rawQuery.replace(/[%_\\]/g, "");
@@ -28,8 +32,11 @@ export async function GET(request: Request) {
     .from("profiles")
     .select("id, username, display_name, avatar_url, account_type")
     .order("username", { ascending: true })
-    .limit(50);
+    .limit(accountTypeFilter ? 200 : 50);
 
+  if (accountTypeFilter) {
+    profQuery = profQuery.eq("account_type", accountTypeFilter);
+  }
   if (flexPattern) {
     profQuery = profQuery.or(`username.ilike.%${flexPattern}%,display_name.ilike.%${flexPattern}%`);
   }
@@ -124,7 +131,7 @@ export async function GET(request: Request) {
   }
 
   const filtered = Array.from(profileMap.values())
-    .filter((p: any) => p && (!viewerId || String(p.id) !== viewerId))
+    .filter((p: any) => p && (!viewerId || String(p.id) !== viewerId) && (!accountTypeFilter || String(p.account_type || "personal").toLowerCase() === accountTypeFilter))
     .map((p: any) => {
       const uid = String(p.id);
       const uname = String(p.username || "").replace(/^(?:♾️|♾|∞|@)+/u, "");

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
 import { ensureStudentSchema } from "@/lib/supabase/ensure-student-schema";
+import { ensureUsersProfileSchema } from "@/lib/supabase/ensure-users-profile-schema";
 import { ensureUserNetwork } from "@/lib/supabase/ensure-user-network";
 import { z } from "zod";
 import { saveUserPasswordHash } from "@/lib/auth/password";
@@ -333,17 +334,57 @@ export async function POST(request: Request) {
 
     if (profile) {
       await ensureUserNetwork(adminClient, profile).catch(() => null);
+      const resolvedName = profile.display_name || requestedDisplayName || emailName;
       if (profile.account_type === "student") {
         try {
           await ensureStudentSchema();
           await adminClient
             .from("student_profiles")
             .upsert(
-              { user_id: user.id, name: profile.display_name || requestedDisplayName || emailName },
+              { user_id: user.id, name: resolvedName },
               { onConflict: "user_id", ignoreDuplicates: true },
             );
         } catch (studentInitErr) {
           console.warn("Student profile init skipped:", studentInitErr);
+        }
+      } else if (profile.account_type === "creator") {
+        try {
+          await adminClient
+            .from("worker_profiles")
+            .upsert(
+              { user_id: user.id, name: resolvedName },
+              { onConflict: "user_id", ignoreDuplicates: true },
+            );
+        } catch (workerInitErr) {
+          console.warn("Worker profile init skipped:", workerInitErr);
+        }
+      } else if (profile.account_type === "business") {
+        try {
+          await adminClient
+            .from("business_profiles")
+            .upsert(
+              { user_id: user.id, business_name: resolvedName },
+              { onConflict: "user_id", ignoreDuplicates: true },
+            );
+        } catch (bizInitErr) {
+          console.warn("Business profile init skipped:", bizInitErr);
+        }
+      } else if (profile.account_type === "personal") {
+        try {
+          await ensureUsersProfileSchema();
+          await adminClient
+            .from("users_profile")
+            .upsert(
+              {
+                user_id: user.id,
+                display_name: resolvedName,
+                username: profile.username || requestedUsername || generatedUsername,
+                email,
+              },
+              { onConflict: "user_id", ignoreDuplicates: true },
+            );
+        } catch (personalInitErr) {
+          console.warn("Personal users_profile init skipped:", personalInitErr);
         }
       }
     }
