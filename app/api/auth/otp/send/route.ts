@@ -3,11 +3,12 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
 import { ensureStudentSchema } from "@/lib/supabase/ensure-student-schema";
+import { ensureWorkerSchema } from "@/lib/supabase/ensure-worker-schema";
 import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
 import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } from "@/lib/auth/account-lookup";
 import { z } from "zod";
 import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
-import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
+import { dispatchEmailOtp } from "@/lib/auth/otp-mailer";
 
 const sendOtpSchema = z.object({
   email: z.string().email("Enter a valid email address.").transform((value) => value.trim().toLowerCase()),
@@ -37,6 +38,8 @@ export async function POST(request: Request) {
     if (account_type === "student") {
       await ensureStudentAccountTypeSchema();
       await ensureStudentSchema();
+    } else if (account_type === "creator") {
+      await ensureWorkerSchema();
     }
     await ensureAccountEmailUniquenessSchema();
 
@@ -116,71 +119,39 @@ export async function POST(request: Request) {
       }
     }
 
-    if (isSmtpConfigured()) {
-      let expiresInSeconds = 600;
-      let otpSent = true;
-      try {
-        const res = await sendEmailOtp(email, mode);
-        expiresInSeconds = res.expiresInSeconds;
-      } catch (smtpErr) {
-        otpSent = false;
-        console.warn("Send OTP email failed (default OTP fallback available):", smtpErr);
-      }
-      return NextResponse.json({
-        success: true,
-        message: otpSent
-          ? `A 6-digit verification code has been sent to ${email}. Check your inbox (and spam folder).`
-          : `Enter the 6-digit verification code to continue.`,
-        data: { email, account_type, expires_in: expiresInSeconds },
-      });
-    }
-
-    const { data: existingPrimaryAuthId } = await admin.rpc("get_auth_user_id_by_email", { p_email: email });
     const supabase = await createClient();
-    const { error } = await supabase.auth.signInWithOtp({
+    const dispatch = await dispatchEmailOtp({
       email,
-      options: {
-        // Do not silently create or overwrite an existing auth user when another account type already uses this email.
-        shouldCreateUser: mode === "register" && !existingPrimaryAuthId,
-        ...(mode === "register" && !existingPrimaryAuthId
-          ? {
-              data: {
-                account_type,
-                display_name,
-                username,
-                real_email: email,
-              },
-            }
-          : {}),
-      },
+      mode,
+      account_type,
+      display_name,
+      username,
+      admin,
+      supabase,
     });
 
-    if (error) {
-      console.error("Supabase OTP send error:", error.message);
-      const normalizedMessage = error.message.toLowerCase();
-      const isMissingLoginAccount = mode === "login" && (
-        normalizedMessage.includes("user not found") ||
-        normalizedMessage.includes("no user") ||
-        normalizedMessage.includes("not registered")
-      );
+    if (!dispatch.sent) {
       return NextResponse.json(
         {
           success: false,
           error: {
-            code: isMissingLoginAccount ? "ACCOUNT_NOT_FOUND" : "OTP_SEND_FAILED",
-            message: isMissingLoginAccount
-              ? "No account was found for this email. Switch to Create account to register."
-              : error.message || "Could not send the verification code. Please try again.",
+            code: dispatch.errorCode || "OTP_SEND_FAILED",
+            message: dispatch.errorMessage || "Could not send the verification code. Please try again.",
           },
         },
-        { status: isMissingLoginAccount ? 404 : 500 },
+        { status: dispatch.httpStatus || 502 },
       );
     }
 
     return NextResponse.json({
       success: true,
       message: `A 6-digit verification code has been sent to ${email}. Check your inbox (and spam folder).`,
-      data: { email, account_type, expires_in: 600 },
+      data: {
+        email,
+        account_type,
+        expires_in: dispatch.expiresInSeconds,
+        provider: dispatch.provider,
+      },
     });
   } catch (error) {
     console.error("Send OTP error:", error);
