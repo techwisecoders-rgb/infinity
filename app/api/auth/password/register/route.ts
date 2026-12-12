@@ -3,6 +3,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
+import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
+import { findProfileByEmailAndType, getAccountTypeLabel } from "@/lib/auth/account-lookup";
 import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
 
@@ -33,6 +35,8 @@ export async function POST(request: Request) {
     if (account_type === "student") {
       await ensureStudentAccountTypeSchema();
     }
+    await ensureAccountEmailUniquenessSchema();
+
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
       return apiError("Server setup is incomplete: the Supabase service role key is missing.", 500, "AUTH_SERVER_CONFIG");
     }
@@ -55,10 +59,19 @@ export async function POST(request: Request) {
       return apiError("That username is already taken. Choose another username.", 409, "USERNAME_TAKEN");
     }
 
-    // Prevent overwriting an already-confirmed account during registration.
-    const { data: alreadyRegistered, error: emailCheckError } = await admin.rpc("is_email_registered", { p_email: email });
-    if (!emailCheckError && alreadyRegistered === true) {
-      return apiError("An account with this email already exists. Sign in instead.", 409, "EMAIL_ALREADY_REGISTERED");
+    // One email = one account per account type, while allowing the same email across different account types.
+    const existingForType = await findProfileByEmailAndType(admin, email, account_type);
+    if (existingForType) {
+      const { data: authUserRes } = await admin.auth.admin.getUserById(existingForType.id);
+      const isConfirmed = Boolean(authUserRes?.user?.email_confirmed_at || existingForType.username);
+      if (isConfirmed) {
+        const label = getAccountTypeLabel(account_type);
+        return apiError(
+          `A ${label} account with this email already exists. Sign in instead or choose a different account type.`,
+          409,
+          "EMAIL_ALREADY_REGISTERED",
+        );
+      }
     }
 
     if (isSmtpConfigured()) {
@@ -86,17 +99,22 @@ export async function POST(request: Request) {
       });
     }
 
+    // If the real email already exists in auth.users for another account type, avoid mutating its metadata.
+    const { data: existingPrimaryAuthId } = await admin.rpc("get_auth_user_id_by_email", { p_email: email });
     const supabase = await createClient();
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: {
-        shouldCreateUser: true,
-        data: {
-          account_type,
-          display_name,
-          username,
-        },
-      },
+      options: existingPrimaryAuthId
+        ? { shouldCreateUser: false }
+        : {
+            shouldCreateUser: true,
+            data: {
+              account_type,
+              display_name,
+              username,
+              real_email: email,
+            },
+          },
     });
 
     if (error) {

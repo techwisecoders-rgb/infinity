@@ -1,0 +1,73 @@
+-- 062_email_per_account_type.sql
+-- Allow the same email address to register once per account_type
+-- (personal = User, student = Student, creator = Work, business = Business),
+-- while enforcing uniqueness for (lower(email), account_type).
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS email TEXT;
+
+-- Backfill profiles.email from auth.users (preferring raw_user_meta_data.real_email).
+UPDATE public.profiles p
+SET email = lower(trim(COALESCE(u.raw_user_meta_data ->> 'real_email', u.email)))
+FROM auth.users u
+WHERE p.id = u.id
+  AND (p.email IS NULL OR trim(p.email) = '')
+  AND COALESCE(u.raw_user_meta_data ->> 'real_email', u.email) IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_email
+  ON public.profiles (lower(email))
+  WHERE email IS NOT NULL AND trim(email) <> '';
+
+CREATE UNIQUE INDEX IF NOT EXISTS profiles_email_account_type_uidx
+  ON public.profiles (lower(email), account_type)
+  WHERE email IS NOT NULL AND trim(email) <> '';
+
+-- Keep handle_new_user() in sync so newly created auth users populate profiles.email.
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  selected_account_type public.account_type := 'personal'::public.account_type;
+  resolved_email TEXT := lower(trim(COALESCE(NEW.raw_user_meta_data ->> 'real_email', NEW.email)));
+BEGIN
+  BEGIN
+    selected_account_type := COALESCE(
+      (NEW.raw_user_meta_data ->> 'account_type')::public.account_type,
+      'personal'::public.account_type
+    );
+  EXCEPTION
+    WHEN invalid_text_representation THEN
+      selected_account_type := 'personal'::public.account_type;
+  END;
+
+  BEGIN
+    INSERT INTO public.profiles (id, account_type, email)
+    VALUES (NEW.id, selected_account_type, resolved_email)
+    ON CONFLICT (id) DO UPDATE
+      SET email = COALESCE(NULLIF(trim(public.profiles.email), ''), EXCLUDED.email);
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'Could not initialize profile for auth user %: %', NEW.id, SQLERRM;
+  END;
+
+  BEGIN
+    INSERT INTO public.user_settings (user_id)
+    VALUES (NEW.id)
+    ON CONFLICT (user_id) DO NOTHING;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'Could not initialize user_settings for auth user %: %', NEW.id, SQLERRM;
+  END;
+
+  BEGIN
+    INSERT INTO public.user_privacy_settings (user_id)
+    VALUES (NEW.id)
+    ON CONFLICT (user_id) DO NOTHING;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'Could not initialize user_privacy_settings for auth user %: %', NEW.id, SQLERRM;
+  END;
+
+  RETURN NEW;
+END;
+$$;

@@ -27,12 +27,17 @@ export async function GET() {
     );
   }
 
+  const resolvedEmail =
+    (profile as { email?: string | null } | null)?.email ||
+    (user.user_metadata?.real_email as string | undefined) ||
+    user.email;
+
   return NextResponse.json({
     success: true,
     data: {
       user: {
         id: user.id,
-        email: user.email,
+        email: resolvedEmail,
         email_confirmed_at: user.email_confirmed_at,
         created_at: user.created_at,
         last_sign_in_at: user.last_sign_in_at,

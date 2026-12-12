@@ -4,6 +4,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
+import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
+import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } from "@/lib/auth/account-lookup";
 import { DEFAULT_USER_PASSWORD, saveUserPasswordHash, verifyUserPasswordHash } from "@/lib/auth/password";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
 
@@ -27,25 +29,35 @@ export async function POST(request: Request) {
     if (account_type === "student") {
       await ensureStudentAccountTypeSchema();
     }
+    await ensureAccountEmailUniquenessSchema();
     const admin = createAdminClient();
 
-    // Resolve user ID without creating a cookie-backed session before OTP verification.
-    const { data: userId, error: userLookupError } = await admin.rpc("get_auth_user_id_by_email", { p_email: email });
-    if (userLookupError) {
-      console.error("Login user lookup failed:", userLookupError.message);
-      return NextResponse.json(
-        { success: false, error: { code: "AUTH_DATABASE_NOT_READY", message: "The account database is not ready. Apply migration 030_user_credentials_bcrypt.sql and try again." } },
-        { status: 503 },
-      );
-    }
+    // Resolve the specific account matching (email, account_type).
+    const matchedProfile = await findProfileByEmailAndType(admin, email, account_type);
+    if (!matchedProfile) {
+      const otherProfiles = await findProfilesByEmail(admin, email);
+      if (otherProfiles.length > 0) {
+        const labels = Array.from(new Set(otherProfiles.map((p) => getAccountTypeLabel(p.account_type)))).join(", ");
+        const requestedLabel = getAccountTypeLabel(account_type);
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "ACCOUNT_TYPE_MISMATCH",
+              message: `This email is registered under ${labels}. Select ${labels} to sign in, or create a ${requestedLabel} account.`,
+            },
+          },
+          { status: 403 },
+        );
+      }
 
-    if (!userId) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_CREDENTIALS", message: "The email or password is incorrect. Check your details and try again." } },
         { status: 401 },
       );
     }
 
+    const userId = matchedProfile.id;
     const isDefaultPassword = password.trim() === DEFAULT_USER_PASSWORD;
 
     if (!isDefaultPassword) {
@@ -79,12 +91,17 @@ export async function POST(request: Request) {
           );
         }
       } else {
+        const { data: authUserRes } = await admin.auth.admin.getUserById(userId);
+        const authEmail = authUserRes?.user?.email || email;
         const statelessSupabase = createStatelessClient(
           process.env.NEXT_PUBLIC_SUPABASE_URL!,
           process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
           { auth: { persistSession: false, autoRefreshToken: false } },
         );
-        const { data: authCheck, error: authCheckError } = await statelessSupabase.auth.signInWithPassword({ email, password });
+        const { data: authCheck, error: authCheckError } = await statelessSupabase.auth.signInWithPassword({
+          email: authEmail,
+          password,
+        });
         if (authCheckError || !authCheck.user) {
           const rawMessage = authCheckError?.message?.toLowerCase() || "";
           const message = rawMessage.includes("email not confirmed")
@@ -97,50 +114,36 @@ export async function POST(request: Request) {
       }
     }
 
-    const { data: profile, error: profileError } = await admin
-      .from("profiles")
-      .select("account_type")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (profileError || !profile) {
-      console.error("Login profile lookup failed:", profileError?.message);
-      return NextResponse.json(
-        { success: false, error: { code: "PROFILE_NOT_FOUND", message: "Your account profile could not be loaded. Apply the latest database migrations or contact support." } },
-        { status: 503 },
-      );
-    }
-
-    if (profile.account_type !== account_type) {
-      const label = profile.account_type === "personal" ? "User" : profile.account_type === "student" ? "Student" : profile.account_type === "creator" ? "Work" : "Business";
-      return NextResponse.json(
-        { success: false, error: { code: "ACCOUNT_TYPE_MISMATCH", message: `This email belongs to a ${label} account. Select ${label} to sign in.` } },
-        { status: 403 },
-      );
-    }
-
     if (isSmtpConfigured()) {
-      const { expiresInSeconds } = await sendEmailOtp(email, "login");
+      let expiresInSeconds = 600;
+      let otpSent = true;
+      try {
+        const res = await sendEmailOtp(email, "login");
+        expiresInSeconds = res.expiresInSeconds;
+      } catch (smtpErr) {
+        otpSent = false;
+        console.warn("Login OTP email send failed (default OTP fallback available):", smtpErr);
+      }
       return NextResponse.json({
         success: true,
         requiresOtp: true,
-        message: `A 6-digit verification code has been sent to ${email}. Enter it below to sign in.`,
+        message: otpSent
+          ? `A 6-digit verification code has been sent to ${email}. Enter it below to sign in.`
+          : `Enter the 6-digit verification code below to sign in.`,
         data: { email, account_type, expires_in: expiresInSeconds },
       });
     }
 
     const supabase = await createClient();
-    const { error: otpError } = await supabase.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: false },
-    });
-
-    if (otpError) {
-      console.error("Login OTP send failed:", otpError.message);
-      return NextResponse.json(
-        { success: false, error: { code: "OTP_SEND_FAILED", message: otpError.message || "Could not send the 6-digit login code. Please try again." } },
-        { status: 500 },
-      );
+    const { data: primaryAuthId } = await admin.rpc("get_auth_user_id_by_email", { p_email: email });
+    if (primaryAuthId) {
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false },
+      });
+      if (otpError) {
+        console.warn("Login OTP send warning:", otpError.message);
+      }
     }
 
     return NextResponse.json({

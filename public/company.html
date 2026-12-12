@@ -34,7 +34,7 @@
             align-items: center;
             padding: 0;
             min-height: 100vh;
-            padding-bottom: 20px;
+            padding-bottom: 65px;
         }
 
         :root {
@@ -187,6 +187,11 @@
             gap: 12px;
         }
 
+        .social-feed .social-post-card:last-child {
+            padding-bottom: 0;
+            border-bottom: none;
+        }
+
         .post-header {
             display: flex;
             align-items: center;
@@ -299,16 +304,20 @@
             align-items: center;
             justify-content: space-between;
             padding-top: 10px;
-            border-top: none;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
             margin-top: 4px;
         }
 
-        .action-group-left,
+        .action-group-left {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
         .action-group-right {
             display: flex;
             align-items: center;
-            gap: 12px;
-            flex-wrap: wrap;
+            gap: 14px;
         }
 
         .action-btn {
@@ -316,14 +325,20 @@
             border: none;
             color: rgba(255, 255, 255, 0.8);
             font-size: 1.1rem;
-            cursor: pointer;
+            cursor: default;
+            pointer-events: none;
             display: flex;
             align-items: center;
             gap: 6px;
-            transition: all 0.2s ease;
         }
 
-        .action-btn:hover {
+        .action-btn.company-right-action {
+            pointer-events: auto;
+            cursor: pointer;
+            transition: color 0.2s ease, transform 0.2s ease;
+        }
+
+        .action-btn.company-right-action:hover {
             color: #00f0ff;
             transform: scale(1.1);
         }
@@ -353,9 +368,9 @@
             padding: 3px 10px;
             font-size: 0.75rem;
             font-weight: 700;
-            cursor: pointer;
+            cursor: default;
+            pointer-events: none;
             margin-left: auto;
-            transition: all 0.2s ease;
             font-family: 'Rajdhani', sans-serif;
         }
 
@@ -459,6 +474,67 @@
         .connect-btn-full {
             grid-column: span 2;
         }
+
+        .fixed-footer {
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 430px;
+            height: 65px;
+            background: rgba(10, 10, 15, 0.92);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-top: 1px solid rgba(0, 243, 255, 0.3);
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            z-index: 1000;
+            box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.8);
+            box-sizing: border-box;
+        }
+        .fixed-footer .footer-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: #ffffff;
+            text-decoration: none;
+            transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
+            padding: 8px 10px;
+            flex: 1;
+            min-width: 0;
+            user-select: none;
+        }
+        .fixed-footer .footer-icon {
+            font-size: 1.25rem;
+            margin-bottom: 4px;
+            color: #ffffff;
+            transition: transform 0.25s ease, color 0.25s ease, text-shadow 0.25s ease;
+        }
+        .fixed-footer .footer-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #ffffff;
+        }
+        .fixed-footer .footer-item:hover,
+        .fixed-footer .footer-item.active {
+            color: #00f3ff;
+        }
+        .fixed-footer .footer-item:hover .footer-icon,
+        .fixed-footer .footer-item.active .footer-icon {
+            color: #00f3ff;
+            transform: translateY(-2px);
+            text-shadow: 0 0 10px rgba(0, 243, 255, 0.7);
+        }
+        .fixed-footer .footer-item:hover .footer-label,
+        .fixed-footer .footer-item.active .footer-label {
+            color: #00f3ff;
+        }
     </style>
 </head>
 
@@ -489,9 +565,9 @@
                                 <h4>COMPANY MEMBERS</h4>
                                 <span>1 OCT 2026 • 10:00 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Write a software division update..." style="text-align: center; padding: 10px 4px; line-height: 1.6;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Write a software division update..." style="text-align: center; padding: 10px 4px; line-height: 1.6;">
                             <div style="font-family: 'Orbitron', sans-serif; font-size: 0.95rem; font-weight: 800; letter-spacing: 1px;">💫<span style="color: #00f0ff;">HELLO UNIVERSE</span>💫</div>
                             <div style="font-family: 'Rajdhani', sans-serif; font-size: 1.05rem; font-weight: 600; color: rgba(255, 255, 255, 0.9);">Hearty Welcome To</div>
 
@@ -501,19 +577,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 2nd Message Text Post Slot -->
                     <div class="social-post-card" data-type="text">
@@ -523,9 +600,9 @@
                                 <h4>COMPANY MEMBERS</h4>
                                 <span>1 OCT 2026 • 10:15 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Write a software division update..." style="font-family: 'Times New Roman', Times, serif; text-align: center; padding: 12px 6px; line-height: 1.7;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Write a software division update..." style="font-family: 'Times New Roman', Times, serif; text-align: center; padding: 12px 6px; line-height: 1.7;">
                             <div style="font-size: 1.05rem; font-weight: 700; color: #00f0ff; letter-spacing: 0.5px;">IT'S YOUR WORKSPACE.</div>
                             <div style="font-size: 1.05rem; font-weight: 700; color: #ff007f; letter-spacing: 0.5px; margin-top: 4px;">IT'S YOUR OFFICE.</div>
                             <div style="font-size: 1.05rem; font-weight: 700; color: #ffd700; letter-spacing: 0.5px; margin-top: 4px;">IT'S YOUR MARKETPLACE.</div>
@@ -535,19 +612,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 3rd Message Text Post Slot -->
                     <div class="social-post-card" data-type="text">
@@ -557,7 +635,7 @@
                                 <h4>COMPANY MEMBERS</h4>
                                 <span>1 OCT 2026 • 10:30 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
                         <div class="post-text" style="text-align: center; padding: 12px 6px; line-height: 1.7;">
                             <div style="font-family: 'Orbitron', sans-serif; font-size: 1.05rem; font-weight: 800; color: #00f0ff; letter-spacing: 0.8px;">Whether You Are A</div>
@@ -671,19 +749,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 4th Message Image Post Slot -->
                     <div class="social-post-card" data-type="image">
@@ -693,9 +772,9 @@
                                 <h4>COMPANY MEMBERS</h4>
                                 <span>1 OCT 2026 • 10:45 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Add image caption..." style="text-align: center; padding: 6px 4px; line-height: 1.5;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Add image caption..." style="text-align: center; padding: 6px 4px; line-height: 1.5;">
                             <div style="font-family: 'Rajdhani', sans-serif; font-size: 1.05rem; font-weight: 700; color: #00f0ff; letter-spacing: 0.6px;">Launching Our Social Media</div>
                             <div style="font-family: 'Orbitron', sans-serif; font-size: 1.2rem; font-weight: 900; color: yellow; letter-spacing: 1px; margin-top: 2px;"><span style="color: orange">"Infinity"</span> Official Logo</div>
                         </div>
@@ -704,19 +783,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 5th Message Board of Directors Post Slot -->
                     <div class="social-post-card" data-type="text">
@@ -726,7 +806,7 @@
                                 <h4>COMPANY MEMBERS</h4>
                                 <span>1 OCT 2026 • 11:00 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
                         <div class="post-text" style="text-align: center; padding: 10px 4px;">
                             <div style="font-family: 'Orbitron', sans-serif; font-size: 0.9rem; font-weight: 800; color: #00f0ff; letter-spacing: 1px;">OUR UNIVERSAL FOUNDER</div>
@@ -765,19 +845,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 6th Message Explore Carousel Post Slot -->
                     <div class="social-post-card" data-type="image">
@@ -787,7 +868,7 @@
                                 <h4>COMPANY MEMBERS</h4>
                                 <span>1 OCT 2026 • 11:15 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
                         <div class="post-text" style="text-align: center; padding: 6px 4px 10px 4px; line-height: 1.5;">
                             <div style="font-family: 'Orbitron', sans-serif; font-size: 1.1rem; font-weight: 900; color: #00f0ff; letter-spacing: 1px;">EXPLORE THE <span style="color: yellow">"INFINITY"</span></div>
@@ -823,19 +904,20 @@
 
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 7th Message Support QR Post Slot -->
                     <div class="social-post-card" data-type="image">
@@ -845,9 +927,9 @@
                                 <h4>COMPANY MEMBERS</h4>
                                 <span>1 OCT 2026 • 11:25 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Add support message..." style="text-align: center; padding: 8px 4px; line-height: 1.5;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Add support message..." style="text-align: center; padding: 8px 4px; line-height: 1.5;">
                             <div style="font-family: 'Orbitron', sans-serif; font-size: 1rem; font-weight: 800; letter-spacing: 0.8px;">
                                 <span style="color: #00f0ff;">Support Us</span>
                                 <span style="color: rgba(255,255,255,0.5);"> / </span>
@@ -865,19 +947,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- Final Contact Post -->
                     <div class="social-post-card" data-type="text">
@@ -887,7 +970,7 @@
                                 <h4>COMPANY MEMBERS</h4>
                                 <span>1 OCT 2026 • 11:35 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
                         <div class="post-text" style="padding: 12px 6px; display: flex; flex-direction: column; gap: 10px; text-align: center;">
                             <div style="background: rgba(0, 240, 255, 0.08); border: 1px solid rgba(0, 240, 255, 0.4); padding: 10px 12px;">
@@ -901,19 +984,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <div class="social-post-card" data-type="text">
                         <div class="post-header">
@@ -922,9 +1006,9 @@
                                 <h4>COMPANY MEMBERS</h4>
                                 <span>1 OCT 2026 • 10:15 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Write a software division update..." style="font-family: 'Times New Roman', Times, serif; text-align: center; padding: 12px 6px; line-height: 1.7;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Write a software division update..." style="font-family: 'Times New Roman', Times, serif; text-align: center; padding: 12px 6px; line-height: 1.7;">
                             <div style="font-size: 1.05rem; font-weight: 700; color: #00f0ff; letter-spacing: 0.5px;">THIS IS JUST THE BEGINNING</div>
 
                             <div style="font-size: 1.05rem; font-weight: 700; color: #ffd700; letter-spacing: 0.5px; margin-top: 4px;">THE MAIN CORE INNOVATION</div>
@@ -934,19 +1018,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
 
                 </div>
@@ -964,9 +1049,9 @@
                                 <h4>ADHARSHAM VAIVIDYALAYAM</h4>
                                 <span>2 OCT 2026 • 11:00 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Write an edutech curriculum update..." style="text-align: center; padding: 12px 6px; line-height: 1.65;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Write an edutech curriculum update..." style="text-align: center; padding: 12px 6px; line-height: 1.65;">
                             <div style="font-family: 'Orbitron', sans-serif; font-size: 0.95rem; font-weight: 800; letter-spacing: 1px;">💫<span style="color: #00f0ff;">HELLO UNIVERSE</span>💫</div>
                             <div style="font-family: 'Rajdhani', sans-serif; font-size: 1.05rem; font-weight: 700; color: white; margin-top: 6px; letter-spacing: 0.6px;">Hearty Welcome To</div>
                             <div style="font-family: 'Orbitron', sans-serif; font-size: 1.15rem; font-weight: 900; letter-spacing: 1.2px; color: yellow; margin: 6px 0; text-shadow: 0 0 10px rgba(255, 0, 127, 0.35);">✨ADHARSHAM VAIVIDYALAYAM✨</div>
@@ -974,19 +1059,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 2nd Edutech Image Post -->
                     <div class="social-post-card" data-type="image">
@@ -996,9 +1082,9 @@
                                 <h4>ADHARSHAM VAIVIDYALAYAM</h4>
                                 <span>2 OCT 2026 • 11:30 AM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Add caption..." style="text-align: center; padding: 8px 4px; line-height: 1.55;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Add caption..." style="text-align: center; padding: 8px 4px; line-height: 1.55;">
                             <div style="font-family: 'Orbitron', sans-serif; font-size: 1.15rem; font-weight: 900; color: #ffffff; letter-spacing: 1px;">Universal Educations</div>
                             <div style="text-align: center; margin-top: 6px;">
                                 <a href="https://www.universaleducations.com" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 10px 20px; background: rgba(0, 240, 255, 0.14); border: 1px solid #00f0ff; color: #00f0ff; text-decoration: none; font-size: 0.95rem; letter-spacing: 0.6px; box-shadow: 0 0 12px rgba(0, 240, 255, 0.25);">
@@ -1012,19 +1098,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 3rd Edutech Text Post -->
                     <div class="social-post-card" data-type="text">
@@ -1034,9 +1121,9 @@
                                 <h4>ADHARSHAM VAIVIDYALAYAM</h4>
                                 <span>2 OCT 2026 • 12:00 PM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Add caption..." style="text-align: center; padding: 12px 6px; line-height: 1.7;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Add caption..." style="text-align: center; padding: 12px 6px; line-height: 1.7;">
                             <div style="font-family: 'Rajdhani', sans-serif; font-size: 1.1rem; font-weight: 700; color: #00ff66; letter-spacing: 0.4px;">Every child has unique talents.</div>
                             <div style="font-family: 'Rajdhani', sans-serif; font-size: 1rem; font-weight: 600; color: rgba(255, 255, 255, 0.9); margin-top: 6px;">So looking deeply into</div>
                             <div style="text-align: center; margin-top: 6px;">
@@ -1048,19 +1135,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 4th Edutech Text Post -->
                     <div class="social-post-card" data-type="text">
@@ -1070,9 +1158,9 @@
                                 <h4>ADHARSHAM VAIVIDYALAYAM</h4>
                                 <span>2 OCT 2026 • 12:30 PM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Add caption..." style="padding: 8px 2px; display: flex; flex-direction: column; gap: 8px;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Add caption..." style="padding: 8px 2px; display: flex; flex-direction: column; gap: 8px;">
                             <div style="border-left: 3px solid #00f0ff; background: rgba(0, 240, 255, 0.06); padding: 8px 10px; font-family: 'Rajdhani', sans-serif; font-size: 0.95rem; font-weight: 700; color: #ffffff; letter-spacing: 0.4px;">
                                 WE WILL FULFILL YOUR DREAMS, <span style="color: #00f0ff;">YOUR AIMS, YOUR TARGETS, YOUR GOALS</span>
                             </div>
@@ -1099,19 +1187,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- 5th Edutech Telugu Message Post -->
                     <div class="social-post-card" data-type="text">
@@ -1121,9 +1210,9 @@
                                 <h4>ADHARSHAM VAIVIDYALAYAM</h4>
                                 <span>2 OCT 2026 • 1:00 PM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
-                        <div class="post-text profile-feed-caption" contenteditable="true" data-placeholder="Add caption..." style="font-family: 'Noto Sans Telugu', 'Rajdhani', sans-serif; padding: 10px 4px; line-height: 1.75; font-size: 0.96rem; color: rgba(255, 255, 255, 0.92); display: flex; flex-direction: column; gap: 12px;">
+                        <div class="post-text profile-feed-caption" data-placeholder="Add caption..." style="font-family: 'Noto Sans Telugu', 'Rajdhani', sans-serif; padding: 10px 4px; line-height: 1.75; font-size: 0.96rem; color: rgba(255, 255, 255, 0.92); display: flex; flex-direction: column; gap: 12px;">
                             <div style="border-left: 3px solid #00f0ff; padding-left: 10px;">
                                 పేదరికం వల్లగాని, వైకల్యం వల్లగాని ఎటువంటి ప్రతికూల పరిస్థితుల వల్లనైనా సరే విద్యార్థుల చదువు ఆగరాదని <span style="color: #00f0ff; font-weight: 700;">ఆదర్శమ్ వైవిద్యాలయన్</span> ఉపాధ్యాయులుగా మేము ప్రతి విద్యార్థికు నాణ్యమైన సమాన విద్యావకాశాలను అందించేందుకు పలుకుతున్నాము నవశకానికి నాంది.
                             </div>
@@ -1150,19 +1239,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                     <!-- Final Contact Post -->
                     <div class="social-post-card" data-type="text">
@@ -1172,7 +1262,7 @@
                                 <h4>ADHARSHAM VAIVIDYALAYAM</h4>
                                 <span>2 OCT 2026 • 1:30 PM</span>
                             </div>
-                            <button class="follow-btn" onclick="toggleFollow(this)">+ Follow</button>
+                            <button type="button" class="follow-btn" disabled tabindex="-1" aria-disabled="true">+ Follow</button>
                         </div>
                         <div class="post-text" style="padding: 12px 6px; display: flex; flex-direction: column; gap: 10px; text-align: center;">
                             <div style="background: rgba(0, 240, 255, 0.08); border: 1px solid rgba(0, 240, 255, 0.4); padding: 10px 12px;">
@@ -1186,19 +1276,20 @@
                         </div>
                         <div class="post-actions">
                             <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="alert('Opening comments...')"><i class="fa-regular fa-comment"></i><span class="action-count">1</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">1</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-heart"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-regular fa-comment"></i><span class="action-count">1M</span></button>
+                                <button type="button" class="action-btn" disabled tabindex="-1" aria-disabled="true"><i class="fa-solid fa-retweet"></i><span class="action-count">1M</span></button>
                             </div>
                             <div class="action-group-right">
-                                <button class="action-btn" onclick="window.location.href='tel:+919963935878'" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="window.open('https://maps.google.com', '_blank')" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="window.open('https://wa.me/919963935878', '_blank')" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Phone" onclick="window.location.href='tel:9963935878'"><i class="fa-solid fa-phone"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Mail" onclick="window.location.href='mailto:universalcompanyteam@gmail.com'"><i class="fa-solid fa-envelope"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Location" onclick="window.open('https://maps.app.goo.gl/6jHiViFsWVCJn2sw6','_blank','noopener,noreferrer')"><i class="fa-solid fa-location-dot"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="WhatsApp" onclick="window.open('https://wa.me/919963935878','_blank','noopener,noreferrer')"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Share" onclick="handleCompanyShare()"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button type="button" class="action-btn company-right-action" title="Download" onclick="handleCompanyDownload(this)"><i class="fa-solid fa-download" style="font-size: 1.1rem;"></i></button>
                             </div>
                         </div>
+                    </div>
 
                 </div>
             </div>
@@ -1206,65 +1297,70 @@
     </section>
 
     <!-- Share Modal -->
-    <div class="share-modal-overlay" id="shareModalOverlay" onclick="closeShareModal(event)">
-        <div class="share-modal-container" onclick="event.stopPropagation()">
-            <button class="share-modal-close" onclick="closeShareModal()"><i class="fa-solid fa-xmark"></i></button>
-            <h2 class="share-modal-title">SEND TO UNIVERSE</h2>
-            <div class="connect-grid">
-                <a href="tel:9963935878" class="connect-btn"><i class="fa-solid fa-phone"></i> CALL</a>
-                <a href="https://maps.google.com" target="_blank" class="connect-btn"><i class="fa-solid fa-location-dot" style="color: #ff4d4d;"></i> LOCATION</a>
-                <a href="https://www.haisuperhero.com" target="_blank" class="connect-btn"><i class="fa-solid fa-globe" style="color: #00f0ff;"></i> WEBSITE</a>
-                <a href="https://www.youtube.com" target="_blank" class="connect-btn"><i class="fa-solid fa-play" style="color: #ff0000;"></i> YOUTUBE</a>
-                <a href="#" class="connect-btn"><i class="fa-solid fa-mobile-screen-button"></i> APP</a>
-                <a href="https://twitter.com" target="_blank" class="connect-btn"><i class="fa-brands fa-x-twitter"></i> TWITTER / X</a>
-                <a href="https://facebook.com" target="_blank" class="connect-btn"><i class="fa-brands fa-facebook-f" style="color: #1877f2;"></i> FACEBOOK</a>
-                <a href="https://linkedin.com" target="_blank" class="connect-btn"><i class="fa-brands fa-linkedin-in" style="color: #0a66c2;"></i> LINKEDIN</a>
-                <a href="https://instagram.com" target="_blank" class="connect-btn"><i class="fa-solid fa-circle-dot"></i> INSTAGRAM</a>
-                <a href="https://telegram.org" target="_blank" class="connect-btn"><i class="fa-solid fa-paper-plane" style="color: #24a1de;"></i> TELEGRAM</a>
-                <a href="https://justdial.com" target="_blank" class="connect-btn"><i class="fa-solid fa-phone-volume"></i> JUST DIAL</a>
-                <a href="https://whatsapp.com" target="_blank" class="connect-btn"><i class="fa-solid fa-comment-dots" style="color: #25d366;"></i> WHATSAPP CHANNEL</a>
-                <a href="https://google.com" target="_blank" class="connect-btn connect-btn-full"><i class="fa-regular fa-paper-plane"></i> SHARE TO ALL</a>
-            </div>
+    <footer class="fixed-footer">
+        <div class="footer-item" onclick="handleCompanyFooterNav('images')">
+            <i class="fa-solid fa-images footer-icon"></i>
+            <span class="footer-label">Images</span>
         </div>
-    </div>
+        <div class="footer-item" onclick="handleCompanyFooterNav('videos')">
+            <i class="fa-solid fa-video footer-icon"></i>
+            <span class="footer-label">Videos</span>
+        </div>
+        <div class="footer-item active" onclick="handleCompanyFooterNav('home')">
+            <i class="fa-solid fa-house footer-icon"></i>
+            <span class="footer-label">HOME</span>
+        </div>
+        <div class="footer-item" onclick="handleCompanyFooterNav('menu')">
+            <i class="fa-solid fa-briefcase footer-icon"></i>
+            <span class="footer-label">MENU</span>
+        </div>
+        <div class="footer-item" onclick="handleCompanyFooterNav('space')">
+            <i class="fa-solid fa-rocket footer-icon"></i>
+            <span class="footer-label">SPACE</span>
+        </div>
+    </footer>
 
     <script>
-        function toggleLike(btn) {
-            const icon = btn.querySelector('i');
-            const count = btn.querySelector('.action-count');
-            if (!count) return;
-            btn.classList.toggle('liked');
-            icon.className = btn.classList.contains('liked') ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
-            count.textContent = parseInt(count.textContent) + (btn.classList.contains('liked') ? 1 : -1);
+        function handleCompanyDownload(btn) {
+            const card = btn && btn.closest ? btn.closest('.social-post-card') : null;
+            if (!card) return;
+            const img = card.querySelector('img.post-image, .post-media-container img');
+            const vid = card.querySelector('video.post-video, video source');
+            const mediaUrl = (img && img.src) || (vid && (vid.currentSrc || vid.src)) || '';
+            if (mediaUrl) {
+                const a = document.createElement('a');
+                a.href = mediaUrl;
+                a.download = 'infinity-company-media';
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                return;
+            }
+            const textEl = card.querySelector('.post-text');
+            const text = (textEl && textEl.textContent ? textEl.textContent : 'Infinity Company').trim();
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'infinity-company-post.txt';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
         }
 
-        function toggleBookmark(btn) {
-            btn.classList.toggle('bookmarked');
-            btn.querySelector('i').className = btn.classList.contains('bookmarked') ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark';
+        function handleCompanyShare() {
+            const url = window.location.href;
+            if (navigator.share) {
+                navigator.share({ title: 'Infinity Company', url: url }).catch(function () {});
+            } else if (navigator.clipboard && url) {
+                navigator.clipboard.writeText(url).catch(function () {});
+            }
         }
 
-        function toggleRepost(btn) {
-            const count = btn.querySelector('.action-count');
-            if (!count) return;
-            btn.classList.toggle('reposted');
-            count.textContent = parseInt(count.textContent) + (btn.classList.contains('reposted') ? 1 : -1);
-        }
-
-        function toggleFollow(btn) {
-            btn.classList.toggle('following');
-            btn.textContent = btn.classList.contains('following') ? 'Following' : '+ Follow';
-        }
-
-        function openShareModal() {
-            document.getElementById('shareModalOverlay').classList.add('active');
-        }
-
-        function closeShareModal(event) {
-            if (event && event.target !== event.currentTarget && !event.target.closest('.share-modal-close')) return;
-            document.getElementById('shareModalOverlay').classList.remove('active');
-        }
-
-        function switchCompanyCategory(category, element) {
+function switchCompanyCategory(category, element) {
             document.querySelectorAll('.company-cat-btn').forEach(btn => btn.classList.remove('active'));
             if (element) element.classList.add('active');
 
@@ -1361,6 +1457,38 @@
 
         function moveExploreCarousel(step) {
             goToExploreSlide(exploreSlideIndex + step);
+        }
+        function handleCompanyFooterNav(target) {
+            try {
+                if (window.parent && window.parent !== window) {
+                    const p = window.parent;
+                    if (typeof p.closeCompanyStartupOverlay === 'function') {
+                        p.closeCompanyStartupOverlay();
+                    }
+                    const footerItems = p.document && p.document.querySelectorAll ? p.document.querySelectorAll('.fixed-footer .footer-item') : null;
+                    if (target === 'images' && typeof p.filterFeed === 'function') {
+                        p.filterFeed('image', footerItems && footerItems[0]);
+                        return;
+                    }
+                    if (target === 'videos' && typeof p.filterFeed === 'function') {
+                        p.filterFeed('video', footerItems && footerItems[1]);
+                        return;
+                    }
+                    if (target === 'home' && typeof p.filterFeed === 'function') {
+                        p.filterFeed('all', footerItems && footerItems[2]);
+                        return;
+                    }
+                    if (target === 'menu' && typeof p.toggleMarketPage === 'function') {
+                        p.toggleMarketPage();
+                        return;
+                    }
+                    if (target === 'space' && typeof p.toggleJobsPage === 'function') {
+                        p.toggleJobsPage();
+                        return;
+                    }
+                }
+            } catch (e) {}
+            window.location.href = target === 'home' ? '/' : ('/?view=' + target);
         }
     </script>
 </body>

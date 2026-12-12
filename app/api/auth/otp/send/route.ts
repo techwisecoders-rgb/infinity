@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { z } from "zod";
-import { isValidUsernameBody, normalizeInfinityUsername } from "@/lib/auth/username";
-import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
 import { ensureStudentSchema } from "@/lib/supabase/ensure-student-schema";
+import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
+import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } from "@/lib/auth/account-lookup";
+import { z } from "zod";
+import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
+import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
+
 const sendOtpSchema = z.object({
   email: z.string().email("Enter a valid email address.").transform((value) => value.trim().toLowerCase()),
   account_type: z.enum(["personal", "student", "creator", "business"]).default("personal"),
@@ -34,11 +38,82 @@ export async function POST(request: Request) {
       await ensureStudentAccountTypeSchema();
       await ensureStudentSchema();
     }
+    await ensureAccountEmailUniquenessSchema();
+
     if (mode === "register" && (!display_name || !username)) {
       return NextResponse.json(
         { success: false, error: { code: "REGISTRATION_DETAILS_REQUIRED", message: "Enter your name and username before continuing." } },
         { status: 400 },
       );
+    }
+
+    const admin = createAdminClient();
+
+    if (mode === "register") {
+      if (username) {
+        const rawUsernameBody = stripUsernamePrefix(username);
+        const { data: usernameOwner } = await admin
+          .from("profiles")
+          .select("id")
+          .in("username", [username, rawUsernameBody])
+          .maybeSingle();
+
+        if (usernameOwner) {
+          return NextResponse.json(
+            { success: false, error: { code: "USERNAME_TAKEN", message: "That username is already taken. Choose another username." } },
+            { status: 409 },
+          );
+        }
+      }
+
+      const existingForType = await findProfileByEmailAndType(admin, email, account_type);
+      if (existingForType) {
+        const { data: authUserRes } = await admin.auth.admin.getUserById(existingForType.id);
+        const isConfirmed = Boolean(authUserRes?.user?.email_confirmed_at || existingForType.username);
+        if (isConfirmed) {
+          const label = getAccountTypeLabel(account_type);
+          return NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: "EMAIL_ALREADY_REGISTERED",
+                message: `A ${label} account with this email already exists. Sign in instead or choose a different account type.`,
+              },
+            },
+            { status: 409 },
+          );
+        }
+      }
+    } else {
+      const existingForType = await findProfileByEmailAndType(admin, email, account_type);
+      if (!existingForType) {
+        const otherProfiles = await findProfilesByEmail(admin, email);
+        if (otherProfiles.length > 0) {
+          const labels = Array.from(new Set(otherProfiles.map((p) => getAccountTypeLabel(p.account_type)))).join(", ");
+          const requestedLabel = getAccountTypeLabel(account_type);
+          return NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: "ACCOUNT_TYPE_MISMATCH",
+                message: `This email is registered under ${labels}. Select ${labels} to sign in, or create a ${requestedLabel} account.`,
+              },
+            },
+            { status: 403 },
+          );
+        }
+
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "ACCOUNT_NOT_FOUND",
+              message: "No account was found for this email. Switch to Create account to register.",
+            },
+          },
+          { status: 404 },
+        );
+      }
     }
 
     if (isSmtpConfigured()) {
@@ -60,18 +135,20 @@ export async function POST(request: Request) {
       });
     }
 
+    const { data: existingPrimaryAuthId } = await admin.rpc("get_auth_user_id_by_email", { p_email: email });
     const supabase = await createClient();
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        // Do not silently create a new account from the sign-in screen.
-        shouldCreateUser: mode === "register",
-        ...(mode === "register"
+        // Do not silently create or overwrite an existing auth user when another account type already uses this email.
+        shouldCreateUser: mode === "register" && !existingPrimaryAuthId,
+        ...(mode === "register" && !existingPrimaryAuthId
           ? {
               data: {
                 account_type,
                 display_name,
                 username,
+                real_email: email,
               },
             }
           : {}),
