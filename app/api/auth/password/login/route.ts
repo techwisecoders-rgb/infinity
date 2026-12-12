@@ -7,7 +7,7 @@ import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-ac
 import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
 import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } from "@/lib/auth/account-lookup";
 import { DEFAULT_USER_PASSWORD, saveUserPasswordHash, verifyUserPasswordHash } from "@/lib/auth/password";
-import { dispatchEmailOtp } from "@/lib/auth/otp-mailer";
+import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address.").transform((value) => value.toLowerCase()),
@@ -114,38 +114,43 @@ export async function POST(request: Request) {
       }
     }
 
-    const supabase = await createClient();
-    const dispatch = await dispatchEmailOtp({
-      email,
-      mode: "login",
-      account_type,
-      admin,
-      supabase,
-    });
+    if (isSmtpConfigured()) {
+      let expiresInSeconds = 600;
+      let otpSent = true;
+      try {
+        const res = await sendEmailOtp(email, "login");
+        expiresInSeconds = res.expiresInSeconds;
+      } catch (smtpErr) {
+        otpSent = false;
+        console.warn("Login OTP email send failed (default OTP fallback available):", smtpErr);
+      }
+      return NextResponse.json({
+        success: true,
+        requiresOtp: true,
+        message: otpSent
+          ? `A 6-digit verification code has been sent to ${email}. Enter it below to sign in.`
+          : `Enter the 6-digit verification code below to sign in.`,
+        data: { email, account_type, expires_in: expiresInSeconds },
+      });
+    }
 
-    if (!dispatch.sent) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: {
-            code: dispatch.errorCode || "OTP_SEND_FAILED",
-            message: dispatch.errorMessage || "Could not send the 6-digit verification code. Please try again.",
-          },
-        },
-        { status: dispatch.httpStatus || 502 },
-      );
+    const supabase = await createClient();
+    const { data: primaryAuthId } = await admin.rpc("get_auth_user_id_by_email", { p_email: email });
+    if (primaryAuthId) {
+      const { error: otpError } = await supabase.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false },
+      });
+      if (otpError) {
+        console.warn("Login OTP send warning:", otpError.message);
+      }
     }
 
     return NextResponse.json({
       success: true,
       requiresOtp: true,
-      message: `A 6-digit verification code has been sent to ${email}. Enter it below to sign in (check spam if not in inbox).`,
-      data: {
-        email,
-        account_type,
-        expires_in: dispatch.expiresInSeconds,
-        provider: dispatch.provider,
-      },
+      message: `A 6-digit verification code has been sent to ${email}. Enter it below to sign in.`,
+      data: { email, account_type, expires_in: 600 },
     });
   } catch (error) {
     console.error("Password login endpoint error:", error);

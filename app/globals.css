@@ -4694,3 +4694,118 @@ body.viewing-other-profile .fixed-footer {
         background-position: 0% 0%;
     }
 }
+
+.social-feed .social-post-card.progressive-pending-card {
+    position: absolute !important;
+    left: -99999px !important;
+    top: 0 !important;
+    width: 400px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+}
+
+.home-trailing-shimmer-cards {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 4px 0 0;
+    box-sizing: border-box;
+}
+
+/* === INFINITY LOOP 5-SECOND SPLASH LOADER === */
+.infinity-loop-splash-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b0f19;
+}
+
+.infinity-loader {
+    width: min(520px, 88vw);
+    height: auto;
+    overflow: visible;
+    --cycle: 1.5s;
+}
+
+.infinity-loader .ghost-track {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.14);
+    stroke-width: 2.5;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.infinity-loader .active-edge {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.48);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.infinity-loader .mask-stroke {
+    fill: none;
+    stroke: #ffffff;
+    stroke-width: 145;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pathLength: 100;
+}
+
+.infinity-loader .m-orange-full {
+    stroke-width: 135;
+    stroke-dasharray: 34 200;
+    stroke-dashoffset: 34;
+    animation: animOrangeFull var(--cycle) linear infinite;
+}
+
+.infinity-loader .m-yellow {
+    stroke-dasharray: 58 200;
+    stroke-dashoffset: 58;
+    animation: animYellow var(--cycle) linear infinite;
+}
+
+.infinity-loader .m-pink {
+    stroke-dasharray: 58 200;
+    stroke-dashoffset: 58;
+    animation: animPink var(--cycle) cubic-bezier(0.35, 0.05, 0.65, 0.95) infinite;
+}
+
+.infinity-loader .m-blue {
+    stroke-dasharray: 55 200;
+    stroke-dashoffset: 55;
+    animation: animBlue var(--cycle) cubic-bezier(0.35, 0.05, 0.65, 0.95) infinite;
+}
+
+@keyframes animOrangeFull {
+    0% { stroke-dashoffset: 34; opacity: 1; }
+    52% { stroke-dashoffset: -125; opacity: 1; }
+    54%, 100% { stroke-dashoffset: -135; opacity: 0; }
+}
+
+@keyframes animYellow {
+    0%, 36% { stroke-dashoffset: 58; opacity: 1; }
+    68% { stroke-dashoffset: -125; opacity: 1; }
+    70%, 100% { stroke-dashoffset: -135; opacity: 0; }
+}
+
+@keyframes animPink {
+    0%, 52% { stroke-dashoffset: 58; opacity: 1; }
+    84% { stroke-dashoffset: -125; opacity: 1; }
+    86%, 100% { stroke-dashoffset: -135; opacity: 0; }
+}
+
+@keyframes animBlue {
+    0%, 66% { stroke-dashoffset: 55; opacity: 1; }
+    98% { stroke-dashoffset: -125; opacity: 1; }
+    100% { stroke-dashoffset: -135; opacity: 0; }
+}

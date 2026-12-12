@@ -4,7 +4,6 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
 import { ensureStudentSchema } from "@/lib/supabase/ensure-student-schema";
-import { ensureWorkerSchema } from "@/lib/supabase/ensure-worker-schema";
 import { ensureUsersProfileSchema } from "@/lib/supabase/ensure-users-profile-schema";
 import { ensureUserNetwork } from "@/lib/supabase/ensure-user-network";
 import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
@@ -92,24 +91,15 @@ export async function POST(request: Request) {
     let session: any = null;
     let targetAuthEmail = email;
 
-    const isDefaultAdminOtp = otp.trim() === DEFAULT_ADMIN_OTP;
-    let verifiedViaLocalOtp = isDefaultAdminOtp;
-
-    if (!verifiedViaLocalOtp && isSmtpConfigured()) {
+    if (isSmtpConfigured() || otp.trim() === DEFAULT_ADMIN_OTP) {
       const otpCheck = await verifyEmailOtp(email, otp, mode);
-      if (otpCheck.valid) {
-        verifiedViaLocalOtp = true;
-      } else if (!otpCheck.noActiveRecord) {
-        // An active SMTP OTP existed, but the code was wrong, expired, or exceeded max attempts.
+      if (!otpCheck.valid) {
         return NextResponse.json(
           { success: false, error: { code: "INVALID_OTP", message: otpCheck.message || "Invalid or expired 6-digit verification code." } },
           { status: 400 },
         );
       }
-      // If noActiveRecord is true, send may have fallen back to Supabase Auth OTP; try Supabase verification below.
-    }
 
-    if (verifiedViaLocalOtp) {
       if (mode === "register") {
         const userPassword = password || crypto.randomUUID();
         const { data: primaryAuthId } = await adminClient.rpc("get_auth_user_id_by_email", { p_email: email });
@@ -258,23 +248,11 @@ export async function POST(request: Request) {
       user = sessionData.user;
       session = sessionData.session;
     } else {
-      let { data: authData, error: authError } = await supabase.auth.verifyOtp({
+      const { data: authData, error: authError } = await supabase.auth.verifyOtp({
         email,
         token: otp,
         type: "email",
       });
-
-      if ((authError || !authData.user) && mode === "register") {
-        const signupFallback = await supabase.auth.verifyOtp({
-          email,
-          token: otp,
-          type: "signup",
-        });
-        if (!signupFallback.error && signupFallback.data.user) {
-          authData = signupFallback.data;
-          authError = null;
-        }
-      }
 
       if (authError || !authData.user) {
         return NextResponse.json(
@@ -301,30 +279,18 @@ export async function POST(request: Request) {
           const userPassword = password || crypto.randomUUID();
           const { data: existingScopedId } = await adminClient.rpc("get_auth_user_id_by_email", { p_email: scopedEmail });
           if (existingScopedId) {
-            const { error: updateScopedErr } = await adminClient.auth.admin.updateUserById(existingScopedId, {
+            await adminClient.auth.admin.updateUserById(existingScopedId, {
               password: userPassword,
               email_confirm: true,
               user_metadata: { account_type, display_name, username, real_email: email },
             });
-            if (updateScopedErr) {
-              return NextResponse.json(
-                { success: false, error: { code: "ACCOUNT_CREATE_FAILED", message: updateScopedErr.message } },
-                { status: 500 },
-              );
-            }
           } else {
-            const { error: createScopedErr } = await adminClient.auth.admin.createUser({
+            await adminClient.auth.admin.createUser({
               email: scopedEmail,
               password: userPassword,
               email_confirm: true,
               user_metadata: { account_type, display_name, username, real_email: email },
             });
-            if (createScopedErr) {
-              return NextResponse.json(
-                { success: false, error: { code: "ACCOUNT_CREATE_FAILED", message: createScopedErr.message } },
-                { status: 500 },
-              );
-            }
           }
 
           const { data: linkData, error: linkError } = await adminClient.auth.admin.generateLink({
@@ -632,7 +598,6 @@ export async function POST(request: Request) {
         }
       } else if (profile.account_type === "creator") {
         try {
-          await ensureWorkerSchema();
           await adminClient
             .from("worker_profiles")
             .upsert(

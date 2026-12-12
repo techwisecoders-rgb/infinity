@@ -1864,12 +1864,18 @@
                     emptyEl.style.cssText = 'padding:24px 16px;color:#aaa;text-align:center;';
                     feed.after(emptyEl);
                 }
-                emptyEl.textContent = (homeHeaderSearchQuery || (typeof homeHeaderSelectedType !== 'undefined' && homeHeaderSelectedType !== 'all')) ? 'No matching posts found.' : (window.__infinityHomeFeedLoaded ? 'No posts yet.' : 'Loading...');
-                emptyEl.style.display = 'block';
+                const isFiltering = Boolean(homeHeaderSearchQuery || (typeof homeHeaderSelectedType !== 'undefined' && homeHeaderSelectedType !== 'all'));
+                if (!isFiltering && !window.__infinityHomeFeedLoaded) {
+                    emptyEl.style.display = 'none';
+                } else {
+                    emptyEl.textContent = isFiltering ? 'No matching posts found.' : 'No posts yet.';
+                    emptyEl.style.display = 'block';
+                }
             } else if (emptyEl) {
                 emptyEl.style.display = 'none';
             }
             if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
+            if (typeof window.syncProgressiveHomeFeed === 'function') window.syncProgressiveHomeFeed();
         };
 
         function filterFeed(type, element) {
@@ -1977,6 +1983,7 @@
             // Bind click listeners for full screen view on matrix grid items
             bindMatrixClickHandlers(feedContainer);
             if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
+            if (typeof window.syncProgressiveHomeFeed === 'function') window.syncProgressiveHomeFeed();
 
             window.scrollTo({
                 top: 0,
@@ -8519,7 +8526,7 @@
                     const applyUrl = async () => {
                         const mediaUrl = urlInput.value.trim();
                         if (!mediaUrl) return;
-                        preview.innerHTML = `<video controls playsinline preload="metadata" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, '${mediaUrl.replace(/'/g, "\'")}', 'video')" src="${normalizeExternalMediaUrl(mediaUrl)}" style="width:100%; height:auto; border-radius:8px; margin-top:8px; background:#000; display:block; cursor:pointer;"></video>`;
+                        preview.innerHTML = `<video controls playsinline preload="auto" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, '${mediaUrl.replace(/'/g, "\'")}', 'video')" src="${normalizeExternalMediaUrl(mediaUrl)}" style="width:100%; height:auto; border-radius:8px; margin-top:8px; background:#000; display:block; cursor:pointer;"></video>`;
                         const captionText = card.querySelector('.post-text')?.textContent?.trim() || '';
                         await savePostCardToDatabase(card, 'video', captionText, mediaUrl);
                     };
@@ -9286,7 +9293,7 @@
         if (post.type === 'audio') {
             return `<div class="post-media-container"><audio controls preload="metadata" referrerpolicy="no-referrer" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'audio')" src="${url}" style="width:100%; margin-top:5px;"></audio></div>`;
         }
-        return `<div class="post-media-container"><img src="${url}" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
+        return `<div class="post-media-container"><img src="${url}" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
     }
 
     function buildDbPostCard(post) {
@@ -9557,6 +9564,7 @@
             cached.forEach(post => fragment.appendChild(buildDbPostCard(post)));
             feedEl.prepend(fragment);
             window.preloadWebsiteImages(cached);
+            if (typeof window.syncProgressiveHomeFeed === 'function') window.syncProgressiveHomeFeed();
         } catch {}
     }
 
@@ -9602,20 +9610,17 @@
             showCompanyOverlayForOfflineOrStartup(true);
             return;
         }
-        if (initialStartupMediaCompleted) return;
-        const urlView = new URLSearchParams(window.location.search).get('view');
-        if (urlView) {
-            initialStartupMediaCompleted = true;
-            return;
-        }
-        const hasAccount = typeof window.isInfinityUserAuthenticated === 'function' && window.isInfinityUserAuthenticated();
-        if (!hasAccount) {
-            startupOverlayMode = 'auth';
-            const menuOv = document.getElementById('userMenuOverlay');
-            if (menuOv) menuOv.style.display = 'flex';
-        } else {
-            showCompanyOverlayForOfflineOrStartup(false);
-        }
+        initialStartupMediaCompleted = true;
+        startupOverlayMode = '';
+        const compOv = document.getElementById('companyStartupOverlay');
+        if (compOv) compOv.style.display = 'none';
+        const menuOv = document.getElementById('userMenuOverlay');
+        if (menuOv) menuOv.style.display = 'none';
+        const socialPage = document.getElementById('socialMediaPage');
+        const homeFeed = document.getElementById('socialFeed');
+        if (socialPage) socialPage.style.display = 'flex';
+        if (homeFeed) homeFeed.style.display = 'flex';
+        if (typeof window.syncProgressiveHomeFeed === 'function') window.syncProgressiveHomeFeed();
     }
 
     function completeInitialStartupToHome() {
@@ -9646,10 +9651,12 @@
         const rawSrc = (el.getAttribute('src') || '').trim();
         if (!rawSrc || rawSrc.startsWith('data:') || rawSrc.startsWith('blob:')) return;
         const retries = Number(el.dataset.mediaRetryCount || 0);
-        if (retries >= 5) {
+        if (retries >= 3) {
+            el.dataset.mediaFailed = 'true';
             if (el.tagName === 'IMG' && el.closest('.post-avatar') && !rawSrc.includes('/default-avatar.png')) {
                 el.setAttribute('src', '/default-avatar.png');
             }
+            if (typeof window.syncProgressiveHomeFeed === 'function') window.syncProgressiveHomeFeed();
             return;
         }
         if (el.dataset.mediaRetryPending === 'true') return;
@@ -9663,7 +9670,7 @@
                 el.setAttribute('src', base + sep + '_r=' + Date.now());
                 if (el.tagName === 'VIDEO' && typeof el.load === 'function') el.load();
             } catch {}
-        }, 1800);
+        }, 600);
     }
 
     function hasIncompleteOrBrokenWebsiteMedia(rootEl) {
@@ -9777,6 +9784,95 @@
         return hasIncompleteOrBrokenWebsiteMedia(feedEl);
     }
 
+    function isHomeCardMediaReady(card) {
+        if (!card) return true;
+        const imgs = card.querySelectorAll('.post-media-container img, img.post-image');
+        for (let i = 0; i < imgs.length; i++) {
+            const img = imgs[i];
+            const rawSrc = (img.getAttribute('src') || '').trim();
+            if (!rawSrc || rawSrc === 'undefined' || rawSrc === 'null' || rawSrc === '#' || rawSrc === 'data:,') continue;
+            if (img.dataset.mediaFailed === 'true') continue;
+            if (!img.complete || img.naturalWidth === 0) return false;
+        }
+        const videos = card.querySelectorAll('.post-media-container video, video.post-video');
+        for (let i = 0; i < videos.length; i++) {
+            const vid = videos[i];
+            const rawSrc = (vid.getAttribute('src') || vid.currentSrc || '').trim();
+            if (!rawSrc || rawSrc === 'undefined' || rawSrc === 'null' || rawSrc === '#') continue;
+            if (vid.dataset.mediaFailed === 'true') continue;
+            if (vid.error) continue;
+            if (vid.readyState < 1) return false;
+        }
+        return true;
+    }
+
+    function ensureHomeTrailingShimmerEl(feedEl) {
+        let box = document.getElementById('homeTrailingShimmerCards');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'homeTrailingShimmerCards';
+            box.className = 'home-trailing-shimmer-cards';
+            const srcCards = document.querySelector('#feedShimmerOverlay .feed-shimmer-cards');
+            if (srcCards) {
+                box.innerHTML = srcCards.innerHTML;
+            } else {
+                box.innerHTML = '<div class="shimmer-skeleton-card"><div class="shimmer-card-header"><div class="shimmer-author-wrap"><div class="shimmer-avatar shimmer-wave"></div><div class="shimmer-author-lines"><div class="shimmer-line-title shimmer-wave"></div><div class="shimmer-line-sub shimmer-wave"></div></div></div></div><div class="shimmer-media-box shimmer-wave"></div></div>';
+            }
+        }
+        if (feedEl && box.parentNode !== feedEl) {
+            feedEl.appendChild(box);
+        }
+        return box;
+    }
+
+    window.syncProgressiveHomeFeed = function () {
+        const feedEl = document.getElementById('socialFeed');
+        if (!feedEl) return;
+        const isHomeNormalMode =
+            (typeof activeView === 'undefined' || activeView === 'home') &&
+            !feedEl.classList.contains('matrix-grid') &&
+            document.getElementById('spaceCategoryHeader')?.style.display !== 'flex';
+
+        const existingShimmer = document.getElementById('homeTrailingShimmerCards');
+        const allCards = Array.from(feedEl.querySelectorAll('.social-post-card'));
+
+        if (!isHomeNormalMode) {
+            allCards.forEach(c => c.classList.remove('progressive-pending-card'));
+            if (existingShimmer) existingShimmer.style.display = 'none';
+            return;
+        }
+
+        const shimmerBox = ensureHomeTrailingShimmerEl(feedEl);
+        let pendingCount = 0;
+
+        allCards.forEach(card => {
+            if (card.style.display === 'none') {
+                card.classList.remove('progressive-pending-card');
+                return;
+            }
+            if (isHomeCardMediaReady(card)) {
+                const wasPending = card.classList.contains('progressive-pending-card');
+                card.classList.remove('progressive-pending-card');
+                card.dataset.progressiveReady = 'true';
+                if (wasPending && shimmerBox && shimmerBox.parentNode === feedEl) {
+                    feedEl.insertBefore(card, shimmerBox);
+                }
+            } else {
+                card.classList.add('progressive-pending-card');
+                card.dataset.progressiveReady = 'false';
+                pendingCount++;
+            }
+        });
+
+        const isFetchingHome = Boolean(window.__infinityPendingFeeds && window.__infinityPendingFeeds.has('socialFeed'));
+        if (pendingCount > 0 || isFetchingHome) {
+            shimmerBox.style.display = 'flex';
+            feedEl.appendChild(shimmerBox);
+        } else {
+            shimmerBox.style.display = 'none';
+        }
+    };
+
     window.checkActiveFeedShimmer = function () {
         if (!initialStartupMediaCompleted) {
             hideFeedShimmerOverlay();
@@ -9785,6 +9881,15 @@
         const feedEl = getActiveFeedContainerForShimmer();
         if (!feedEl) {
             hideFeedShimmerOverlay();
+            return;
+        }
+        const isHomeNormalMode =
+            feedEl.id === 'socialFeed' &&
+            !feedEl.classList.contains('matrix-grid') &&
+            document.getElementById('spaceCategoryHeader')?.style.display !== 'flex';
+        if (isHomeNormalMode) {
+            hideFeedShimmerOverlay();
+            window.syncProgressiveHomeFeed();
             return;
         }
         if (isActiveFeedStillLoading()) {

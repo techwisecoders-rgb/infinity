@@ -150,15 +150,12 @@ function PostActions() {
       <div className="action-group-left">
         <button type="button" className="action-btn" disabled tabIndex={-1} aria-disabled="true">
           <i className="fa-regular fa-heart" />
-          <span className="action-count">1M</span>
         </button>
         <button type="button" className="action-btn" disabled tabIndex={-1} aria-disabled="true">
           <i className="fa-regular fa-comment" />
-          <span className="action-count">1M</span>
         </button>
         <button type="button" className="action-btn" disabled tabIndex={-1} aria-disabled="true">
           <i className="fa-solid fa-retweet" />
-          <span className="action-count">1M</span>
         </button>
       </div>
       <div className="action-group-right">

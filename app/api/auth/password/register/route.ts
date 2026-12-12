@@ -3,12 +3,10 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
-import { ensureStudentSchema } from "@/lib/supabase/ensure-student-schema";
-import { ensureWorkerSchema } from "@/lib/supabase/ensure-worker-schema";
 import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
 import { findProfileByEmailAndType, getAccountTypeLabel } from "@/lib/auth/account-lookup";
 import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
-import { dispatchEmailOtp } from "@/lib/auth/otp-mailer";
+import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
 
 const registerSchema = z.object({
   email: z.string().trim().email("Enter a valid email address.").transform((value) => value.toLowerCase()),
@@ -36,9 +34,6 @@ export async function POST(request: Request) {
     const { email, display_name, username, account_type } = parsed.data;
     if (account_type === "student") {
       await ensureStudentAccountTypeSchema();
-      await ensureStudentSchema();
-    } else if (account_type === "creator") {
-      await ensureWorkerSchema();
     }
     await ensureAccountEmailUniquenessSchema();
 
@@ -79,35 +74,71 @@ export async function POST(request: Request) {
       }
     }
 
+    if (isSmtpConfigured()) {
+      let expiresInSeconds = 600;
+      let otpSent = true;
+      try {
+        const res = await sendEmailOtp(email, "register");
+        expiresInSeconds = res.expiresInSeconds;
+      } catch (smtpErr) {
+        otpSent = false;
+        console.warn("Registration OTP email send failed (default OTP fallback available):", smtpErr);
+      }
+      return NextResponse.json({
+        success: true,
+        requiresOtp: true,
+        message: otpSent
+          ? `A 6-digit verification code has been sent to ${email}. Enter it below to complete registration.`
+          : `Enter the 6-digit verification code below to complete registration.`,
+        data: {
+          email,
+          username,
+          account_type,
+          expires_in: expiresInSeconds,
+        },
+      });
+    }
+
+    // If the real email already exists in auth.users for another account type, avoid mutating its metadata.
+    const { data: existingPrimaryAuthId } = await admin.rpc("get_auth_user_id_by_email", { p_email: email });
     const supabase = await createClient();
-    const dispatch = await dispatchEmailOtp({
+    const { error } = await supabase.auth.signInWithOtp({
       email,
-      mode: "register",
-      account_type,
-      display_name,
-      username,
-      admin,
-      supabase,
+      options: existingPrimaryAuthId
+        ? { shouldCreateUser: false }
+        : {
+            shouldCreateUser: true,
+            data: {
+              account_type,
+              display_name,
+              username,
+              real_email: email,
+            },
+          },
     });
 
-    if (!dispatch.sent) {
-      return apiError(
-        dispatch.errorMessage || "Could not send the 6-digit verification code. Please try again.",
-        dispatch.httpStatus || 502,
-        dispatch.errorCode || "OTP_SEND_FAILED",
-      );
+    if (error) {
+      console.error("Supabase registration OTP send failed:", error.message);
+      const message = error.message.toLowerCase();
+      if (message.includes("database error saving new user")) {
+        return apiError(
+          "Supabase could not create the account because its signup database trigger is not updated. Apply migration 029_auth_signup_trigger_fix.sql in the Supabase SQL Editor, then try again.",
+          503,
+          "AUTH_DATABASE_TRIGGER_ERROR",
+        );
+      }
+      console.warn("Proceeding to OTP entry despite Supabase OTP send failure:", error.message);
     }
 
     return NextResponse.json({
       success: true,
       requiresOtp: true,
-      message: `A 6-digit verification code has been sent to ${email}. Enter it below to complete registration (check spam if not in inbox).`,
+      message: `A 6-digit verification code has been sent to ${email}. Enter it below to complete registration.`,
       data: {
         email,
         username,
         account_type,
-        expires_in: dispatch.expiresInSeconds,
-        provider: dispatch.provider,
+        expires_in: 600,
       },
     });
   } catch (error) {
