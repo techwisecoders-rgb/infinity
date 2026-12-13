@@ -6,7 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
 import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
 import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } from "@/lib/auth/account-lookup";
-import { DEFAULT_USER_PASSWORD, saveUserPasswordHash, verifyUserPasswordHash } from "@/lib/auth/password";
+import { saveUserPasswordHash, verifyUserPasswordHash } from "@/lib/auth/password";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
 
 const loginSchema = z.object({
@@ -58,9 +58,7 @@ export async function POST(request: Request) {
     }
 
     const userId = matchedProfile.id;
-    const isDefaultPassword = password.trim() === DEFAULT_USER_PASSWORD;
-
-    if (!isDefaultPassword) {
+    {
       // Check if user_credentials has a bcrypt hash for this user.
       const { data: credential, error: credentialError } = await admin
         .from("user_credentials")

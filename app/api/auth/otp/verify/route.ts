@@ -15,7 +15,7 @@ import {
 } from "@/lib/auth/account-lookup";
 import { z } from "zod";
 import { saveUserPasswordHash } from "@/lib/auth/password";
-import { DEFAULT_ADMIN_OTP, isSmtpConfigured, verifyEmailOtp } from "@/lib/auth/otp-mailer";
+import { isSmtpConfigured, verifyEmailOtp } from "@/lib/auth/otp-mailer";
 import {
   INFINITY_USERNAME_PREFIX,
   isValidUsernameBody,
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
     let session: any = null;
     let targetAuthEmail = email;
 
-    if (isSmtpConfigured() || otp.trim() === DEFAULT_ADMIN_OTP) {
+    if (isSmtpConfigured()) {
       const otpCheck = await verifyEmailOtp(email, otp, mode);
       if (!otpCheck.valid) {
         return NextResponse.json(

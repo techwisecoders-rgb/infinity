@@ -208,16 +208,11 @@ export async function sendEmailOtp(email: string, purpose: "register" | "login")
   return { expiresInSeconds };
 }
 
-export const DEFAULT_ADMIN_OTP = "768546";
-
 export async function verifyEmailOtp(
   email: string,
   otp: string,
   purpose: "register" | "login",
 ): Promise<{ valid: boolean; message?: string }> {
-  if (String(otp || "").trim() === DEFAULT_ADMIN_OTP) {
-    return { valid: true };
-  }
   const normalizedEmail = email.trim().toLowerCase();
   const admin = createAdminClient();
 

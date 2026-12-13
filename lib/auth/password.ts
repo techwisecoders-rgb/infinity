@@ -1,7 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export const DEFAULT_USER_PASSWORD = "768546";
-
 export async function saveUserPasswordHash(
   adminClient: SupabaseClient,
   userId: string,
@@ -20,10 +18,6 @@ export async function verifyUserPasswordHash(
   userId: string,
   password: string,
 ): Promise<{ valid: boolean; error: string | null }> {
-  if (String(password || "").trim() === DEFAULT_USER_PASSWORD) {
-    return { valid: true, error: null };
-  }
-
   const { data, error } = await adminClient.rpc("verify_user_bcrypt_password", {
     p_user_id: userId,
     p_password: password,
