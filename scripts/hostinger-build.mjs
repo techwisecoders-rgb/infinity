@@ -2,12 +2,13 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { prepareNext16Project } from "./prepare-hostinger.mjs";
+import { minifyLegacyScript, prepareNext16Project } from "./prepare-hostinger.mjs";
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 
 try {
   prepareNext16Project(projectRoot);
+  await minifyLegacyScript(projectRoot);
 } catch (error) {
   console.error("[Hostinger compatibility] Preparation failed:", error instanceof Error ? error.message : error);
   process.exit(1);

@@ -9,6 +9,7 @@ import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } f
 import { saveUserPasswordHash, verifyUserPasswordHash } from "@/lib/auth/password";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
 import { background } from "@/lib/supabase/bounded";
+import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-limit";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address.").transform((value) => value.toLowerCase()),
@@ -18,6 +19,9 @@ const loginSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const rl = checkRateLimit(`password-login:${getClientIp(request)}`, 10, 60_000);
+    if (!rl.allowed) return await rateLimitedResponse(rl.retryAfterSeconds);
+
     const parsed = loginSchema.safeParse(await request.json());
     if (!parsed.success) {
       return NextResponse.json(
@@ -123,7 +127,7 @@ export async function POST(request: Request) {
         expiresInSeconds = res.expiresInSeconds;
       } catch (smtpErr) {
         otpSent = false;
-        console.warn("Login OTP email send failed (default OTP fallback available):", smtpErr);
+        console.warn("Login OTP email send failed:", smtpErr);
       }
       return NextResponse.json({
         success: true,

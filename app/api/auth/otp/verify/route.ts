@@ -17,6 +17,8 @@ import { z } from "zod";
 import { saveUserPasswordHash } from "@/lib/auth/password";
 import { isSmtpConfigured, verifyEmailOtp } from "@/lib/auth/otp-mailer";
 import { background, withTimeout } from "@/lib/supabase/bounded";
+import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-limit";
+import { toClientSession } from "@/lib/client-session";
 import {
   INFINITY_USERNAME_PREFIX,
   isValidUsernameBody,
@@ -41,6 +43,9 @@ const verifyOtpSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const rl = checkRateLimit(`otp-verify:${getClientIp(request)}`, 10, 60_000);
+    if (!rl.allowed) return await rateLimitedResponse(rl.retryAfterSeconds);
+
     const body = await request.json();
     const parsed = verifyOtpSchema.safeParse(body);
     if (!parsed.success) {
@@ -676,7 +681,10 @@ export async function POST(request: Request) {
         profile,
         settings,
         privacy,
-        session,
+        // Never send access/refresh tokens to the client (the login page
+        // persists this payload to localStorage). Real auth lives in the
+        // httpOnly Supabase cookies set above.
+        session: toClientSession({ session }).session,
       },
     });
   } catch (error) {

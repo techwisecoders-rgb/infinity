@@ -88,7 +88,7 @@ export async function POST(request: Request) {
   const subtitle = String(body?.subtitle ?? "").trim();
   const description = String(body?.description ?? "").trim();
   const imageUrl = body?.image_url ? String(body.image_url).trim() : null;
-  const targetUserId = isValidUuid(body?.user_id) ? String(body.user_id).trim() : user.id;
+  const targetUserId = user.id;
 
   if (!ALLOWED_TYPES.has(itemType) || !title) {
     return NextResponse.json(
@@ -171,6 +171,7 @@ export async function PUT(request: Request) {
     .from("business_catalog_items")
     .update(updates)
     .eq("id", id)
+    .eq("user_id", user.id)
     .select("*")
     .single();
 
@@ -179,6 +180,7 @@ export async function PUT(request: Request) {
       .from("business_catalog_items")
       .update(updates)
       .eq("id", id)
+      .eq("user_id", user.id)
       .select("*")
       .single());
   }

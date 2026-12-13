@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureOrdersSchema, isMissingOrdersError } from "@/lib/supabase/ensure-orders-schema";
+import { parseUnitPrice, priceOrderItems } from "@/lib/order-pricing";
 import { v4 as uuidv4 } from "uuid";
 
 function isValidUuid(val: unknown): val is string {
@@ -14,6 +15,13 @@ export async function GET() {
     data: { user },
   } = await supabase.auth.getUser();
 
+  if (!user) {
+    return NextResponse.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } },
+      { status: 401 }
+    );
+  }
+
   const admin = createAdminClient();
   const runQuery = async () => {
     let q = admin
@@ -21,9 +29,7 @@ export async function GET() {
       .select("*")
       .order("created_at", { ascending: false })
       .limit(50);
-    if (user?.id) {
-      q = q.eq("buyer_user_id", user.id);
-    }
+    q = q.eq("buyer_user_id", user.id);
     return q;
   };
 
@@ -49,12 +55,25 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  if (!user) {
+    return NextResponse.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } },
+      { status: 401 }
+    );
+  }
+
   const body = await request.json().catch(() => ({}));
   const customerName = String(body?.customer_name ?? "").trim();
   const deliveryAddress = String(body?.delivery_address ?? "").trim();
   const phoneNumber = String(body?.phone_number ?? "").trim();
   const paymentMethod = String(body?.payment_method ?? "CASH ON DELIVERY").trim() || "CASH ON DELIVERY";
   const items = Array.isArray(body?.items) ? body.items : [];
+  if (items.length > 100) {
+    return NextResponse.json(
+      { success: false, error: { code: "VALIDATION_ERROR", message: "Too many items in a single order." } },
+      { status: 400 }
+    );
+  }
 
   if (!customerName || !deliveryAddress || !phoneNumber || items.length === 0) {
     return NextResponse.json(
@@ -69,17 +88,65 @@ export async function POST(request: Request) {
     );
   }
 
-  const totalItems = items.reduce(
-    (sum: number, item: { quantity?: number }) => sum + Math.max(1, Number(item?.quantity) || 1),
-    0
-  );
-  const totalAmount = Number(body?.total_amount) || 0;
-
-  const buyerUserId = isValidUuid(body?.buyer_user_id)
-    ? String(body.buyer_user_id).trim()
-    : user?.id ?? null;
+  const buyerUserId = user.id;
 
   const admin = createAdminClient();
+
+  // Authoritative pricing: recompute every line from the catalog DB. The
+  // client-supplied total_amount is never stored as-is; a mismatch is
+  // flagged on the order so the business can confirm before accepting.
+  const catalogIds: string[] = Array.from(
+    new Set(
+      items
+        .map((item: { id?: unknown }) => (typeof item?.id === "string" ? item.id.trim() : ""))
+        .filter((id: string) => isValidUuid(id))
+    )
+  );
+  const catalogById = new Map<string, { id: string; subtitle?: string | null; title?: string | null; item_type?: string | null; price?: number }>();
+  if (catalogIds.length > 0) {
+    try {
+      const { data: catalogRows } = await admin
+        .from("business_catalog_items")
+        .select("id, subtitle, title, item_type")
+        .in("id", catalogIds);
+      for (const row of catalogRows ?? []) {
+        catalogById.set(row.id, row);
+      }
+    } catch {
+      // Catalog lookup is best-effort; unverified items are flagged instead.
+    }
+  }
+
+  // Feed-origin items carry a post id instead of a catalog id. Verify those
+  // against the posts pricing columns (falling back to the price advertised
+  // in the post content) so feed prices can't be spoofed either.
+  const missingIds = catalogIds.filter((id) => !catalogById.has(id));
+  if (missingIds.length > 0) {
+    try {
+      const { data: postRows } = await admin
+        .from("posts")
+        .select("id, content, product_final_price")
+        .in("id", missingIds)
+        .returns<{ id: string; content?: string | null; product_final_price?: number | null }[]>();
+      for (const row of postRows ?? []) {
+        const content = typeof row.content === "string" ? row.content : "";
+        const finalPrice = Number(row.product_final_price);
+        catalogById.set(row.id, {
+          id: row.id,
+          title: content.replace(/<[^>]+>/g, "\n").split(/\r?\n/).map((s) => s.trim()).find((s) => s.length > 0),
+          price: Number.isFinite(finalPrice) && finalPrice > 0 ? finalPrice : parseUnitPrice(content),
+        });
+      }
+    } catch {
+      // Posts pricing columns may not exist on older deployments; the
+      // catalog/unverified fallback above still applies.
+    }
+  }
+
+  const priced = priceOrderItems(items, catalogById, body?.total_amount);
+  const totalItems = priced.totalItems;
+  const totalAmount = priced.totalAmount;
+
   const insertPayload = {
     id: uuidv4(),
     buyer_user_id: buyerUserId,
@@ -87,7 +154,7 @@ export async function POST(request: Request) {
     delivery_address: deliveryAddress,
     phone_number: phoneNumber,
     payment_method: paymentMethod,
-    items,
+    items: priced.items,
     total_items: totalItems,
     total_amount: totalAmount,
     status: "pending",
@@ -145,6 +212,9 @@ export async function POST(request: Request) {
       success: true,
       data,
       business_phone: businessPhone,
+      // True when the client-claimed total disagreed with the server-recomputed
+      // catalog total (stored total_amount is always the recomputed one).
+      price_mismatch: priced.priceMismatch,
     },
     { status: 201 }
   );

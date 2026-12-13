@@ -95,7 +95,9 @@ export async function ensureUserNetwork(admin: SupabaseClient, profile: NetworkP
         .select("*")
         .single());
     } else {
+      // Drop account_type for schemas predating that column.
       const { account_type: _omit, ...fallbackPayload } = payload;
+      void _omit;
       ({ data: created, error: insErr } = await admin
         .from("networks")
         .insert(fallbackPayload)

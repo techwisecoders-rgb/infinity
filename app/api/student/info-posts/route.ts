@@ -131,7 +131,7 @@ export async function PUT(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const targetUserId = isValidUuid(body?.user_id) ? String(body.user_id).trim() : user.id;
+  const targetUserId = user.id;
   const sectionKey = String(body?.section_key ?? "").trim();
   if (!sectionKey) {
     return NextResponse.json(

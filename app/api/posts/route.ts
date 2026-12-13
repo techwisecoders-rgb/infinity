@@ -107,18 +107,10 @@ export async function POST(request: Request) {
   }
 
   const adminClient = createAdminClient();
-  let effectiveAuthorId = user.id;
-  const requestedAuthorId = typeof author_id === "string" ? author_id.trim() : "";
-  if (requestedAuthorId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedAuthorId) && requestedAuthorId !== user.id) {
-    const { data: targetProfile } = await adminClient
-      .from("profiles")
-      .select("id")
-      .eq("id", requestedAuthorId)
-      .maybeSingle();
-    if (targetProfile?.id) {
-      effectiveAuthorId = String(targetProfile.id);
-    }
-  }
+  // Posts are always authored by the authenticated session user.
+  // Any client-supplied author_id is ignored.
+  const effectiveAuthorId = user.id;
+  void author_id;
   if (media_ids.length > 0) {
     const { data: media } = await adminClient.from("media").select("id, owner_id").in("id", media_ids);
     if (!media || media.length !== media_ids.length) {

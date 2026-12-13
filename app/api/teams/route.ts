@@ -4,8 +4,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureTeamsSchema, isMissingTeamSchemaError } from "@/lib/supabase/ensure-teams-schema";
 import { v4 as uuidv4 } from "uuid";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function normalizeHandle(value: unknown): string {
   const cleaned = String(value ?? "")
     .trim()
@@ -20,18 +18,13 @@ function normalizeAccountType(value: unknown): string {
   return ["personal", "creator", "business"].includes(v) ? v : "personal";
 }
 
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const viewerIdParam = String(url.searchParams.get("viewer_id") ?? "").trim();
-
+export async function GET() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const effectiveViewerId = UUID_RE.test(viewerIdParam)
-    ? viewerIdParam
-    : user?.id || "";
+  const effectiveViewerId = user?.id || "";
 
   if (!effectiveViewerId) {
     return NextResponse.json({ success: true, data: [] });
@@ -182,8 +175,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const ownerIdParam = String(body.owner_id ?? "").trim();
-  const effectiveOwnerId = UUID_RE.test(ownerIdParam) ? ownerIdParam : (user?.id || "");
+  const effectiveOwnerId = user?.id || "";
   if (!effectiveOwnerId) {
     return NextResponse.json(
       { success: false, error: { code: "UNAUTHORIZED", message: "Please log in to build a team" } },

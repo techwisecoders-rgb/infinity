@@ -6,6 +6,7 @@ import {
   isAdminPasswordConfigured,
   verifyAdminPassword,
 } from "@/lib/admin/admin-session";
+import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -19,6 +20,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = checkRateLimit(`admin-login:${getClientIp(req)}`, 5, 60_000);
+    if (!rl.allowed) return await rateLimitedResponse(rl.retryAfterSeconds);
+
     if (!isAdminPasswordConfigured()) {
       return NextResponse.json(
         {

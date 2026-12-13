@@ -10,9 +10,7 @@ function normalizeTargetKey(raw: unknown): string {
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const viewerIdParam = String(url.searchParams.get("viewer_id") ?? "").trim();
+export async function GET() {
   const supabase = await createClient();
   const {
     data: { user },
@@ -39,7 +37,7 @@ export async function GET(request: Request) {
 
   const counts: Record<string, number> = {};
   const supportedTargets: string[] = [];
-  const uid = UUID_REGEX.test(viewerIdParam) ? viewerIdParam : (!authError && user ? user.id : null);
+  const uid = !authError && user ? user.id : null;
 
   for (const row of allRows ?? []) {
     const key = String(row.target_key || "");
@@ -100,8 +98,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const requestedUserId = String(body?.user_id ?? "").trim();
-  const effectiveUserId = UUID_REGEX.test(requestedUserId) ? requestedUserId : user.id;
+  const effectiveUserId = user.id;
   const rawAuthorId = String(body?.author_id ?? "").trim();
   const targetAuthorId = UUID_REGEX.test(rawAuthorId) ? rawAuthorId : "";
   if (targetAuthorId && targetAuthorId === effectiveUserId) {

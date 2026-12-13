@@ -122,7 +122,7 @@ async function upsertWorkerProfile(request: Request) {
     );
   }
 
-  const targetUserId = isValidUuid(body?.user_id) ? String(body.user_id).trim() : user.id;
+  const targetUserId = user.id;
 
   const payload: Record<string, unknown> = {
     user_id: targetUserId,

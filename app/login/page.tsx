@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -10,7 +10,6 @@ import {
   Check,
   GraduationCap,
   ShieldCheck,
-  Sparkles,
   UserRound,
 } from "lucide-react";
 import { AuthForm } from "@/components/auth/AuthForm";
@@ -35,21 +34,27 @@ function safeRedirectPath(value: string | null) {
   return value;
 }
 
+/** Typed shape of the /api/auth/otp/verify payload handed to onSuccess. */
+interface LoginSuccessData {
+  profile?: { account_type?: string | null } | null;
+  session?: Record<string, unknown> | null;
+  [key: string]: unknown;
+}
+
+function accountTypeFromParam(value: string | null): AccountType {
+  return value === "student" || value === "creator" || value === "business" ? value : "personal";
+}
+
 function LoginPageContent() {
   const searchParams = useSearchParams();
-  const [accountType, setAccountType] = useState<AccountType>("personal");
-  const [showRegister, setShowRegister] = useState(false);
-  const [redirectTo, setRedirectTo] = useState("/");
 
-  useEffect(() => {
-    const requestedType = searchParams.get("type");
-    if (requestedType === "personal" || requestedType === "student" || requestedType === "creator" || requestedType === "business") {
-      setAccountType(requestedType);
-    }
-
-    setRedirectTo(safeRedirectPath(searchParams.get("next")));
-    setShowRegister(searchParams.get("register") === "true");
-  }, [searchParams]);
+  // Initial state derived from the URL params instead of syncing it via an
+  // effect (avoids a cascading re-render + flash of the wrong account type).
+  const [accountType, setAccountType] = useState<AccountType>(() =>
+    accountTypeFromParam(searchParams.get("type")),
+  );
+  const [showRegister, setShowRegister] = useState(() => searchParams.get("register") === "true");
+  const [redirectTo] = useState(() => safeRedirectPath(searchParams.get("next")));
 
   function updateQuery(nextType: AccountType, register: boolean) {
     const params = new URLSearchParams(window.location.search);
@@ -59,9 +64,22 @@ function LoginPageContent() {
     window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
   }
 
-  const handleLoginSuccess = (data: any) => {
+  const handleLoginSuccess = (data: LoginSuccessData) => {
     try {
-      localStorage.setItem("userData", JSON.stringify(data));
+      // Defense-in-depth: never persist session tokens to localStorage even
+      // if an API response includes them. Auth state lives in httpOnly
+      // cookies; localStorage only caches the public profile projection the
+      // legacy app reads for prefill/avatar (stripped again server-side).
+      const safeData: LoginSuccessData = { ...data };
+      if (safeData.session && typeof safeData.session === "object") {
+        const safeSession = { ...safeData.session };
+        delete safeSession.access_token;
+        delete safeSession.refresh_token;
+        safeData.session = safeSession;
+      }
+      delete safeData.access_token;
+      delete safeData.refresh_token;
+      localStorage.setItem("userData", JSON.stringify(safeData));
       if (data?.profile?.account_type) {
         localStorage.setItem("infinityActiveAccountType", data.profile.account_type);
         localStorage.setItem("infinityActivePageView", data.profile.account_type);
@@ -102,12 +120,14 @@ function LoginPageContent() {
       <div className="auth-grid-pattern" aria-hidden="true" />
 
       <header className="auth-topbar">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full-document load required to bootstrap the legacy SPA */}
         <a href="/" className="auth-brand" aria-label="Infinity home">
           <span className="auth-brand-mark">∞</span>
           <span className="auth-brand-word">INFINITY</span>
           <span className="auth-brand-divider" />
           <span className="auth-brand-caption">SOCIAL ECOSYSTEM</span>
         </a>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full-document load required to bootstrap the legacy SPA */}
         <a href="/" className="auth-back-link"><ArrowLeft size={15} /> Back to home</a>
       </header>
 

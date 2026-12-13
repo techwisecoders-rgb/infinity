@@ -3,18 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureDirectMessagesSchema, isMissingDmSchemaError } from "@/lib/supabase/ensure-direct-messages-schema";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const viewerIdParam = String(url.searchParams.get("viewer_id") ?? "").trim();
-
+export async function GET() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const effectiveViewerId = UUID_RE.test(viewerIdParam) ? viewerIdParam : (user?.id || "");
+  const effectiveViewerId = user?.id || "";
   if (!effectiveViewerId) {
     return NextResponse.json({ success: true, data: [] });
   }

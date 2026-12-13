@@ -9,6 +9,7 @@ import { z } from "zod";
 import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
 import { background, withTimeout } from "@/lib/supabase/bounded";
+import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-limit";
 
 const sendOtpSchema = z.object({
   email: z.string().email("Enter a valid email address.").transform((value) => value.trim().toLowerCase()),
@@ -25,6 +26,9 @@ const sendOtpSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const rl = checkRateLimit(`otp-send:${getClientIp(request)}`, 5, 60_000);
+    if (!rl.allowed) return await rateLimitedResponse(rl.retryAfterSeconds);
+
     const body = await request.json();
     const parsed = sendOtpSchema.safeParse(body);
     if (!parsed.success) {
@@ -129,7 +133,7 @@ export async function POST(request: Request) {
         expiresInSeconds = res.expiresInSeconds;
       } catch (smtpErr) {
         otpSent = false;
-        console.warn("Send OTP email failed (default OTP fallback available):", smtpErr);
+        console.warn("Send OTP email failed:", smtpErr);
       }
       return NextResponse.json({
         success: true,

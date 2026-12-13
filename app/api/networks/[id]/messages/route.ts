@@ -18,14 +18,11 @@ export async function GET(
     );
   }
 
-  const url = new URL(request.url);
-  const viewerIdParam = String(url.searchParams.get("viewer_id") ?? "").trim();
-
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const effectiveViewerId = UUID_REGEX.test(viewerIdParam) ? viewerIdParam : user?.id || "";
+  const effectiveViewerId = user?.id || "";
 
   const admin = createAdminClient();
   let { data, error } = await admin
@@ -97,8 +94,7 @@ export async function POST(
   const { id } = await context.params;
   const body = await request.json().catch(() => ({}));
   const content = String(body?.content ?? "").trim();
-  const requestedSenderId = String(body?.sender_id ?? "").trim();
-  const effectiveSenderId = UUID_REGEX.test(requestedSenderId) ? requestedSenderId : user.id;
+  const effectiveSenderId = user.id;
 
   const rawRecipients = Array.isArray(body?.recipient_ids) ? body.recipient_ids : null;
   const cleanRecipients = rawRecipients
@@ -181,7 +177,9 @@ export async function POST(
         .select("*")
         .single());
     } else {
+      // Drop recipient_ids for schemas predating that column.
       const { recipient_ids: _omit, ...fallbackMsg } = insertRow;
+      void _omit;
       ({ data, error } = await admin
         .from("network_messages")
         .insert(fallbackMsg)

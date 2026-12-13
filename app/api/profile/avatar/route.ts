@@ -79,8 +79,7 @@ async function updateAvatar(request: Request) {
     );
   }
 
-  const requestedUserId = typeof body.user_id === "string" ? body.user_id.trim() : "";
-  const targetUserId = UUID_REGEX.test(requestedUserId) ? requestedUserId : user.id;
+  const targetUserId = user.id;
 
   const admin = createAdminClient();
   const { data, error } = await admin

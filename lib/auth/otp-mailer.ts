@@ -14,7 +14,8 @@ export function isSmtpConfigured(): boolean {
 }
 
 function hashOtpCode(email: string, otp: string): string {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY || "infinity-otp-secret";
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) throw new Error("SUPABASE_SERVICE_ROLE_KEY is required to hash OTP codes");
   return crypto
     .createHmac("sha256", secret)
     .update(`${email.trim().toLowerCase()}:${otp}`)
@@ -118,8 +119,10 @@ async function sendSmtpMail(params: {
 }): Promise<void> {
   const { host, port, user, pass, from, to, subject, html } = params;
 
+  const rejectUnauthorized = process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== "false";
+
   let socket: net.Socket | tls.TLSSocket = port === 465
-    ? tls.connect({ host, port, servername: host, rejectUnauthorized: process.env.SMTP_TLS_REJECT_UNAUTHORIZED === "true" })
+    ? tls.connect({ host, port, servername: host, rejectUnauthorized })
     : net.connect({ host, port });
 
   socket.setTimeout(8000);
@@ -159,7 +162,7 @@ async function sendSmtpMail(params: {
     if (port !== 465) {
       await sendCmd("STARTTLS", "2");
       reader.detach();
-      socket = tls.connect({ socket, servername: host, rejectUnauthorized: process.env.SMTP_TLS_REJECT_UNAUTHORIZED === "true" });
+      socket = tls.connect({ socket, servername: host, rejectUnauthorized });
       socket.setTimeout(8000);
       await new Promise<void>((resolve, reject) => {
         socket.once("secureConnect", () => resolve());
@@ -304,10 +307,25 @@ export async function verifyEmailOtp(
   }
 
   const expectedHash = hashOtpCode(normalizedEmail, otp);
-  const valid = crypto.timingSafeEqual(Buffer.from(expectedHash, "hex"), Buffer.from(record.code_hash, "hex"));
+  const expectedBuf = Buffer.from(expectedHash, "hex");
+  const storedBuf = Buffer.from(record.code_hash, "hex");
+  const valid =
+    expectedBuf.length === storedBuf.length &&
+    crypto.timingSafeEqual(expectedBuf, storedBuf);
 
   if (!valid) {
-    await admin.from("otp_codes").update({ attempts: record.attempts + 1 }).eq("id", record.id);
+    // Atomically consume an attempt so parallel guesses cannot race past the cap.
+    const { data: updated } = await admin
+      .from("otp_codes")
+      .update({ attempts: (record.attempts ?? 0) + 1 })
+      .eq("id", record.id)
+      .eq("attempts", record.attempts)
+      .is("consumed_at", null)
+      .select("id, attempts")
+      .maybeSingle();
+    if (!updated) {
+      return { valid: false, message: "Too many incorrect attempts. Please request a new 6-digit code." };
+    }
     return { valid: false, message: "Invalid 6-digit verification code. Please check and try again." };
   }
 

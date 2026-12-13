@@ -1,8 +1,13 @@
 #!/usr/bin/env npx tsx
 /**
  * Create test users for development
- * Usage: npx tsx scripts/create-test-users.ts
+ * Usage: ALLOW_TEST_USERS=1 npx tsx scripts/create-test-users.ts
  * Requires: DATABASE_URL, SUPABASE_SERVICE_ROLE_KEY in .env.local
+ *
+ * SAFETY: this refuses to run unless ALLOW_TEST_USERS=1 is set explicitly,
+ * so seed credentials (@test.infinity accounts with a known password) can
+ * never be created accidentally — especially not against production.
+ * Remove any @test.infinity accounts after local testing.
  */
 
 import { createClient } from '@supabase/supabase-js';
@@ -11,6 +16,12 @@ import pg from 'pg';
 
 // Load environment variables
 dotenv.config({ path: '.env' });
+
+if (process.env.ALLOW_TEST_USERS !== '1') {
+  console.error('❌ Refusing to create test users without ALLOW_TEST_USERS=1.');
+  console.error('   Set it explicitly (e.g. ALLOW_TEST_USERS=1 npx tsx scripts/create-test-users.ts) only against a local/dev database.');
+  process.exit(1);
+}
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;

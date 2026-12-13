@@ -18,15 +18,12 @@ export async function GET(
     );
   }
 
-  const url = new URL(request.url);
-  const viewerIdParam = String(url.searchParams.get("viewer_id") ?? "").trim();
-
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const effectiveViewerId = UUID_RE.test(viewerIdParam) ? viewerIdParam : (user?.id || "");
+  const effectiveViewerId = user?.id || "";
   if (!effectiveViewerId) {
     return NextResponse.json(
       { success: false, error: { code: "UNAUTHORIZED", message: "Please log in first" } },
@@ -88,8 +85,7 @@ export async function POST(
     );
   }
 
-  const senderIdParam = String(body.sender_id ?? "").trim();
-  const effectiveSenderId = UUID_RE.test(senderIdParam) ? senderIdParam : (user?.id || "");
+  const effectiveSenderId = user?.id || "";
   if (!effectiveSenderId) {
     return NextResponse.json(
       { success: false, error: { code: "UNAUTHORIZED", message: "Please log in first" } },

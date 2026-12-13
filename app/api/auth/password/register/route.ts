@@ -8,6 +8,7 @@ import { findProfileByEmailAndType, getAccountTypeLabel } from "@/lib/auth/accou
 import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
 import { background } from "@/lib/supabase/bounded";
+import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-limit";
 
 const registerSchema = z.object({
   email: z.string().trim().email("Enter a valid email address.").transform((value) => value.toLowerCase()),
@@ -27,6 +28,9 @@ function apiError(message: string, status: number, code: string) {
 
 export async function POST(request: Request) {
   try {
+    const rl = checkRateLimit(`password-register:${getClientIp(request)}`, 5, 60_000);
+    if (!rl.allowed) return await rateLimitedResponse(rl.retryAfterSeconds);
+
     const parsed = registerSchema.safeParse(await request.json());
     if (!parsed.success) {
       return apiError(parsed.error.issues[0]?.message || "Check your registration details.", 400, "VALIDATION_ERROR");
@@ -85,7 +89,7 @@ export async function POST(request: Request) {
         expiresInSeconds = res.expiresInSeconds;
       } catch (smtpErr) {
         otpSent = false;
-        console.warn("Registration OTP email send failed (default OTP fallback available):", smtpErr);
+        console.warn("Registration OTP email send failed:", smtpErr);
       }
       return NextResponse.json({
         success: true,

@@ -66,7 +66,6 @@ async function uploadToSupabaseStorage(
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const viewerIdParam = String(url.searchParams.get("viewer_id") ?? "").trim();
   const accountType = normalizeAccountType(url.searchParams.get("account_type"));
 
   const supabase = await createClient();
@@ -74,7 +73,7 @@ export async function GET(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const effectiveOwnerId = UUID_RE.test(viewerIdParam) ? viewerIdParam : (user?.id || "");
+  const effectiveOwnerId = user?.id || "";
   if (!effectiveOwnerId) {
     return NextResponse.json({ success: true, data: [] });
   }
@@ -113,7 +112,6 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
 
   const contentType = request.headers.get("content-type") || "";
-  let ownerIdParam = "";
   let accountType = "personal";
   let content = "";
   let itemType: "text" | "image" | "video" | "audio" | "file" = "text";
@@ -124,7 +122,6 @@ export async function POST(request: Request) {
 
   if (contentType.includes("multipart/form-data")) {
     const formData = await request.formData();
-    ownerIdParam = String(formData.get("owner_id") ?? "").trim();
     accountType = normalizeAccountType(formData.get("account_type"));
     content = String(formData.get("content") ?? "").trim();
     const f = formData.get("file");
@@ -136,12 +133,11 @@ export async function POST(request: Request) {
     }
   } else {
     const body = await request.json().catch(() => ({}));
-    ownerIdParam = String(body.owner_id ?? "").trim();
     accountType = normalizeAccountType(body.account_type);
     content = String(body.content ?? "").trim();
   }
 
-  const effectiveOwnerId = UUID_RE.test(ownerIdParam) ? ownerIdParam : (user?.id || "");
+  const effectiveOwnerId = user?.id || "";
   if (!effectiveOwnerId) {
     return NextResponse.json(
       { success: false, error: { code: "UNAUTHORIZED", message: "Please log in first" } },
@@ -220,7 +216,6 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const url = new URL(request.url);
   const id = String(url.searchParams.get("id") ?? "").trim();
-  const viewerIdParam = String(url.searchParams.get("viewer_id") ?? "").trim();
 
   if (!UUID_RE.test(id)) {
     return NextResponse.json(
@@ -234,7 +229,7 @@ export async function DELETE(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const effectiveOwnerId = UUID_RE.test(viewerIdParam) ? viewerIdParam : (user?.id || "");
+  const effectiveOwnerId = user?.id || "";
   if (!effectiveOwnerId) {
     return NextResponse.json(
       { success: false, error: { code: "UNAUTHORIZED", message: "Unauthorized" } },

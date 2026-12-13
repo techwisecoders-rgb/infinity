@@ -126,8 +126,7 @@ async function upsertProfileContact(request: Request) {
     );
   }
 
-  const requestedUserId = typeof body.user_id === "string" ? body.user_id.trim() : "";
-  const targetUserId = UUID_REGEX.test(requestedUserId) ? requestedUserId : user.id;
+  const targetUserId = user.id;
 
   const updatePayload: Record<string, unknown> = {
     updated_at: new Date().toISOString(),

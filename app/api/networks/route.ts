@@ -404,11 +404,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const requestedOwnerId = String(body?.owner_id ?? "").trim();
-  const isValidOwnerUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedOwnerId);
   const insertPayload = {
     id: uuidv4(),
-    owner_id: isValidOwnerUuid ? requestedOwnerId : user.id,
+    owner_id: user.id,
     account_type: accountType,
     name,
     username,
@@ -432,7 +430,9 @@ export async function POST(request: Request) {
         .select("*")
         .single());
     } else {
+      // Drop account_type for schemas predating that column.
       const { account_type: _omit, ...fallbackInsert } = insertPayload;
+      void _omit;
       ({ data, error } = await admin
         .from("networks")
         .insert(fallbackInsert)

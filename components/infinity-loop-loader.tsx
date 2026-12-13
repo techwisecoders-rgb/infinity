@@ -4,14 +4,23 @@ import { useEffect, useState } from "react";
 
 const SPLASH_DURATION_MS = 1000;
 
+/** Splash is pointless (and delays perceived load) when already offline. */
+function shouldShowSplash(): boolean {
+  if (typeof navigator === "undefined") return true;
+  return navigator.onLine !== false;
+}
+
+// One-shot mount guard: the splash timer/listener must arm exactly once per
+// page load. Reading this does not re-run the effect when `visible` flips.
+let splashArmed = false;
+
 export default function InfinityLoopLoader() {
-  const [visible, setVisible] = useState(true);
+  // Initialized from the environment instead of flipping state in an effect.
+  const [visible, setVisible] = useState<boolean>(shouldShowSplash);
 
   useEffect(() => {
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      setVisible(false);
-      return;
-    }
+    if (splashArmed) return;
+    splashArmed = true;
 
     const handleOffline = () => {
       setVisible(false);

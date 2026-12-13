@@ -84,7 +84,6 @@ export async function GET(request: Request) {
   let user: Awaited<typeof userPromise> = null;
   const feedType = searchParams.get("feed_type") || "home";
   const postTypeParam = String(searchParams.get("post_type") ?? "").trim().toLowerCase();
-  const ENUM_POST_TYPES = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll"]);
   const ALLOWED_POST_TYPES = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll", "work", "join", "hire", "marketing", "freelancing", "ads", "payments", "to-let", "free"]);
   const authorIdParam = String(searchParams.get("author_id") ?? "").trim();
   const isAuthorUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(authorIdParam);
@@ -394,10 +393,11 @@ export async function GET(request: Request) {
 
   if (allAuthorIds.length > 0) {
     try {
-      let [{ data: wpRows }, { data: bpRows, error: bpErr }] = await Promise.all([
+      const [{ data: wpRows }, { data: bpRowsInitial, error: bpErr }] = await Promise.all([
         admin.from("worker_profiles").select("user_id, profile_image, profession, sections").in("user_id", allAuthorIds),
         admin.from("business_profiles").select("user_id, tagline, business_avatar").in("user_id", allAuthorIds),
       ]);
+      let bpRows = bpRowsInitial;
       if (bpErr) {
         const bpFallback = await admin.from("business_profiles").select("user_id, tagline").in("user_id", allAuthorIds);
         bpRows = bpFallback.data as any;

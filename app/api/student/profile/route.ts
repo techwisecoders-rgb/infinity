@@ -26,13 +26,6 @@ function isValidUuid(val: unknown): val is string {
   return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
 }
 
-let studentSchemaEnsured = false;
-async function ensureStudentSchemaOnce() {
-  if (studentSchemaEnsured) return;
-  const ok = await ensureStudentSchema();
-  if (ok) studentSchemaEnsured = true;
-}
-
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const requestedUserId = String(url.searchParams.get("user_id") ?? "").trim();
@@ -95,7 +88,7 @@ export async function PUT(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const targetUserId = isValidUuid(body?.user_id) ? body.user_id.trim() : user.id;
+  const targetUserId = user.id;
 
   const payload: Record<string, unknown> = { user_id: targetUserId };
   for (const field of ALLOWED_FIELDS) {

@@ -6,8 +6,15 @@ import { INFINITY_USERNAME_PREFIX, isValidUsernameBody, normalizeInfinityUsernam
 type AccountType = "personal" | "student" | "creator" | "business";
 type FormMode = "login" | "register";
 
+/** Payload returned by /api/auth/otp/verify on success. */
+export interface LoginSuccessData {
+  profile?: { account_type?: string | null } | null;
+  session?: Record<string, unknown> | null;
+  [key: string]: unknown;
+}
+
 interface OTPLoginFormProps {
-  onSuccess: (data: any) => void;
+  onSuccess: (data: LoginSuccessData) => void;
   accountType?: AccountType;
   mode?: FormMode;
 }
@@ -19,7 +26,7 @@ interface ApiResponse {
     code?: string;
     message?: string;
   };
-  data?: any;
+  data?: LoginSuccessData | Record<string, unknown>;
 }
 
 async function readApiResponse(response: Response): Promise<ApiResponse> {

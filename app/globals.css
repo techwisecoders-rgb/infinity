@@ -1,4 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@800;900&family=Rajdhani:wght@500;600;700&display=swap');
+/* Fonts are loaded once via <link> in app/layout.tsx (preconnect + stylesheet).
+   A CSS @import here would serialize behind this 116KB stylesheet and block
+   first paint, so it was removed. */
 
         /* Full-screen Overlay Container */
         #userMenuOverlay {

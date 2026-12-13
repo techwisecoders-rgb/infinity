@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isPrivateOrLocalHost } from "@/lib/ssrf";
 
 function normalizeShareUrl(rawUrl: string): string {
   try {
@@ -35,8 +36,15 @@ export async function GET(request: Request) {
   let targetUrl: URL;
   try {
     targetUrl = new URL(normalizeShareUrl(rawUrl));
-    if (!["http:", "https:"].includes(targetUrl.protocol)) {
-      return NextResponse.json({ error: "Invalid protocol" }, { status: 400 });
+    if (targetUrl.protocol !== "https:") {
+      return NextResponse.json({ error: "Only https URLs are allowed" }, { status: 400 });
+    }
+    if (isPrivateOrLocalHost(targetUrl.hostname)) {
+      return NextResponse.json({ error: "URL host is not allowed" }, { status: 400 });
+    }
+    // Block non-standard ports (SSRF probing of internal services).
+    if (targetUrl.port && targetUrl.port !== "443") {
+      return NextResponse.json({ error: "URL port is not allowed" }, { status: 400 });
     }
   } catch {
     return NextResponse.json({ error: "Invalid url" }, { status: 400 });
@@ -54,8 +62,31 @@ export async function GET(request: Request) {
 
     const upstream = await fetch(targetUrl.toString(), {
       headers: reqHeaders,
-      redirect: "follow",
+      redirect: "manual",
     });
+
+    // Never follow redirects blindly: the target could bounce us to an
+    // internal address. Only allow same-scheme https redirects to public hosts.
+    if ([301, 302, 303, 307, 308].includes(upstream.status)) {
+      const location = upstream.headers.get("location");
+      if (!location) {
+        return NextResponse.json({ error: "Upstream redirect without location" }, { status: 502 });
+      }
+      let redirectTarget: URL;
+      try {
+        redirectTarget = new URL(location, targetUrl);
+      } catch {
+        return NextResponse.json({ error: "Invalid redirect location" }, { status: 502 });
+      }
+      if (
+        redirectTarget.protocol !== "https:" ||
+        isPrivateOrLocalHost(redirectTarget.hostname) ||
+        (redirectTarget.port && redirectTarget.port !== "443")
+      ) {
+        return NextResponse.json({ error: "Redirect target is not allowed" }, { status: 403 });
+      }
+      return NextResponse.redirect(redirectTarget.toString(), { status: 302 });
+    }
 
     if (!upstream.ok && upstream.status !== 206) {
       return NextResponse.json({ error: `Upstream ${upstream.status}` }, { status: 502 });
@@ -69,14 +100,38 @@ export async function GET(request: Request) {
         html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) ||
         html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i);
       if (ogMatch?.[1]) {
-        const resolvedImgUrl = new URL(ogMatch[1], targetUrl).toString();
-        const imgRes = await fetch(resolvedImgUrl, {
+        // The og:image URL comes from an untrusted page: apply the same SSRF
+        // rules as the main fetch (https only, public host, port 443) and
+        // never follow its redirects blindly.
+        let resolvedImg: URL;
+        try {
+          resolvedImg = new URL(ogMatch[1], targetUrl);
+        } catch {
+          return NextResponse.json({ error: "URL did not resolve to media" }, { status: 415 });
+        }
+        if (
+          resolvedImg.protocol !== "https:" ||
+          isPrivateOrLocalHost(resolvedImg.hostname) ||
+          (resolvedImg.port && resolvedImg.port !== "443")
+        ) {
+          return NextResponse.json({ error: "URL did not resolve to media" }, { status: 415 });
+        }
+        const imgRes = await fetch(resolvedImg.toString(), {
           headers: { "User-Agent": "Mozilla/5.0", Accept: "image/*,*/*;q=0.8" },
-          redirect: "follow",
+          redirect: "manual",
         });
+        if ([301, 302, 303, 307, 308].includes(imgRes.status)) {
+          return NextResponse.json({ error: "URL did not resolve to media" }, { status: 415 });
+        }
         if (imgRes.ok) {
           const imgType = imgRes.headers.get("content-type") || "image/jpeg";
+          if (!imgType.startsWith("image/")) {
+            return NextResponse.json({ error: "URL did not resolve to media" }, { status: 415 });
+          }
           const buf = await imgRes.arrayBuffer();
+          if (buf.byteLength > 15 * 1024 * 1024) {
+            return NextResponse.json({ error: "URL did not resolve to media" }, { status: 415 });
+          }
           return new NextResponse(buf, {
             status: 200,
             headers: {
@@ -103,7 +158,9 @@ export async function GET(request: Request) {
       status: upstream.status,
       headers: resHeaders,
     });
-  } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Proxy fetch failed" }, { status: 502 });
+  } catch {
+    // Generic error only: upstream exception messages can leak internal
+    // addresses/ports to unauthenticated callers.
+    return NextResponse.json({ error: "Proxy fetch failed" }, { status: 502 });
   }
 }

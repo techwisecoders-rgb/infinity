@@ -32,8 +32,7 @@ export async function POST(
     );
   }
 
-  const userIdParam = String(body.user_id ?? "").trim();
-  const effectiveUserId = UUID_RE.test(userIdParam) ? userIdParam : (user?.id || "");
+  const effectiveUserId = user?.id || "";
   if (!effectiveUserId) {
     return NextResponse.json(
       { success: false, error: { code: "UNAUTHORIZED", message: "Please log in first" } },

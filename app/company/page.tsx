@@ -259,8 +259,12 @@ export default function CompanyPage() {
       }
     } catch {}
     if (target === "home") {
+      // Hard navigation is intentional: the destination is the legacy SPA,
+      // whose bootstrap only runs on a full page load.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/";
     } else {
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/?view=" + target;
     }
   };

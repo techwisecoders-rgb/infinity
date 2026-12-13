@@ -173,6 +173,13 @@ export async function POST(request: Request) {
   ]);
   const authUser = authRes?.data?.user || null;
 
+  if (!authUser) {
+    return NextResponse.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } },
+      { status: 401 }
+    );
+  }
+
   const game = String(body?.game || "cricket").trim().toLowerCase() || "cricket";
   const teamName = String(body?.team_name || "").trim();
   const requiredMembersRaw = Number(body?.required_members);
@@ -199,10 +206,8 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
-  const requestedCreatorId = typeof body?.creator_id === "string" && UUID_RE.test(body.creator_id.trim())
-    ? body.creator_id.trim()
-    : null;
-  const candidateCreatorId = requestedCreatorId || authUser?.id || null;
+  // Teams are always created by the authenticated session user.
+  const candidateCreatorId = authUser.id;
 
   let verifiedCreatorId: string | null = null;
   let verifiedAccountType: string | null =

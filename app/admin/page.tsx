@@ -219,8 +219,13 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     if (authenticated) {
-      loadOverview();
-      loadMainData();
+      // External data loads: both loaders only set state after their fetches
+      // resolve (loadMainData also flips its loading flag synchronously so
+      // the spinner shows immediately). The compiler lint cannot prove the
+      // post-await updates, so suppress it here — with this justification —
+      // rather than contorting the loaders.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void Promise.all([loadOverview(), loadMainData()]);
     }
   }, [authenticated, loadOverview, loadMainData]);
 
@@ -285,9 +290,7 @@ export default function AdminDashboardPage() {
       : null;
 
     setAuthEmail(String(authObj?.email || prof.contact_email || ""));
-    setIsBanned(
-      Boolean(bannedUntil && new Date(bannedUntil).getTime() > Date.now())
-    );
+    setIsBanned(Boolean(bannedUntil && new Date(bannedUntil).getTime() > new Date().getTime()));
     setAdminRoleVal(
       data.adminRole && data.adminRole.is_active
         ? String(data.adminRole.role || "none")

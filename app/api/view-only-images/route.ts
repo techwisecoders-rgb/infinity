@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { Client } from "pg";
+import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isAdminAuthenticated } from "@/lib/admin/admin-session";
 import {
   ensureViewOnlyImagesSchema,
   isMissingViewOnlySchemaError,
@@ -102,6 +104,18 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  // Publishing library images is an admin-only operation.
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const adminAuthed = await isAdminAuthenticated().catch(() => false);
+  if (!adminAuthed && !user) {
+    return NextResponse.json(
+      { success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } },
+      { status: 401 }
+    );
+  }
   await ensureSchemaOnce();
   const body = await request.json().catch(() => ({}));
   const category = String(body?.category ?? "library").trim().toLowerCase() || "library";

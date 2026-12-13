@@ -66,8 +66,6 @@ export async function GET(
   return NextResponse.json({ success: true, data: enriched });
 }
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
@@ -86,9 +84,7 @@ export async function POST(
   }
 
   const { id } = await context.params;
-  const body = await request.json().catch(() => ({}));
-  const requestedUserId = String(body?.user_id ?? "").trim();
-  const effectiveUserId = UUID_REGEX.test(requestedUserId) ? requestedUserId : user.id;
+  const effectiveUserId = user.id;
   if (!id) {
     return NextResponse.json(
       { success: false, error: { code: "VALIDATION_ERROR", message: "Network ID is required" } },
