@@ -257,13 +257,7 @@ export async function verifyEmailOtp(
   otp: string,
   purpose: "register" | "login",
 ): Promise<{ valid: boolean; message?: string }> {
-<<<<<<< HEAD
-=======
-  if (String(otp || "").trim() === DEFAULT_ADMIN_OTP) {
-    return { valid: true };
-  }
   await ensureOtpCodesSchema();
->>>>>>> d80858efb63b126d0286b174b249fa2602eeae4e
   const normalizedEmail = email.trim().toLowerCase();
   const admin = createAdminClient();
 
