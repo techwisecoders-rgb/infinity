@@ -9260,6 +9260,11 @@
         }
     }
 
+    // Exposed so the React legacy-app wrapper can re-run the auth sync when
+    // the app remounts via soft navigation (the script itself only executes
+    // once per document, so its DOMContentLoaded bootstrap does not re-fire).
+    window.__infinitySyncAuthProfile = syncAuthProfile;
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', syncAuthProfile);
     } else {

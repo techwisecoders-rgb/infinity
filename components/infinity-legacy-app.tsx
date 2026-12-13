@@ -35,6 +35,14 @@ export default function InfinityLegacyApp() {
         console.error("Infinity interaction script failed to load from /legacy.js");
       };
       document.body.appendChild(script);
+    } else {
+      // Script already loaded (soft-navigation remount): re-run the legacy
+      // auth sync so logged-in state is re-applied to the freshly injected
+      // markup instead of leaving the home page in its logged-out default.
+      const syncAuthProfile = (
+        window as unknown as { __infinitySyncAuthProfile?: () => void }
+      ).__infinitySyncAuthProfile;
+      syncAuthProfile?.();
     }
 
     return () => {

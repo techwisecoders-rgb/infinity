@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -36,7 +36,6 @@ function safeRedirectPath(value: string | null) {
 }
 
 function LoginPageContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [accountType, setAccountType] = useState<AccountType>("personal");
   const [showRegister, setShowRegister] = useState(false);
@@ -71,8 +70,15 @@ function LoginPageContent() {
       console.warn("Could not cache the signed-in user in this browser.", storageError);
     }
     const targetPath = redirectTo === "/" ? "/?openProfile=1" : redirectTo;
-    router.replace(targetPath);
-    router.refresh();
+    // Hard navigation, not router.replace(): the home page is the legacy
+    // single-page app whose whole bootstrap (including the auth sync that
+    // opens the profile) runs on script load / DOMContentLoaded. A soft
+    // Next.js navigation does not re-execute legacy.js, and its RSC payload
+    // fetch + router.refresh() can be stalled or raced by the Hostinger
+    // reverse proxy, leaving the user stuck on the login page even though
+    // OTP verification succeeded. A full navigation boots the legacy app
+    // cleanly and /api/auth/me picks up the session cookies set by verify.
+    window.location.replace(targetPath);
   };
 
   return (
