@@ -1,27 +1,39 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-function applyPageNoCacheHeaders(request: NextRequest, response: NextResponse) {
-  if (!request.nextUrl.pathname.startsWith("/api/")) {
-    response.headers.set(
-      "Cache-Control",
-      "no-store, no-cache, must-revalidate, proxy-revalidate",
-    );
-    response.headers.set("Pragma", "no-cache");
-    response.headers.set("Expires", "0");
-  }
+function applyAdminNoCacheHeaders(response: NextResponse) {
+  response.headers.set(
+    "Cache-Control",
+    "no-store, no-cache, must-revalidate, proxy-revalidate",
+  );
+  response.headers.set("Pragma", "no-cache");
+  response.headers.set("Expires", "0");
   return response;
 }
 
+/**
+ * Performance notes:
+ * - The matcher only runs this proxy for page routes. API routes, static
+ *   assets, /legacy.js and images never pay the proxy cost.
+ * - Anonymous page requests skip Supabase entirely. Only requests carrying
+ *   an auth cookie trigger a local session check (getSession reads the
+ *   cookie and only hits the network when the access token needs refresh).
+ *   The previous implementation called supabase.auth.getUser() — a network
+ *   round trip to Supabase Auth — on EVERY request and discarded the result.
+ *   Real authorization is still enforced by getUser() inside each API route.
+ * - Normal pages no longer get forced `no-store` headers here; caching is
+ *   controlled per-path in next.config.mjs. Only the admin dashboard keeps
+ *   no-store.
+ */
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  const { pathname } = request.nextUrl;
 
-  // Keep standalone Admin Dashboard & API isolated from regular user session middleware.
-  if (
-    request.nextUrl.pathname.startsWith("/admin") ||
-    request.nextUrl.pathname.startsWith("/api/admin")
-  ) {
-    return applyPageNoCacheHeaders(request, response);
+  // Keep standalone Admin Dashboard & API isolated from regular user sessions.
+  if (pathname.startsWith("/api/admin")) {
+    return NextResponse.next({ request });
+  }
+  if (pathname.startsWith("/admin")) {
+    return applyAdminNoCacheHeaders(NextResponse.next({ request }));
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -29,8 +41,17 @@ export async function proxy(request: NextRequest) {
 
   // Keep public pages available during initial setup if Supabase is not configured.
   if (!supabaseUrl || !supabaseAnonKey) {
-    return applyPageNoCacheHeaders(request, response);
+    return NextResponse.next({ request });
   }
+
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.includes("-auth-token"));
+  if (!hasAuthCookie) {
+    return NextResponse.next({ request });
+  }
+
+  let response = NextResponse.next({ request });
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
@@ -47,12 +68,14 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  await supabase.auth.getUser();
-  return applyPageNoCacheHeaders(request, response);
+  // Local cookie read; refreshes the session only when the access token has
+  // expired. No per-request network validation.
+  await supabase.auth.getSession();
+  return response;
 }
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\.(?:svg|png|jpg|jpeg|gif|webp)$|public).*)",
+    "/((?!api/|_next/static|_next/image|favicon.ico|.*\.(?:svg|png|jpg|jpeg|gif|webp|js|css|html|txt|ico|woff2?|ttf)$|public).*)",
   ],
 };

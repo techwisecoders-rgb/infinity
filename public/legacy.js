@@ -1737,7 +1737,12 @@
                     if (sessions.creator?.profile?.id) creatorIds.add(String(sessions.creator.profile.id));
                 } catch {}
 
-                await Promise.all(Array.from(creatorIds).map(id => prefetchWorkerProfileBundle(id)));
+                // Performance: the home render used to fan out 3 requests per
+                // creator author in the feed, all competing with the feed
+                // itself. Cap the burst; remaining profiles still load lazily
+                // from their normal routes when actually opened.
+                const bundles = Array.from(creatorIds).filter(Boolean).slice(0, 8);
+                await Promise.all(bundles.map(id => prefetchWorkerProfileBundle(id)));
             } catch {}
         }
         window.prefetchAllSiteDataInBackground = prefetchAllSiteDataInBackground;
@@ -9298,7 +9303,7 @@
         if (post.type === 'audio') {
             return `<div class="post-media-container"><audio controls preload="metadata" referrerpolicy="no-referrer" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'audio')" src="${url}" style="width:100%; margin-top:5px;"></audio></div>`;
         }
-        return `<div class="post-media-container"><img src="${url}" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
+        return `<div class="post-media-container"><img src="${url}" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
     }
 
     function buildDbPostCard(post) {
@@ -9459,6 +9464,30 @@
     async function renderDbFeedInto(feedId, feedType, authorId) {
         const feedEl = document.getElementById(feedId);
         if (!feedEl) return;
+        // Performance: dedupe overlapping renders of the same feed. Boot,
+        // auth-sync and online handlers can all trigger refreshes at once;
+        // without this the same feed was fetched (and fully re-rendered)
+        // two or three times concurrently.
+        const inflightKey = `${feedId}:${feedType}:${authorId || ''}`;
+        window.__infinityInflightFeeds = window.__infinityInflightFeeds || new Map();
+        const existing = window.__infinityInflightFeeds.get(inflightKey);
+        if (existing) return existing;
+        const run = renderDbFeedIntoOnce(feedId, feedType, authorId);
+        window.__infinityInflightFeeds.set(inflightKey, run);
+        run.then(() => {
+            if (window.__infinityInflightFeeds.get(inflightKey) === run) {
+                window.__infinityInflightFeeds.delete(inflightKey);
+            }
+        }, () => {
+            if (window.__infinityInflightFeeds.get(inflightKey) === run) {
+                window.__infinityInflightFeeds.delete(inflightKey);
+            }
+        });
+        return run;
+    }
+    async function renderDbFeedIntoOnce(feedId, feedType, authorId) {
+        const feedEl = document.getElementById(feedId);
+        if (!feedEl) return;
         if (!window.__infinityPendingFeeds) window.__infinityPendingFeeds = new Set();
         window.__infinityPendingFeeds.add(feedId);
         if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
@@ -9496,10 +9525,21 @@
             feedEl.prepend(fragment);
             if (feedId === 'socialFeed' && feedType === 'home') {
                 indexInfinityHomePosts(feedPosts);
-                void prefetchAllSiteDataInBackground();
-                if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') {
-                    void window.syncViewOnlyImagesIntoImageFeed();
-                }
+                // Performance: defer background prefetching until the browser
+                // is idle so it never competes with first paint / scrolling.
+                const runIdle = (fn) => {
+                    if (typeof window.requestIdleCallback === 'function') {
+                        window.requestIdleCallback(fn, { timeout: 4000 });
+                    } else {
+                        setTimeout(fn, 1500);
+                    }
+                };
+                runIdle(() => { void prefetchAllSiteDataInBackground(); });
+                runIdle(() => {
+                    if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') {
+                        void window.syncViewOnlyImagesIntoImageFeed();
+                    }
+                });
             }
             if (typeof window.syncTargetSupportsFromDatabase === 'function') {
                 void window.syncTargetSupportsFromDatabase();
@@ -9535,23 +9575,35 @@
 
     window.preloadWebsiteImages = function (posts) {
         if (!window.__infinityPreloadedUrls) window.__infinityPreloadedUrls = new Set();
-        const addUrl = (u) => {
-            if (!u || typeof u !== 'string') return;
-            const clean = u.trim();
-            if (!clean || window.__infinityPreloadedUrls.has(clean)) return;
-            window.__infinityPreloadedUrls.add(clean);
-            const img = new Image();
-            img.decoding = 'async';
-            img.src = clean;
-        };
-        addUrl('/default-avatar.png');
+        // Performance: this used to eagerly download every media/avatar URL
+        // in the feed (up to 4 per post) the moment the feed rendered —
+        // hundreds of competing image requests on slow connections. Now it
+        // only warms the first few posts, deferred to idle time. Feed images
+        // themselves are loading="lazy" in buildDbMediaHtml.
+        const urls = [];
         if (Array.isArray(posts)) {
-            posts.forEach(p => {
-                addUrl(p?.media_url);
-                addUrl(p?.author?.avatar_url);
-                addUrl(p?.reposted_post?.media_url);
-                addUrl(p?.reposted_post?.author?.avatar_url);
+            posts.slice(0, 6).forEach(p => {
+                urls.push(p?.media_url, p?.author?.avatar_url, p?.reposted_post?.media_url, p?.reposted_post?.author?.avatar_url);
             });
+        }
+        const warm = () => {
+            const seen = window.__infinityPreloadedUrls;
+            const addUrl = (u) => {
+                if (!u || typeof u !== 'string') return;
+                const clean = u.trim();
+                if (!clean || seen.has(clean)) return;
+                seen.add(clean);
+                const img = new Image();
+                img.decoding = 'async';
+                img.src = clean;
+            };
+            addUrl('/default-avatar.png');
+            urls.forEach(addUrl);
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(warm, { timeout: 3000 });
+        } else {
+            setTimeout(warm, 1200);
         }
     };
 
@@ -9573,12 +9625,27 @@
         } catch {}
     }
 
-    window.refreshInfinityDatabaseFeeds = async function () {
-        await Promise.all([
-            renderDbFeedInto('socialFeed', 'home'),
-            renderDbFeedInto('visitorFeed', 'mine'),
-            renderDbFeedInto('userFeed', 'mine')
-        ]);
+    window.refreshInfinityDatabaseFeeds = async function (options) {
+        // Performance: boot only needs the home feed. The two "mine" feeds
+        // (visitorFeed/userFeed) are hidden profile surfaces that re-render
+        // themselves whenever their pages are opened, so fetching them up
+        // front just added two more full feed requests to first load.
+        // Callers that truly need everything (e.g. reconnect) can pass
+        // { all: true }.
+        if (window.__infinityFeedsRefreshPromise) return window.__infinityFeedsRefreshPromise;
+        const jobs = [renderDbFeedInto('socialFeed', 'home')];
+        if (options && options.all) {
+            jobs.push(renderDbFeedInto('visitorFeed', 'mine'));
+            jobs.push(renderDbFeedInto('userFeed', 'mine'));
+        }
+        const run = Promise.all(jobs);
+        window.__infinityFeedsRefreshPromise = run;
+        run.then(() => {
+            if (window.__infinityFeedsRefreshPromise === run) delete window.__infinityFeedsRefreshPromise;
+        }, () => {
+            if (window.__infinityFeedsRefreshPromise === run) delete window.__infinityFeedsRefreshPromise;
+        });
+        return run;
     };
 
     let initialFeedsBooted = false;
@@ -9935,7 +10002,7 @@
         });
         window.addEventListener('online', () => {
             if (typeof window.refreshInfinityDatabaseFeeds === 'function') {
-                Promise.resolve(window.refreshInfinityDatabaseFeeds()).finally(() => {
+                Promise.resolve(window.refreshInfinityDatabaseFeeds({ all: true })).finally(() => {
                     initialFeedsBooted = true;
                     syncGlobalMediaLoaderOverlay();
                 });
@@ -9972,7 +10039,14 @@
                 attributeFilter: ['src', 'style', 'class']
             });
         }
-        setInterval(syncGlobalMediaLoaderOverlay, 350);
+        // Performance: was 350ms forever — scanning the whole document for
+        // incomplete media ~3x/second even when idle. Event-driven checks
+        // (load/error/mutation) already cover state changes; this is now
+        // just a slow safety net, and it stands down while the tab is hidden.
+        setInterval(() => {
+            if (document.hidden) return;
+            syncGlobalMediaLoaderOverlay();
+        }, 2000);
     }
 
     function bootInfinityFeeds() {
@@ -9994,20 +10068,31 @@
             initialFeedsBooted = true;
             syncGlobalMediaLoaderOverlay();
         });
-        if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') void window.syncViewOnlyImagesIntoImageFeed();
-        fetch('/api/view-only-images?category=library', { credentials: 'include' })
-            .then(r => r.ok ? r.json() : null)
-            .then(j => {
-                if (Array.isArray(j?.data)) {
-                    j.data.forEach(row => {
-                        if (row?.image_url) {
-                            const im = new Image();
-                            im.src = row.image_url;
-                        }
-                    });
-                }
-            })
-            .catch(() => {});
+        // Performance: view-only image sync + library warm-up are offscreen
+        // niceties. Defer both to idle time instead of competing with the
+        // home feed fetch on first load.
+        const warmViewOnly = () => {
+            if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') void window.syncViewOnlyImagesIntoImageFeed();
+            fetch('/api/view-only-images?category=library', { credentials: 'include' })
+                .then(r => r.ok ? r.json() : null)
+                .then(j => {
+                    if (Array.isArray(j?.data)) {
+                        j.data.slice(0, 24).forEach(row => {
+                            if (row?.image_url) {
+                                const im = new Image();
+                                im.decoding = 'async';
+                                im.src = row.image_url;
+                            }
+                        });
+                    }
+                })
+                .catch(() => {});
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(warmViewOnly, { timeout: 5000 });
+        } else {
+            setTimeout(warmViewOnly, 2000);
+        }
     }
 
     if (document.readyState === 'loading') {

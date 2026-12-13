@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const SPLASH_DURATION_MS = 5000;
+const SPLASH_DURATION_MS = 1000;
 
 export default function InfinityLoopLoader() {
   const [visible, setVisible] = useState(true);

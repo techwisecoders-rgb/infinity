@@ -1,6 +1,4 @@
 import { NextResponse } from "next/server";
-import { ensureAllAccountProfilesBackfilled } from "@/lib/supabase/backfill-account-profiles";
-import { Pool } from "pg";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureProfileContactSchema, isMissingProfileContactSchemaError } from "@/lib/supabase/ensure-profile-contact-schema";
@@ -47,16 +45,43 @@ function distributePostsRoundRobinByAccount<T extends Record<string, any>>(posts
   return distributed;
 }
 
+/** Hard cap for any feed response, including legacy `limit=all` callers. */
+const MAX_FEED_LIMIT = 100;
+
 export async function GET(request: Request) {
-  void ensureAllAccountProfilesBackfilled();
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  // Performance: the account-profile backfill used to run (fire-and-forget)
+  // on every feed request — a pg Client connect + 4 INSERT...SELECT scans.
+  // It is a one-time data migration, not per-request work, so it no longer
+  // runs on this hot path. Schema-ensure fallbacks below still self-heal.
   const admin = createAdminClient();
 
   const { searchParams } = new URL(request.url);
-  const rawLimit = String(searchParams.get("limit") ?? "all").trim().toLowerCase();
-  const parsedLimit = rawLimit === "all" ? null : parseInt(rawLimit, 10);
-  const limit = parsedLimit && Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : null;
+  const rawLimit = String(searchParams.get("limit") ?? "").trim().toLowerCase();
+
+  // `limit=all` historically meant "every row, paged 1000 at a time" plus
+  // three .limit(10000) enrichment scans per request, which made the home
+  // feed effectively unbounded (and able to hang). It now resolves to a
+  // bounded newest-first page; explicit numeric limits are clamped too.
+  const parsedLimit = rawLimit === "all" ? MAX_FEED_LIMIT : parseInt(rawLimit, 10);
+  const limit =
+    parsedLimit && Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(parsedLimit, MAX_FEED_LIMIT)
+      : MAX_FEED_LIMIT;
+
+  // Auth is only needed for the "mine" feed and for per-user flags
+  // (liked/bookmarked/following). Anonymous home/author requests skip the
+  // Supabase Auth network call entirely; when a session cookie exists the
+  // check runs concurrently with the feed query below.
+  const needsAuth =
+    String(searchParams.get("feed_type") || "home") === "mine" ||
+    request.headers.get("cookie")?.includes("-auth-token") === true;
+  const userPromise = needsAuth
+    ? createClient()
+        .then((supabase) => supabase.auth.getUser())
+        .then(({ data }) => data.user ?? null)
+        .catch(() => null)
+    : Promise.resolve(null);
+  let user: Awaited<typeof userPromise> = null;
   const feedType = searchParams.get("feed_type") || "home";
   const postTypeParam = String(searchParams.get("post_type") ?? "").trim().toLowerCase();
   const ENUM_POST_TYPES = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll"]);
@@ -64,9 +89,8 @@ export async function GET(request: Request) {
   const authorIdParam = String(searchParams.get("author_id") ?? "").trim();
   const isAuthorUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(authorIdParam);
 
-  if (feedType === "mine" && !user) {
-    return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
-  }
+  // NOTE: the "mine" 401 check happens after `user` is resolved below,
+  // just before the first feed query.
 
   const runFeedQuery = (withContactCols: boolean, withRepostCol: boolean = true, withAvatarCol: boolean = true, withProductCols: boolean = true, withServiceCols: boolean = true) => {
     const authorCols = withContactCols
@@ -103,9 +127,7 @@ export async function GET(request: Request) {
       `)
       .is("deleted_at", null)
       .order("created_at", { ascending: false });
-    if (limit !== null) {
-      q = q.limit(limit);
-    }
+    q = q.limit(limit);
 
     if (feedType === "mine" && user) {
       q = q.eq("author_id", user.id);
@@ -122,38 +144,29 @@ export async function GET(request: Request) {
     return q;
   };
 
-  const fetchAllOrLimited = async (
+  // `limit` is always set now (bounded, see MAX_FEED_LIMIT), so this is a
+  // single bounded query. The name is kept for the retry call sites below.
+  const fetchAllOrLimited = (
     withContactCols: boolean,
     withRepostCol: boolean = true,
     withAvatarCol: boolean = true,
     withProductCols: boolean = true,
     withServiceCols: boolean = true
-  ) => {
-    if (limit !== null) {
-      return runFeedQuery(withContactCols, withRepostCol, withAvatarCol, withProductCols, withServiceCols);
-    }
-    const allRows: any[] = [];
-    const pageSize = 1000;
-    let offset = 0;
-    while (true) {
-      const { data: pageData, error: pageErr } = await runFeedQuery(
-        withContactCols,
-        withRepostCol,
-        withAvatarCol,
-        withProductCols,
-        withServiceCols
-      ).range(offset, offset + pageSize - 1);
-      if (pageErr) return { data: null, error: pageErr };
-      if (Array.isArray(pageData) && pageData.length > 0) {
-        allRows.push(...pageData);
-      }
-      if (!pageData || pageData.length < pageSize) break;
-      offset += pageSize;
-    }
-    return { data: allRows, error: null };
-  };
+  ) => runFeedQuery(withContactCols, withRepostCol, withAvatarCol, withProductCols, withServiceCols);
 
-  let { data: posts, error } = await fetchAllOrLimited(true);
+  // Resolve auth: sequential for "mine" (the query filters by user.id);
+  // overlapped with the feed query for home/author feeds.
+  if (feedType === "mine") {
+    user = await userPromise;
+    if (!user) {
+      return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
+    }
+  }
+  const firstFetchPromise = fetchAllOrLimited(true);
+  if (feedType !== "mine") {
+    user = await userPromise;
+  }
+  let { data: posts, error } = await firstFetchPromise;
   if (error && isMissingPostTypesSchemaError(error)) {
     await ensurePostTypesSchema();
     ({ data: posts, error } = await fetchAllOrLimited(true));
@@ -198,48 +211,32 @@ export async function GET(request: Request) {
   }
 
   const postIds = (posts || []).map((p: any) => p.id);
-  if (postIds.length > 0 && (posts || []).some((p: any) => p && p.avatar_tag === undefined) && process.env.DATABASE_URL) {
-    try {
-      await ensurePostAvatarSchema();
-      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-      const pgRes = await pool.query("SELECT id, avatar_tag FROM public.posts WHERE id = ANY($1::uuid[])", [postIds]);
-      await pool.end().catch(() => {});
-      const tagById = new Map<string, string>();
-      for (const r of pgRes.rows || []) {
-        if (r?.id && r?.avatar_tag) tagById.set(String(r.id), String(r.avatar_tag));
-      }
-      for (const p of posts || []) {
-        if (p && p.id && tagById.has(String(p.id))) {
-          (p as any).avatar_tag = tagById.get(String(p.id));
-        }
-      }
-    } catch {}
-  }
+
+  // Performance: the old code spun up a brand-new raw pg Pool + connection
+  // on every feed request just to backfill avatar_tag when the column was
+  // absent from the select. That is removed: when avatar_tag is missing,
+  // ensurePostAvatarSchema() below (in the error-retry chain / main query
+  // select) handles it, and the author avatar-tag maps further down provide
+  // a fallback tag per post. No per-request connection churn.
   const commentCountMap = new Map<string, number>();
   let hasLiveCommentCounts = false;
-  if (postIds.length > 0) {
-    try {
-      const { data: commentRows, error: commentCountErr } = await admin
-        .from("comments")
-        .select("post_id")
-        .in("post_id", postIds)
-        .is("deleted_at", null)
-        .limit(10000);
-      if (!commentCountErr && Array.isArray(commentRows)) {
-        hasLiveCommentCounts = true;
-        for (const cr of commentRows) {
-          const pid = String((cr as any).post_id || "");
-          if (pid) commentCountMap.set(pid, (commentCountMap.get(pid) || 0) + 1);
-        }
-      }
-    } catch {}
-  }
-
   const repostUsersByPost = new Map<string, Set<string>>();
   let hasLiveRepostCounts = false;
   if (postIds.length > 0) {
     try {
-      const [{ data: shareRows, error: shareErr }, { data: repostPostRows, error: repostPostErr }] = await Promise.all([
+      // Comment counts, repost shares and repost posts are independent —
+      // run them concurrently instead of sequentially.
+      const [
+        { data: commentRows, error: commentCountErr },
+        { data: shareRows, error: shareErr },
+        { data: repostPostRows, error: repostPostErr },
+      ] = await Promise.all([
+        admin
+          .from("comments")
+          .select("post_id")
+          .in("post_id", postIds)
+          .is("deleted_at", null)
+          .limit(10000),
         admin
           .from("post_shares")
           .select("post_id, user_id")
@@ -253,6 +250,13 @@ export async function GET(request: Request) {
           .is("deleted_at", null)
           .limit(10000),
       ]);
+      if (!commentCountErr && Array.isArray(commentRows)) {
+        hasLiveCommentCounts = true;
+        for (const cr of commentRows) {
+          const pid = String((cr as any).post_id || "");
+          if (pid) commentCountMap.set(pid, (commentCountMap.get(pid) || 0) + 1);
+        }
+      }
       if (!shareErr && Array.isArray(shareRows)) {
         hasLiveRepostCounts = true;
         for (const sr of shareRows) {
@@ -283,10 +287,14 @@ export async function GET(request: Request) {
   let supportedTargetKeys = new Set<string>();
 
   if (user && postIds.length > 0) {
+    // Performance: likes/bookmarks/reposts are constrained to the posts in
+    // this page (the old code fetched the viewer's entire history on every
+    // feed request). Follows/supports still load fully — they're small and
+    // needed to compute per-author support flags across the page.
     const [{ data: likes }, { data: bookmarks }, { data: reposts }, { data: followsRes }, { data: targetSupRes }, { data: netSupRes }] = await Promise.all([
-      admin.from("post_likes").select("post_id").eq("user_id", user.id),
-      admin.from("bookmarks").select("post_id").eq("user_id", user.id),
-      admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost"),
+      admin.from("post_likes").select("post_id").eq("user_id", user.id).in("post_id", postIds),
+      admin.from("bookmarks").select("post_id").eq("user_id", user.id).in("post_id", postIds),
+      admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost").in("post_id", postIds),
       admin.from("follows").select("following_id").eq("follower_id", user.id),
       admin.from("target_supporters").select("target_key").eq("user_id", user.id),
       admin.from("network_supporters").select("network_id").eq("user_id", user.id),

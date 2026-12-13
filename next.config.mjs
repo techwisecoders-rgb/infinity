@@ -25,10 +25,32 @@ const noCacheHeaders = [
   },
 ];
 
+/**
+ * /legacy.js and /legacy-markup.html are always requested with
+ * ?v=<buildId>, so a given URL never changes content. They can therefore be
+ * cached immutably forever — previously they were served no-store and the
+ * browser re-downloaded ~836 KB of JS + ~586 KB of markup on every visit.
+ */
+const immutableHeaders = [
+  {
+    key: "Cache-Control",
+    value: "public, max-age=31536000, immutable",
+  },
+];
+
+/** HTML shells: always revalidate, but allow cheap ETag/304 responses. */
+const revalidateHeaders = [
+  {
+    key: "Cache-Control",
+    value: "public, max-age=0, must-revalidate",
+  },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  compress: true,
   outputFileTracingRoot: path.resolve(__dirname),
   env: {
     NEXT_PUBLIC_BUILD_ID: buildId,
@@ -38,11 +60,15 @@ const nextConfig = {
     return [
       {
         source: "/legacy.js",
-        headers: noCacheHeaders,
+        headers: immutableHeaders,
+      },
+      {
+        source: "/legacy-markup.html",
+        headers: immutableHeaders,
       },
       {
         source: "/sw.js",
-        headers: noCacheHeaders,
+        headers: revalidateHeaders,
       },
       {
         source: "/api/version",
@@ -50,15 +76,15 @@ const nextConfig = {
       },
       {
         source: "/",
-        headers: noCacheHeaders,
+        headers: revalidateHeaders,
       },
       {
         source: "/login",
-        headers: noCacheHeaders,
+        headers: revalidateHeaders,
       },
       {
         source: "/build-network",
-        headers: noCacheHeaders,
+        headers: revalidateHeaders,
       },
     ];
   },
