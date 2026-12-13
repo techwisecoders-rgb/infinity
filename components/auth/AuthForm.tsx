@@ -79,6 +79,8 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
       const response = await fetch(isRegister ? "/api/auth/password/register" : "/api/auth/password/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        // Never leave the button stuck if the server stalls.
+        signal: AbortSignal.timeout(45000),
         body: JSON.stringify({
           email: normalizedEmail,
           password,
@@ -122,6 +124,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
       const response = await fetch("/api/auth/otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(45000),
         body: JSON.stringify({
           email: normalizedEmail,
           otp: normalizedOtp,
@@ -160,6 +163,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
       const response = await fetch("/api/auth/otp/resend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(45000),
         body: JSON.stringify({
           email: normalizedEmail,
           account_type: accountType,

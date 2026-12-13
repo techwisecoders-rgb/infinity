@@ -11,6 +11,11 @@ export async function ensureStudentAccountTypeSchema(): Promise<boolean> {
     const pool = new Pool({
       connectionString: dbUrl,
       ssl: dbUrl.includes("localhost") ? false : { rejectUnauthorized: false },
+      // Bound the wait: an unreachable/blackholed DB host must fail fast instead of
+      // hanging the auth request forever (this promise is cached module-wide).
+      connectionTimeoutMillis: 8000,
+      query_timeout: 15000,
+      idleTimeoutMillis: 5000,
     });
     try {
       await pool.query("ALTER TYPE public.account_type ADD VALUE IF NOT EXISTS 'student';");

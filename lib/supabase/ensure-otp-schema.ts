@@ -12,6 +12,11 @@ export async function ensureOtpCodesSchema(): Promise<boolean> {
     const pool = new Pool({
       connectionString: dbUrl,
       ssl: dbUrl.includes("localhost") ? false : { rejectUnauthorized: false },
+      // Bound the wait: an unreachable/blackholed DB host must fail fast instead of
+      // hanging OTP send/verify forever (this promise is cached module-wide).
+      connectionTimeoutMillis: 8000,
+      query_timeout: 15000,
+      idleTimeoutMillis: 5000,
     });
 
     try {

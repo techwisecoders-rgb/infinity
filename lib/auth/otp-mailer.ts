@@ -83,7 +83,8 @@ function createLineReader(socket: net.Socket | tls.TLSSocket) {
         });
       }
       collected.push(line);
-      if (/^\d{3} /.test(line)) {
+      // Final reply line is "250 text" or a bare "250" with no trailing space.
+      if (/^\d{3}(?: |$)/.test(line)) {
         const code = line.slice(0, 3);
         if (!code.startsWith(expectedPrefix)) {
           throw new Error(`SMTP error (${code}): ${collected.join(" | ")}`);
@@ -123,9 +124,23 @@ async function sendSmtpMail(params: {
   socket.setTimeout(15000);
   let reader: ReturnType<typeof createLineReader> | null = null;
 
+  // Hard deadline for the whole SMTP transaction. The socket timeout above is
+  // only an inactivity timeout, so a trickling or unresponsive server could
+  // otherwise keep the OTP request pending indefinitely.
+  const deadline = setTimeout(() => {
+    try {
+      socket.destroy(new Error("SMTP send timed out"));
+    } catch {}
+  }, 20000);
+
   try {
     await new Promise<void>((resolve, reject) => {
-      socket.once("connect", () => resolve());
+      if (port === 465) {
+        // Implicit TLS: "secureConnect" is the reliable ready event.
+        (socket as tls.TLSSocket).once("secureConnect", () => resolve());
+      } else {
+        socket.once("connect", () => resolve());
+      }
       socket.once("error", reject);
       socket.once("timeout", () => reject(new Error("SMTP connection timed out")));
     });
@@ -180,6 +195,7 @@ async function sendSmtpMail(params: {
       socket.end();
     } catch {}
   } finally {
+    clearTimeout(deadline);
     try {
       reader?.detach();
       socket.destroy();
