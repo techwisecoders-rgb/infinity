@@ -122,6 +122,11 @@ export async function ensureNetworksSchema(): Promise<boolean> {
       const pool = new Pool({
         connectionString: dbUrl,
         ssl: dbUrl.includes("localhost") ? false : { rejectUnauthorized: false },
+        // Bound the wait: an unreachable/blackholed DB host must fail fast instead of
+        // hanging the request forever (this promise is cached module-wide).
+        connectionTimeoutMillis: 8000,
+        query_timeout: 15000,
+        idleTimeoutMillis: 5000,
       });
       try {
         await pool.query(NETWORKS_SCHEMA_SQL);
@@ -129,7 +134,6 @@ export async function ensureNetworksSchema(): Promise<boolean> {
         return true;
       } catch (err) {
         console.error("Failed to ensure networks schema:", err);
-        schemaEnsuredPromise = null;
         return false;
       } finally {
         await pool.end().catch(() => {});
@@ -137,5 +141,7 @@ export async function ensureNetworksSchema(): Promise<boolean> {
     })();
   }
 
-  return schemaEnsuredPromise;
+  const ok = await schemaEnsuredPromise;
+  if (!ok) schemaEnsuredPromise = null;
+  return ok;
 }

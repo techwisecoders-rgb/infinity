@@ -7,6 +7,7 @@ import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-accoun
 import { findProfileByEmailAndType, getAccountTypeLabel } from "@/lib/auth/account-lookup";
 import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
+import { background } from "@/lib/supabase/bounded";
 
 const registerSchema = z.object({
   email: z.string().trim().email("Enter a valid email address.").transform((value) => value.toLowerCase()),
@@ -32,10 +33,12 @@ export async function POST(request: Request) {
     }
 
     const { email, display_name, username, account_type } = parsed.data;
-    if (account_type === "student") {
-      await ensureStudentAccountTypeSchema();
-    }
-    await ensureAccountEmailUniquenessSchema();
+    // Schema self-healing runs in the background so a slow/unreachable DB
+    // can never stall registration (migrations 063-068 already applied these).
+    background(async () => {
+      if (account_type === "student") await ensureStudentAccountTypeSchema();
+      await ensureAccountEmailUniquenessSchema();
+    });
 
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
       return apiError("Server setup is incomplete: the Supabase service role key is missing.", 500, "AUTH_SERVER_CONFIG");

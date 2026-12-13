@@ -16,6 +16,10 @@ export async function ensureUsersProfileSchema(): Promise<boolean> {
     const client = new Client({
       connectionString: databaseUrl,
       ssl: databaseUrl.includes("localhost") ? false : { rejectUnauthorized: false },
+      // Bound the wait: an unreachable/blackholed DB host must fail fast instead of
+      // hanging the request forever (this promise is cached module-wide).
+      connectionTimeoutMillis: 8000,
+      query_timeout: 15000,
     });
 
     try {
@@ -51,12 +55,13 @@ export async function ensureUsersProfileSchema(): Promise<boolean> {
       return true;
     } catch (err) {
       console.error("[ensureUsersProfileSchema Error]", err);
-      ensureUsersProfilePromise = null;
       return false;
     } finally {
       await client.end().catch(() => {});
     }
   })();
 
-  return ensureUsersProfilePromise;
+  const ok = await ensureUsersProfilePromise;
+  if (!ok) ensureUsersProfilePromise = null;
+  return ok;
 }

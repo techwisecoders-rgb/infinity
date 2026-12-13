@@ -29,6 +29,37 @@ async function readApiResponse(response: Response): Promise<ApiResponse> {
   }
 }
 
+/**
+ * POST helper for the auth endpoints with a bounded wait and a friendly
+ * timeout message. Previously the raw `AbortSignal.timeout` DOMException
+ * ("signal timed out") was shown to users verbatim whenever the server was
+ * slow — this translates it (and network failures) into actionable text.
+ */
+async function authJsonPost(
+  url: string,
+  payload: Record<string, unknown>,
+): Promise<{ response: Response; result: ApiResponse }> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify(payload),
+    });
+  } catch (fetchError) {
+    const name = fetchError instanceof Error ? fetchError.name : "";
+    const message = fetchError instanceof Error ? fetchError.message : "";
+    if (name === "TimeoutError" || /timed?\s*out/i.test(message)) {
+      throw new Error(
+        "The server took too long to respond. Please check your internet connection and tap the button to try again. If a 6-digit code already arrived by email, you can enter it on the next step.",
+      );
+    }
+    throw new Error("Could not reach the server. Please check your internet connection and try again.");
+  }
+  return { response, result: await readApiResponse(response) };
+}
+
 export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }: AuthFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -76,19 +107,12 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
 
     setLoading(true);
     try {
-      const response = await fetch(isRegister ? "/api/auth/password/register" : "/api/auth/password/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // Never leave the button stuck if the server stalls.
-        signal: AbortSignal.timeout(45000),
-        body: JSON.stringify({
-          email: normalizedEmail,
-          password,
-          account_type: accountType,
-          ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername } : {}),
-        }),
+      const { response, result } = await authJsonPost(isRegister ? "/api/auth/password/register" : "/api/auth/password/login", {
+        email: normalizedEmail,
+        password,
+        account_type: accountType,
+        ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername } : {}),
       });
-      const result = await readApiResponse(response);
 
       if (!response.ok || !result.success) {
         throw new Error(result.error?.message || (isRegister ? "Could not create your account." : "Could not sign in."));
@@ -121,25 +145,19 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
 
     setLoading(true);
     try {
-      const response = await fetch("/api/auth/otp/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(45000),
-        body: JSON.stringify({
-          email: normalizedEmail,
-          otp: normalizedOtp,
-          account_type: accountType,
-          mode,
-          ...(isRegister
-            ? {
-                display_name: displayName.trim(),
-                username: formattedUsername,
-                password,
-              }
-            : {}),
-        }),
+      const { response, result } = await authJsonPost("/api/auth/otp/verify", {
+        email: normalizedEmail,
+        otp: normalizedOtp,
+        account_type: accountType,
+        mode,
+        ...(isRegister
+          ? {
+              display_name: displayName.trim(),
+              username: formattedUsername,
+              password,
+            }
+          : {}),
       });
-      const result = await readApiResponse(response);
 
       if (!response.ok || !result.success || !result.data) {
         throw new Error(result.error?.message || "The 6-digit code is invalid or expired. Please try again.");
@@ -160,18 +178,12 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
     try {
       const normalizedEmail = email.trim().toLowerCase();
       const formattedUsername = normalizeInfinityUsername(username);
-      const response = await fetch("/api/auth/otp/resend", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(45000),
-        body: JSON.stringify({
-          email: normalizedEmail,
-          account_type: accountType,
-          mode,
-          ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername } : {}),
-        }),
+      const { response, result } = await authJsonPost("/api/auth/otp/resend", {
+        email: normalizedEmail,
+        account_type: accountType,
+        mode,
+        ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername } : {}),
       });
-      const result = await readApiResponse(response);
       if (!response.ok || !result.success) {
         throw new Error(result.error?.message || "Could not resend the 6-digit code. Please try again.");
       }

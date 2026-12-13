@@ -32,6 +32,10 @@ export async function ensureStudentSchema(): Promise<boolean> {
     const client = new Client({
       connectionString: databaseUrl,
       ssl: databaseUrl.includes("localhost") ? false : { rejectUnauthorized: false },
+      // Bound the wait: an unreachable/blackholed DB host must fail fast instead of
+      // hanging the request forever (this promise is cached module-wide).
+      connectionTimeoutMillis: 8000,
+      query_timeout: 15000,
     });
 
     try {
@@ -174,9 +178,10 @@ export async function ensureStudentSchema(): Promise<boolean> {
       return false;
     } finally {
       await client.end().catch(() => {});
-      ensureStudentSchemaPromise = null;
     }
   })();
 
-  return ensureStudentSchemaPromise;
+  const ok = await ensureStudentSchemaPromise;
+  if (!ok) ensureStudentSchemaPromise = null;
+  return ok;
 }

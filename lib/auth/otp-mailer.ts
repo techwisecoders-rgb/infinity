@@ -3,6 +3,7 @@ import net from "node:net";
 import tls from "node:tls";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureOtpCodesSchema } from "@/lib/supabase/ensure-otp-schema";
+import { withTimeout } from "@/lib/supabase/bounded";
 
 export function isSmtpConfigured(): boolean {
   return Boolean(
@@ -121,7 +122,7 @@ async function sendSmtpMail(params: {
     ? tls.connect({ host, port, servername: host, rejectUnauthorized: process.env.SMTP_TLS_REJECT_UNAUTHORIZED === "true" })
     : net.connect({ host, port });
 
-  socket.setTimeout(15000);
+  socket.setTimeout(8000);
   let reader: ReturnType<typeof createLineReader> | null = null;
 
   // Hard deadline for the whole SMTP transaction. The socket timeout above is
@@ -131,7 +132,7 @@ async function sendSmtpMail(params: {
     try {
       socket.destroy(new Error("SMTP send timed out"));
     } catch {}
-  }, 20000);
+  }, 8000);
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -159,7 +160,7 @@ async function sendSmtpMail(params: {
       await sendCmd("STARTTLS", "2");
       reader.detach();
       socket = tls.connect({ socket, servername: host, rejectUnauthorized: process.env.SMTP_TLS_REJECT_UNAUTHORIZED === "true" });
-      socket.setTimeout(15000);
+      socket.setTimeout(8000);
       await new Promise<void>((resolve, reject) => {
         socket.once("secureConnect", () => resolve());
         socket.once("error", reject);
@@ -204,7 +205,8 @@ async function sendSmtpMail(params: {
 }
 
 export async function sendEmailOtp(email: string, purpose: "register" | "login"): Promise<{ expiresInSeconds: number }> {
-  await ensureOtpCodesSchema();
+  // Self-healing DDL only — never let a slow DB stall the OTP request.
+  await withTimeout(ensureOtpCodesSchema(), 3000, false);
   const normalizedEmail = email.trim().toLowerCase();
   const expiryMinutes = Math.max(1, Number(process.env.OTP_EXPIRY_MINUTES || 10));
   const expiresInSeconds = expiryMinutes * 60;
@@ -273,7 +275,7 @@ export async function verifyEmailOtp(
   otp: string,
   purpose: "register" | "login",
 ): Promise<{ valid: boolean; message?: string }> {
-  await ensureOtpCodesSchema();
+  await withTimeout(ensureOtpCodesSchema(), 3000, false);
   const normalizedEmail = email.trim().toLowerCase();
   const admin = createAdminClient();
 

@@ -51,6 +51,15 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  // Client-side router cache: soft navigations between pages (home <-> login
+  // <-> account pages) reuse the previous RSC payload for a short window
+  // instead of re-requesting it on every visit.
+  experimental: {
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
+  },
   outputFileTracingRoot: path.resolve(__dirname),
   env: {
     NEXT_PUBLIC_BUILD_ID: buildId,

@@ -69,8 +69,11 @@ export async function proxy(request: NextRequest) {
   });
 
   // Local cookie read; refreshes the session only when the access token has
-  // expired. No per-request network validation.
-  await supabase.auth.getSession();
+  // expired. No per-request network validation. Fail open: a slow session
+  // refresh must never hang a page load.
+  try {
+    await supabase.auth.getSession();
+  } catch {}
   return response;
 }
 

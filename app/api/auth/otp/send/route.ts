@@ -8,6 +8,7 @@ import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } f
 import { z } from "zod";
 import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
+import { background, withTimeout } from "@/lib/supabase/bounded";
 
 const sendOtpSchema = z.object({
   email: z.string().email("Enter a valid email address.").transform((value) => value.trim().toLowerCase()),
@@ -34,11 +35,15 @@ export async function POST(request: Request) {
     }
 
     const { email, account_type, mode, display_name, username } = parsed.data;
-    if (account_type === "student") {
-      await ensureStudentAccountTypeSchema();
-      await ensureStudentSchema();
-    }
-    await ensureAccountEmailUniquenessSchema();
+    // Schema self-healing runs in the background so a slow/unreachable DB
+    // can never stall OTP delivery (migrations 063-068 already applied these).
+    background(async () => {
+      if (account_type === "student") {
+        await ensureStudentAccountTypeSchema();
+        await withTimeout(ensureStudentSchema(), 8000, false);
+      }
+      await ensureAccountEmailUniquenessSchema();
+    });
 
     if (mode === "register" && (!display_name || !username)) {
       return NextResponse.json(

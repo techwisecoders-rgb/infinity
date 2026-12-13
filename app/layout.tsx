@@ -19,6 +19,13 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const buildId = process.env.NEXT_PUBLIC_BUILD_ID;
+  const legacyMarkupUrl = buildId
+    ? `/legacy-markup.html?v=${encodeURIComponent(buildId)}`
+    : "/legacy-markup.html";
+  const legacyScriptUrl = buildId
+    ? `/legacy.js?v=${encodeURIComponent(buildId)}`
+    : "/legacy.js";
   return (
     <html lang="en">
       <head>
@@ -33,6 +40,13 @@ export default function RootLayout({
           crossOrigin="anonymous"
           referrerPolicy="no-referrer"
         />
+
+        {/* The legacy SPA markup + script are the bulk of first paint; preload
+            both in parallel from the initial HTML instead of fetching them
+            sequentially after hydration. Both URLs are build-versioned and
+            immutably cached (see next.config.mjs). */}
+        <link rel="preload" href={legacyMarkupUrl} as="fetch" crossOrigin="anonymous" />
+        <link rel="preload" href={legacyScriptUrl} as="script" crossOrigin="anonymous" />
 
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link

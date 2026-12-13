@@ -8,6 +8,7 @@ import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-accoun
 import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } from "@/lib/auth/account-lookup";
 import { saveUserPasswordHash, verifyUserPasswordHash } from "@/lib/auth/password";
 import { isSmtpConfigured, sendEmailOtp } from "@/lib/auth/otp-mailer";
+import { background } from "@/lib/supabase/bounded";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address.").transform((value) => value.toLowerCase()),
@@ -26,10 +27,12 @@ export async function POST(request: Request) {
     }
 
     const { email, password, account_type } = parsed.data;
-    if (account_type === "student") {
-      await ensureStudentAccountTypeSchema();
-    }
-    await ensureAccountEmailUniquenessSchema();
+    // Schema self-healing runs in the background so a slow/unreachable DB
+    // can never stall sign-in (migrations 063-068 already applied these).
+    background(async () => {
+      if (account_type === "student") await ensureStudentAccountTypeSchema();
+      await ensureAccountEmailUniquenessSchema();
+    });
     const admin = createAdminClient();
 
     // Resolve the specific account matching (email, account_type).

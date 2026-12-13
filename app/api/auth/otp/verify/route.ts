@@ -16,6 +16,7 @@ import {
 import { z } from "zod";
 import { saveUserPasswordHash } from "@/lib/auth/password";
 import { isSmtpConfigured, verifyEmailOtp } from "@/lib/auth/otp-mailer";
+import { background, withTimeout } from "@/lib/supabase/bounded";
 import {
   INFINITY_USERNAME_PREFIX,
   isValidUsernameBody,
@@ -50,10 +51,12 @@ export async function POST(request: Request) {
     }
 
     const { email, otp, account_type, mode, display_name, username, password } = parsed.data;
-    if (account_type === "student") {
-      await ensureStudentAccountTypeSchema();
-    }
-    await ensureAccountEmailUniquenessSchema();
+    // Schema self-healing runs in the background so a slow/unreachable DB
+    // can never stall OTP verification (migrations 063-068 already applied these).
+    background(async () => {
+      if (account_type === "student") await ensureStudentAccountTypeSchema();
+      await ensureAccountEmailUniquenessSchema();
+    });
 
     if (mode === "register" && (!display_name || !username)) {
       return NextResponse.json(
@@ -582,60 +585,67 @@ export async function POST(request: Request) {
       .single();
 
     if (profile) {
-      await ensureUserNetwork(adminClient, profile).catch(() => null);
-      const resolvedName = profile.display_name || requestedDisplayName || emailName;
-      if (profile.account_type === "student") {
-        try {
-          await ensureStudentSchema();
-          await adminClient
-            .from("student_profiles")
-            .upsert(
-              { user_id: user.id, name: resolvedName },
-              { onConflict: "user_id", ignoreDuplicates: true },
-            );
-        } catch (studentInitErr) {
-          console.warn("Student profile init skipped:", studentInitErr);
+      // Best-effort profile seeding (network row + per-type profile row)
+      // runs after the response so OTP verification stays fast; each page
+      // also creates its profile row lazily on first load.
+      const seededProfile = profile;
+      const seededUserId = user.id;
+      const seededName = profile.display_name || requestedDisplayName || emailName;
+      background(async () => {
+        await ensureUserNetwork(adminClient, seededProfile).catch(() => null);
+        if (seededProfile.account_type === "student") {
+          try {
+            await withTimeout(ensureStudentSchema(), 8000, false);
+            await adminClient
+              .from("student_profiles")
+              .upsert(
+                { user_id: seededUserId, name: seededName },
+                { onConflict: "user_id", ignoreDuplicates: true },
+              );
+          } catch (studentInitErr) {
+            console.warn("Student profile init skipped:", studentInitErr);
+          }
+        } else if (seededProfile.account_type === "creator") {
+          try {
+            await adminClient
+              .from("worker_profiles")
+              .upsert(
+                { user_id: seededUserId, name: seededName },
+                { onConflict: "user_id", ignoreDuplicates: true },
+              );
+          } catch (workerInitErr) {
+            console.warn("Worker profile init skipped:", workerInitErr);
+          }
+        } else if (seededProfile.account_type === "business") {
+          try {
+            await adminClient
+              .from("business_profiles")
+              .upsert(
+                { user_id: seededUserId, business_name: seededName },
+                { onConflict: "user_id", ignoreDuplicates: true },
+              );
+          } catch (bizInitErr) {
+            console.warn("Business profile init skipped:", bizInitErr);
+          }
+        } else if (seededProfile.account_type === "personal") {
+          try {
+            await withTimeout(ensureUsersProfileSchema(), 8000, false);
+            await adminClient
+              .from("users_profile")
+              .upsert(
+                {
+                  user_id: seededUserId,
+                  display_name: seededName,
+                  username: seededProfile.username || requestedUsername || generatedUsername,
+                  email,
+                },
+                { onConflict: "user_id", ignoreDuplicates: true },
+              );
+          } catch (personalInitErr) {
+            console.warn("Personal users_profile init skipped:", personalInitErr);
+          }
         }
-      } else if (profile.account_type === "creator") {
-        try {
-          await adminClient
-            .from("worker_profiles")
-            .upsert(
-              { user_id: user.id, name: resolvedName },
-              { onConflict: "user_id", ignoreDuplicates: true },
-            );
-        } catch (workerInitErr) {
-          console.warn("Worker profile init skipped:", workerInitErr);
-        }
-      } else if (profile.account_type === "business") {
-        try {
-          await adminClient
-            .from("business_profiles")
-            .upsert(
-              { user_id: user.id, business_name: resolvedName },
-              { onConflict: "user_id", ignoreDuplicates: true },
-            );
-        } catch (bizInitErr) {
-          console.warn("Business profile init skipped:", bizInitErr);
-        }
-      } else if (profile.account_type === "personal") {
-        try {
-          await ensureUsersProfileSchema();
-          await adminClient
-            .from("users_profile")
-            .upsert(
-              {
-                user_id: user.id,
-                display_name: resolvedName,
-                username: profile.username || requestedUsername || generatedUsername,
-                email,
-              },
-              { onConflict: "user_id", ignoreDuplicates: true },
-            );
-        } catch (personalInitErr) {
-          console.warn("Personal users_profile init skipped:", personalInitErr);
-        }
-      }
+      });
     }
 
     const { data: settings } = await adminClient
