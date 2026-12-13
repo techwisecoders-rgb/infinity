@@ -69,7 +69,21 @@ function LoginPageContent() {
     } catch (storageError) {
       console.warn("Could not cache the signed-in user in this browser.", storageError);
     }
-    const targetPath = redirectTo === "/" ? "/?openProfile=1" : redirectTo;
+    // Carry the verified account type in the URL so the legacy app can land
+    // the user directly on their page (worker / business / user / student)
+    // instead of depending only on cached localStorage state. An explicit
+    // `next` param from the caller still wins.
+    const verifiedType =
+      data?.profile?.account_type === "student" ||
+      data?.profile?.account_type === "creator" ||
+      data?.profile?.account_type === "business" ||
+      data?.profile?.account_type === "personal"
+        ? data.profile.account_type
+        : accountType;
+    const targetPath =
+      redirectTo === "/"
+        ? `/?openProfile=1&accountType=${encodeURIComponent(verifiedType)}`
+        : redirectTo;
     // Hard navigation, not router.replace(): the home page is the legacy
     // single-page app whose whole bootstrap (including the auth sync that
     // opens the profile) runs on script load / DOMContentLoaded. A soft

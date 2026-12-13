@@ -6480,8 +6480,14 @@
 
         function openWorkerProfilePage() {
             const workerProfileFrame = document.getElementById('workerProfileFrame');
+            const workerProfileOverlay = document.getElementById('workerProfileOverlay');
+            // The frame/template live in the injected legacy markup; if they
+            // are missing (e.g. markup not ready yet) bail out quietly so the
+            // caller can retry instead of throwing and stranding the user.
+            if (!workerProfileFrame || !workerProfileOverlay) return;
             if (!workerProfileFrame.hasAttribute('srcdoc') || workerProfileFrame.dataset.readonlyMode === 'true') {
-                const workerProfileSource = document.getElementById('workerProfileDocumentSource').content.textContent;
+                const workerProfileSourceEl = document.getElementById('workerProfileDocumentSource');
+                const workerProfileSource = workerProfileSourceEl?.content?.textContent;
                 if (!workerProfileSource) {
                     console.error('Unable to open the worker profile: embedded page source is missing.');
                     return;
@@ -6489,7 +6495,7 @@
                 workerProfileFrame.dataset.readonlyMode = 'false';
                 workerProfileFrame.srcdoc = workerProfileSource;
             }
-            document.getElementById('workerProfileOverlay').style.display = 'block';
+            workerProfileOverlay.style.display = 'block';
             try { localStorage.setItem('infinityActivePageView', 'creator'); } catch {}
         }
 
@@ -7096,8 +7102,11 @@
         function openVisitorFeedPage() {
             setHomeFeedFloatingActionsVisible(false);
             const visitorContent = document.getElementById('visitorProfileContent');
+            if (!visitorContent) return;
             if (!visitorContent.hasChildNodes()) {
-                const profileFeed = document.getElementById('userFeedSection').cloneNode(true);
+                const sourceFeed = document.getElementById('userFeedSection');
+                if (!sourceFeed) return;
+                const profileFeed = sourceFeed.cloneNode(true);
                 profileFeed.id = 'visitorUserFeedSection';
                 profileFeed.style.display = 'block';
 
@@ -8991,25 +9000,62 @@
         if (targetType !== 'student' && spEl) spEl.style.display = 'none';
         if (mm) mm.style.display = 'none';
 
+        // Resolve the page openers through `window` first, then the bare
+        // script-global bindings. The auth IIFE runs independently of the
+        // main script body, and the wrapper shadowing toggleUserPage checks
+        // window.toggleUserPage, so window-scoped resolution is the reliable
+        // path. Every call is guarded: a throwing opener must not strand the
+        // user on the home feed, so each branch falls back to showing the
+        // section directly.
+        const openWorker = window.openWorkerProfilePage || (typeof openWorkerProfilePage === 'function' ? openWorkerProfilePage : null);
+        const openVisitor = window.openVisitorFeedPage || (typeof openVisitorFeedPage === 'function' ? openVisitorFeedPage : null);
+        const toggleUser = window.toggleUserPage || (typeof toggleUserPage === 'function' ? toggleUserPage : null);
+
         if (targetType === 'creator') {
-            if (typeof openWorkerProfilePage === 'function') openWorkerProfilePage();
+            let opened = false;
+            try {
+                if (openWorker) { openWorker(); opened = Boolean(wp && wp.style.display !== 'none'); }
+            } catch (err) { console.warn('Worker profile opener failed:', err); }
+            if (!opened && wp) wp.style.display = 'block';
         } else if (targetType === 'student') {
-            if (typeof window.openStudentProfilePage === 'function') window.openStudentProfilePage();
+            let opened = false;
+            try {
+                if (typeof window.openStudentProfilePage === 'function') {
+                    window.openStudentProfilePage();
+                    opened = Boolean(spEl && spEl.style.display !== 'none');
+                }
+            } catch (err) { console.warn('Student profile opener failed:', err); }
+            if (!opened && spEl) {
+                spEl.style.display = 'flex';
+                try { localStorage.setItem('infinityActivePageView', 'student'); } catch {}
+            }
         } else if (targetType === 'business') {
             if (sm) sm.style.display = 'flex';
-            if (typeof toggleUserPage === 'function') {
-                activeView = 'home';
-                toggleUserPage();
-                if (typeof window.syncBusinessFeedHeader === 'function') {
-                    window.syncBusinessFeedHeader();
+            let opened = false;
+            try {
+                if (toggleUser) {
+                    try { activeView = 'home'; } catch {}
+                    toggleUser();
+                    opened = Boolean(up && up.style.display !== 'none');
+                    if (typeof window.syncBusinessFeedHeader === 'function') {
+                        window.syncBusinessFeedHeader();
+                    }
                 }
-            } else if (up) {
-                up.style.display = 'block';
-            }
+            } catch (err) { console.warn('Business profile opener failed:', err); }
+            if (!opened && up) up.style.display = 'block';
         } else {
-            if (typeof openVisitorFeedPage === 'function') openVisitorFeedPage();
+            let opened = false;
+            try {
+                if (openVisitor) {
+                    openVisitor();
+                    opened = Boolean(vf && vf.style.display !== 'none');
+                }
+            } catch (err) { console.warn('User profile opener failed:', err); }
+            if (!opened && vf) vf.style.display = 'flex';
         }
     }
+
+    window.openTargetAccountPage = openTargetAccountPage;
 
     window.closeAccountSwitcherRow = function (btnEl) {
         const grid = btnEl?.closest('.profile-stats-grid');
@@ -9110,9 +9156,14 @@
         `;
     };
 
-    window.openMyProfileFromMenu = function () {
-        if (typeof closeUserMenuOverlay === 'function') closeUserMenuOverlay();
-        const accountType = activeAuthUser?.profile?.account_type
+    window.openMyProfileFromMenu = function (forcedType) {
+        try {
+            if (typeof window.closeUserMenuOverlay === 'function') window.closeUserMenuOverlay();
+            else if (typeof closeUserMenuOverlay === 'function') closeUserMenuOverlay();
+        } catch {}
+
+        const accountType = forcedType
+            || activeAuthUser?.profile?.account_type
             || (() => {
                 try {
                     return JSON.parse(localStorage.getItem('userData') || '{}')?.profile?.account_type;
@@ -9122,33 +9173,10 @@
             })()
             || 'personal';
 
-        if (accountType === 'creator') {
-            if (typeof openWorkerProfilePage === 'function') {
-                openWorkerProfilePage();
-            }
-            return;
-        }
-
-        if (accountType === 'student') {
-            if (typeof window.openStudentProfilePage === 'function') {
-                window.openStudentProfilePage();
-            }
-            return;
-        }
-
-        if (accountType === 'business') {
-            if (typeof toggleUserPage === 'function') {
-                if (typeof activeView !== 'undefined' && activeView === 'user') {
-                    activeView = 'home';
-                }
-                toggleUserPage();
-            }
-            return;
-        }
-
-        if (typeof openVisitorFeedPage === 'function') {
-            openVisitorFeedPage();
-        }
+        // Delegate to the hardened dispatcher: it hides the other account
+        // sections, resolves the openers through window, and falls back to
+        // showing the section directly if an opener is missing or throws.
+        openTargetAccountPage(accountType);
     };
 
     window.logoutInfinityUser = async function () {
@@ -9191,9 +9219,22 @@
         } catch {}
 
         let isFreshLogin = false;
+        let urlAccountType = null;
         try {
             const params = new URLSearchParams(window.location.search);
             isFreshLogin = params.get('openProfile') === '1';
+            // The login page (and the OAuth callback) now carry the verified
+            // account type in the URL so the post-login landing page does not
+            // depend solely on cached localStorage state.
+            const requestedType = params.get('accountType');
+            if (
+                requestedType === 'personal' ||
+                requestedType === 'student' ||
+                requestedType === 'creator' ||
+                requestedType === 'business'
+            ) {
+                urlAccountType = requestedType;
+            }
         } catch {}
 
         const restoreSavedAccountPage = () => {
@@ -9238,15 +9279,49 @@
                         try {
                             const params = new URLSearchParams(window.location.search);
                             params.delete('openProfile');
+                            params.delete('accountType');
                             const cleanQuery = params.toString();
                             const cleanUrl = window.location.pathname + (cleanQuery ? '?' + cleanQuery : '') + window.location.hash;
                             window.history.replaceState(window.history.state || {}, '', cleanUrl);
                         } catch {}
-                        if (typeof window.openMyProfileFromMenu === 'function') {
-                            window.openMyProfileFromMenu();
+                        // Priority: accountType from the login URL → verified
+                        // server profile → active cached session → personal.
+                        // A single dispatch attempt is not enough: the opener
+                        // functions / sections can still be settling when
+                        // /api/auth/me resolves, so retry briefly before
+                        // giving up and leaving the user on the home feed.
+                        const resolvedType =
+                            urlAccountType ||
+                            serverType ||
+                            (() => {
+                                try { return localStorage.getItem('infinityActiveAccountType'); } catch { return null; }
+                            })() ||
+                            'personal';
+                        const openResolvedPage = () => {
+                            try { openTargetAccountPage(resolvedType); } catch (openErr) {
+                                console.warn('Could not open account page after login:', openErr);
+                            }
+                        };
+                        const isTargetVisible = () => {
+                            const el = resolvedType === 'creator'
+                                ? document.getElementById('workerProfileOverlay')
+                                : resolvedType === 'student'
+                                    ? document.getElementById('studentProfilePage')
+                                    : resolvedType === 'business'
+                                        ? document.getElementById('userProfilePage')
+                                        : document.getElementById('visitorFeedPage');
+                            return Boolean(el && el.style.display !== 'none');
+                        };
+                        openResolvedPage();
+                        if (!isTargetVisible()) {
+                            setTimeout(() => { if (!isTargetVisible()) openResolvedPage(); }, 350);
+                            setTimeout(() => { if (!isTargetVisible()) openResolvedPage(); }, 900);
                         }
                     } else {
-                        try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
+                        // Normal load: restore the page the user was on
+                        // (worker / business / user / student) instead of
+                        // always resetting to the home feed.
+                        restoreSavedAccountPage();
                     }
                     return;
                 }
@@ -9261,7 +9336,12 @@
             }
         } catch (err) {
             console.warn('Could not sync auth profile:', err);
-            try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
+            // If the session sync failed (e.g. transient network error) but a
+            // cached login exists, still restore the saved account page so
+            // the user lands on their worker / business / user / student
+            // page instead of being dumped on the home feed.
+            restoreSavedAccountPage();
+            setTimeout(restoreSavedAccountPage, 600);
         }
     }
 

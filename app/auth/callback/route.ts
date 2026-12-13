@@ -76,8 +76,21 @@ export async function GET(request: Request) {
       });
     }
 
-    // Redirect to the next page with session
-    const response = NextResponse.redirect(new URL(next, request.url));
+    // Redirect to the next page with session. When no explicit destination
+    // was requested, land the user on their own page (worker / business /
+    // user / student) inside the legacy app via the openProfile target.
+    const profileType =
+      (existingProfile?.account_type as string | null | undefined) ||
+      (data.user.user_metadata?.account_type as string | undefined) ||
+      "personal";
+    const validTypes = ["personal", "student", "creator", "business"];
+    const target =
+      next && next !== "/"
+        ? next
+        : `/?openProfile=1&accountType=${encodeURIComponent(
+            validTypes.includes(profileType) ? profileType : "personal",
+          )}`;
+    const response = NextResponse.redirect(new URL(target, request.url));
     
     // The session cookies are automatically set by the middleware
     return response;
