@@ -1737,12 +1737,7 @@
                     if (sessions.creator?.profile?.id) creatorIds.add(String(sessions.creator.profile.id));
                 } catch {}
 
-                // Performance: the home render used to fan out 3 requests per
-                // creator author in the feed, all competing with the feed
-                // itself. Cap the burst; remaining profiles still load lazily
-                // from their normal routes when actually opened.
-                const bundles = Array.from(creatorIds).filter(Boolean).slice(0, 8);
-                await Promise.all(bundles.map(id => prefetchWorkerProfileBundle(id)));
+                await Promise.all(Array.from(creatorIds).map(id => prefetchWorkerProfileBundle(id)));
             } catch {}
         }
         window.prefetchAllSiteDataInBackground = prefetchAllSiteDataInBackground;
@@ -2251,6 +2246,179 @@
             window.scrollTo(0, 0);
         }
 
+        function escapePaymentHtml(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function renderAccountPaymentHistory(list) {
+            const container = document.getElementById('accountPaymentHistoryContent');
+            if (!container) return;
+            if (!Array.isArray(list) || list.length === 0) {
+                container.className = '';
+                container.style.display = 'flex';
+                container.style.alignItems = 'center';
+                container.style.justifyContent = 'center';
+                container.style.padding = '24px 20px';
+                container.style.textAlign = 'center';
+                container.innerHTML = `<div style="color:#666666; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size:17px; font-weight:700; line-height:1.65; letter-spacing:0.4px; text-transform:uppercase;">NO PAYMENTS YET..<br>ORDER YOUR FIRST PRODUCT,<br>OR GET YOUR FIRST SERVICE DONE<br>TO START YOUR PAYMENTS</div>`;
+                return;
+            }
+            container.className = 'bookings-requests-list';
+            container.removeAttribute('style');
+            container.innerHTML = list.map((item, idx) => {
+                const isCompleted = String(item.status || '').toLowerCase() === 'completed';
+                const isProduct = item.kind === 'product';
+                const pClip = `payPaperClip-${idx}`;
+                const fClip = `payFrontFlapClip-${idx}`;
+                const lClip = `payLeftFlapClip-${idx}`;
+                const rClip = `payRightFlapClip-${idx}`;
+                const dateStr = item.created_at
+                    ? new Date(item.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                    : '';
+                const tickSvg = `<span class="product-tick" aria-hidden="true"><svg viewBox="0 0 16 16"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5" /></svg></span>`;
+                return `
+                    <div class="mobile-viewport">
+                        <div class="envelope-wrapper">
+                            <svg class="envelope-svg" viewBox="91 65 350 362" xmlns="http://www.w3.org/2000/svg">
+                                <defs>
+                                    <clipPath id="${pClip}">
+                                        <polygon points="135,95 397,95 397,270 266,356 135,270" />
+                                    </clipPath>
+                                    <clipPath id="${fClip}">
+                                        <path d="M 98,408 L 235,332 Q 266,380 297,332 L 434,408 Q 426,423 405,423 L 127,423 Q 106,423 98,408 Z" />
+                                    </clipPath>
+                                    <clipPath id="${lClip}">
+                                        <path d="M 94,250 Q 94,238 103,246 L 235,332 L 98,408 Q 94,398 94,385 Z" />
+                                    </clipPath>
+                                    <clipPath id="${rClip}">
+                                        <path d="M 438,250 Q 438,238 429,246 L 297,332 L 434,408 Q 438,398 438,385 Z" />
+                                    </clipPath>
+                                </defs>
+                                <path d="M 95,248 L 245,78 Q 266,58 287,78 L 437,248 Z" fill="#F6BFD4" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />
+                                <polygon points="95,248 266,185 437,248 437,410 95,410" fill="#681449" />
+                                <g clip-path="url(#${pClip})">
+                                    <polygon points="135,95 397,95 397,270 266,356 135,270" fill="#F2F3F5" />
+                                    <path d="M 135,95 L 220,95 C 185,150 185,220 225,265 L 397,265 L 266,356 L 135,270 Z" fill="#E4E6EA" />
+                                </g>
+                                <polygon points="135,95 397,95 397,270 266,356 135,270" fill="none" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />
+                                <line x1="173" y1="274" x2="253" y2="274" stroke="#681449" stroke-width="4.5" stroke-linecap="round" />
+                                <g clip-path="url(#${lClip})">
+                                    <rect x="90" y="235" width="150" height="180" fill="#F6BFD4" />
+                                    <path d="M 94,255 C 125,275 110,335 145,355 C 175,372 150,395 120,408 L 94,408 Z" fill="#ECA3BF" opacity="0.65" />
+                                </g>
+                                <path d="M 94,250 Q 94,238 103,246 L 235,332 L 98,408 Q 94,398 94,385 Z" fill="none" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />
+                                <g clip-path="url(#${rClip})">
+                                    <rect x="290" y="235" width="150" height="180" fill="#F6BFD4" />
+                                    <path d="M 438,255 C 405,275 420,335 385,355 C 355,372 380,395 410,408 L 438,408 Z" fill="#ECA3BF" opacity="0.65" />
+                                </g>
+                                <path d="M 438,250 Q 438,238 429,246 L 297,332 L 434,408 Q 438,398 438,385 Z" fill="none" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />
+                                <g clip-path="url(#${fClip})">
+                                    <rect x="95" y="330" width="345" height="95" fill="#F6BFD4" />
+                                    <path d="M 105,405 C 145,385 170,398 205,375 C 240,352 250,395 285,382 C 320,370 345,405 395,385 L 434,408 L 420,425 L 105,425 Z" fill="#ECA3BF" opacity="0.7" />
+                                </g>
+                                <path d="M 98,408 L 235,332 Q 266,380 297,332 L 434,408 Q 426,423 405,423 L 127,423 Q 106,423 98,408 Z" fill="none" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />
+                            </svg>
+
+                            <div class="order-card-overlay">
+                                <div class="order-header">
+                                    <div class="order-id">
+                                        <svg viewBox="0 0 16 16" fill="#1d4ed8">
+                                            <path d="M2 2h12v12H2V2zm2 2v3h8V4H4zm0 5v3h8V9H4z"/>
+                                        </svg>
+                                        ${escapePaymentHtml(item.orderLabel)}
+                                    </div>
+                                    <div class="status-badge${isCompleted ? '' : ' status-badge-waiting'}">
+                                        <span class="status-icon">${isCompleted ? '✓' : '⏳'}</span>
+                                        Status: ${escapePaymentHtml(item.status || 'waiting')}
+                                    </div>
+                                </div>
+
+                                <div class="blur-divider" aria-hidden="true"></div>
+
+                                <div class="order-details">
+                                    <div class="detail-row"><span class="detail-label">Customer Name:</span><span class="detail-value">${escapePaymentHtml(item.customer_name || '')}</span></div>
+                                    <div class="detail-row"><span class="detail-label">Username:</span><span class="detail-value">${escapePaymentHtml(item.customer_username || '')}</span></div>
+                                    <div class="detail-row"><span class="detail-label">Subject:</span><span class="detail-value">${escapePaymentHtml(item.subject || '')}</span></div>
+                                    <div class="detail-row"><span class="detail-label">Quantity:</span><span class="detail-value">${escapePaymentHtml(item.quantity || '')}</span></div>
+                                    <div class="detail-row"><span class="detail-label">Amount:</span><span class="detail-value">${escapePaymentHtml(item.amount || '')}</span></div>
+                                    <div class="detail-row"><span class="detail-label">Delivery Address:</span><span class="detail-value">${escapePaymentHtml(item.delivery_address || '')}</span></div>
+                                    <div class="detail-row"><span class="detail-label">Date:</span><span class="detail-value">${escapePaymentHtml(dateStr)}</span></div>
+                                </div>
+
+                                <div class="action-buttons">
+                                    <button class="btn ${isProduct ? 'btn-product' : 'btn-product-inactive'}" type="button">
+                                        <svg class="cart-icon" viewBox="0 0 24 24">
+                                            <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1.003 1.003 0 0 0 20 4H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/>
+                                        </svg>
+                                        Product
+                                        ${isProduct ? tickSvg : ''}
+                                    </button>
+                                    <button class="btn ${!isProduct ? 'btn-service-active' : 'btn-service'}" type="button">
+                                        <span>SERVICE</span>
+                                        ${!isProduct ? tickSvg : ''}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function refreshAccountPaymentHistory() {
+            try {
+                const [prodRes, srvRes] = await Promise.all([
+                    fetch('/api/orders', { credentials: 'include', cache: 'no-store' }),
+                    fetch('/api/service-orders', { credentials: 'include', cache: 'no-store' })
+                ]);
+                const prodJson = await prodRes.json().catch(() => ({}));
+                const srvJson = await srvRes.json().catch(() => ({}));
+                const prodRows = Array.isArray(prodJson?.data) ? prodJson.data : [];
+                const srvRows = Array.isArray(srvJson?.data) ? srvJson.data : [];
+                const normalize = (r, kind) => {
+                    const rawId = String(r.order_number || r.id || '').trim();
+                    const shortId = rawId ? rawId.slice(0, 8).toUpperCase() : '0000';
+                    const orderLabel = rawId.toUpperCase().startsWith('ORD-') ? ('Order #' + rawId) : ('Order #ORD-' + shortId);
+                    const items = Array.isArray(r.items) ? r.items : [];
+                    const subject = items.map(i => String(i?.title || i?.name || i?.subject || '').trim()).filter(Boolean).join(', ');
+                    const qty = r.total_items != null ? r.total_items : items.reduce((s, i) => s + Math.max(1, Number(i?.quantity) || 1), 0);
+                    return {
+                        kind,
+                        orderLabel,
+                        status: String(r.status || 'waiting').trim() || 'waiting',
+                        subject,
+                        quantity: qty,
+                        amount: r.total_amount != null && r.total_amount !== '' ? ('₹' + r.total_amount) : '₹0',
+                        customer_name: r.customer_name || '',
+                        customer_username: r.customer_username || '',
+                        delivery_address: r.delivery_address || '',
+                        payment_method: r.payment_method || '',
+                        created_at: r.created_at || '',
+                        createdMs: r.created_at ? (new Date(r.created_at).getTime() || 0) : 0
+                    };
+                };
+                const merged = [
+                    ...prodRows.map(r => normalize(r, 'product')),
+                    ...srvRows.map(r => normalize(r, 'service'))
+                ].sort((a, b) => b.createdMs - a.createdMs);
+                renderAccountPaymentHistory(merged);
+            } catch {}
+        }
+
+        function notifyBookingsAndPaymentsUpdated() {
+            void refreshAccountPaymentHistory();
+            try { localStorage.setItem('infinity_bookings_updated_at', String(Date.now())); } catch {}
+            try {
+                document.querySelectorAll('iframe').forEach(frame => {
+                    try { frame.contentWindow?.postMessage({ type: 'INFINITY_BOOKINGS_UPDATED' }, '*'); } catch {}
+                });
+            } catch {}
+        }
+
         function openAccountPaymentHistoryPage() {
             closeAllAppOverlaysForFooter();
             setHomeFeedFloatingActionsVisible(false);
@@ -2261,6 +2429,7 @@
             const footer = document.querySelector('.fixed-footer');
             if (footer) footer.style.display = 'flex';
             window.scrollTo(0, 0);
+            void refreshAccountPaymentHistory();
         }
 
         function closeAccountPaymentHistoryPage() {
@@ -5713,6 +5882,7 @@
                     : `https://wa.me/?text=${encodeURIComponent(whatsappMsg)}`;
 
                 alert('Could you please confirm the order?');
+                notifyBookingsAndPaymentsUpdated();
                 window.open(waUrl, '_blank', 'noopener,noreferrer');
 
                 Object.keys(productCartState).forEach(k => delete productCartState[k]);
@@ -6263,6 +6433,7 @@
                     : `https://wa.me/?text=${encodeURIComponent(whatsappMsg)}`;
 
                 alert('Could you please confirm the service?');
+                notifyBookingsAndPaymentsUpdated();
                 window.open(waUrl, '_blank', 'noopener,noreferrer');
 
                 Object.keys(serviceCartState).forEach(k => delete serviceCartState[k]);
@@ -6480,14 +6651,8 @@
 
         function openWorkerProfilePage() {
             const workerProfileFrame = document.getElementById('workerProfileFrame');
-            const workerProfileOverlay = document.getElementById('workerProfileOverlay');
-            // The frame/template live in the injected legacy markup; if they
-            // are missing (e.g. markup not ready yet) bail out quietly so the
-            // caller can retry instead of throwing and stranding the user.
-            if (!workerProfileFrame || !workerProfileOverlay) return;
             if (!workerProfileFrame.hasAttribute('srcdoc') || workerProfileFrame.dataset.readonlyMode === 'true') {
-                const workerProfileSourceEl = document.getElementById('workerProfileDocumentSource');
-                const workerProfileSource = workerProfileSourceEl?.content?.textContent;
+                const workerProfileSource = document.getElementById('workerProfileDocumentSource').content.textContent;
                 if (!workerProfileSource) {
                     console.error('Unable to open the worker profile: embedded page source is missing.');
                     return;
@@ -6495,7 +6660,7 @@
                 workerProfileFrame.dataset.readonlyMode = 'false';
                 workerProfileFrame.srcdoc = workerProfileSource;
             }
-            workerProfileOverlay.style.display = 'block';
+            document.getElementById('workerProfileOverlay').style.display = 'block';
             try { localStorage.setItem('infinityActivePageView', 'creator'); } catch {}
         }
 
@@ -7102,11 +7267,8 @@
         function openVisitorFeedPage() {
             setHomeFeedFloatingActionsVisible(false);
             const visitorContent = document.getElementById('visitorProfileContent');
-            if (!visitorContent) return;
             if (!visitorContent.hasChildNodes()) {
-                const sourceFeed = document.getElementById('userFeedSection');
-                if (!sourceFeed) return;
-                const profileFeed = sourceFeed.cloneNode(true);
+                const profileFeed = document.getElementById('userFeedSection').cloneNode(true);
                 profileFeed.id = 'visitorUserFeedSection';
                 profileFeed.style.display = 'block';
 
@@ -9000,62 +9162,25 @@
         if (targetType !== 'student' && spEl) spEl.style.display = 'none';
         if (mm) mm.style.display = 'none';
 
-        // Resolve the page openers through `window` first, then the bare
-        // script-global bindings. The auth IIFE runs independently of the
-        // main script body, and the wrapper shadowing toggleUserPage checks
-        // window.toggleUserPage, so window-scoped resolution is the reliable
-        // path. Every call is guarded: a throwing opener must not strand the
-        // user on the home feed, so each branch falls back to showing the
-        // section directly.
-        const openWorker = window.openWorkerProfilePage || (typeof openWorkerProfilePage === 'function' ? openWorkerProfilePage : null);
-        const openVisitor = window.openVisitorFeedPage || (typeof openVisitorFeedPage === 'function' ? openVisitorFeedPage : null);
-        const toggleUser = window.toggleUserPage || (typeof toggleUserPage === 'function' ? toggleUserPage : null);
-
         if (targetType === 'creator') {
-            let opened = false;
-            try {
-                if (openWorker) { openWorker(); opened = Boolean(wp && wp.style.display !== 'none'); }
-            } catch (err) { console.warn('Worker profile opener failed:', err); }
-            if (!opened && wp) wp.style.display = 'block';
+            if (typeof openWorkerProfilePage === 'function') openWorkerProfilePage();
         } else if (targetType === 'student') {
-            let opened = false;
-            try {
-                if (typeof window.openStudentProfilePage === 'function') {
-                    window.openStudentProfilePage();
-                    opened = Boolean(spEl && spEl.style.display !== 'none');
-                }
-            } catch (err) { console.warn('Student profile opener failed:', err); }
-            if (!opened && spEl) {
-                spEl.style.display = 'flex';
-                try { localStorage.setItem('infinityActivePageView', 'student'); } catch {}
-            }
+            if (typeof window.openStudentProfilePage === 'function') window.openStudentProfilePage();
         } else if (targetType === 'business') {
             if (sm) sm.style.display = 'flex';
-            let opened = false;
-            try {
-                if (toggleUser) {
-                    try { activeView = 'home'; } catch {}
-                    toggleUser();
-                    opened = Boolean(up && up.style.display !== 'none');
-                    if (typeof window.syncBusinessFeedHeader === 'function') {
-                        window.syncBusinessFeedHeader();
-                    }
+            if (typeof toggleUserPage === 'function') {
+                activeView = 'home';
+                toggleUserPage();
+                if (typeof window.syncBusinessFeedHeader === 'function') {
+                    window.syncBusinessFeedHeader();
                 }
-            } catch (err) { console.warn('Business profile opener failed:', err); }
-            if (!opened && up) up.style.display = 'block';
+            } else if (up) {
+                up.style.display = 'block';
+            }
         } else {
-            let opened = false;
-            try {
-                if (openVisitor) {
-                    openVisitor();
-                    opened = Boolean(vf && vf.style.display !== 'none');
-                }
-            } catch (err) { console.warn('User profile opener failed:', err); }
-            if (!opened && vf) vf.style.display = 'flex';
+            if (typeof openVisitorFeedPage === 'function') openVisitorFeedPage();
         }
     }
-
-    window.openTargetAccountPage = openTargetAccountPage;
 
     window.closeAccountSwitcherRow = function (btnEl) {
         const grid = btnEl?.closest('.profile-stats-grid');
@@ -9156,14 +9281,9 @@
         `;
     };
 
-    window.openMyProfileFromMenu = function (forcedType) {
-        try {
-            if (typeof window.closeUserMenuOverlay === 'function') window.closeUserMenuOverlay();
-            else if (typeof closeUserMenuOverlay === 'function') closeUserMenuOverlay();
-        } catch {}
-
-        const accountType = forcedType
-            || activeAuthUser?.profile?.account_type
+    window.openMyProfileFromMenu = function () {
+        if (typeof closeUserMenuOverlay === 'function') closeUserMenuOverlay();
+        const accountType = activeAuthUser?.profile?.account_type
             || (() => {
                 try {
                     return JSON.parse(localStorage.getItem('userData') || '{}')?.profile?.account_type;
@@ -9173,10 +9293,33 @@
             })()
             || 'personal';
 
-        // Delegate to the hardened dispatcher: it hides the other account
-        // sections, resolves the openers through window, and falls back to
-        // showing the section directly if an opener is missing or throws.
-        openTargetAccountPage(accountType);
+        if (accountType === 'creator') {
+            if (typeof openWorkerProfilePage === 'function') {
+                openWorkerProfilePage();
+            }
+            return;
+        }
+
+        if (accountType === 'student') {
+            if (typeof window.openStudentProfilePage === 'function') {
+                window.openStudentProfilePage();
+            }
+            return;
+        }
+
+        if (accountType === 'business') {
+            if (typeof toggleUserPage === 'function') {
+                if (typeof activeView !== 'undefined' && activeView === 'user') {
+                    activeView = 'home';
+                }
+                toggleUserPage();
+            }
+            return;
+        }
+
+        if (typeof openVisitorFeedPage === 'function') {
+            openVisitorFeedPage();
+        }
     };
 
     window.logoutInfinityUser = async function () {
@@ -9219,22 +9362,9 @@
         } catch {}
 
         let isFreshLogin = false;
-        let urlAccountType = null;
         try {
             const params = new URLSearchParams(window.location.search);
             isFreshLogin = params.get('openProfile') === '1';
-            // The login page (and the OAuth callback) now carry the verified
-            // account type in the URL so the post-login landing page does not
-            // depend solely on cached localStorage state.
-            const requestedType = params.get('accountType');
-            if (
-                requestedType === 'personal' ||
-                requestedType === 'student' ||
-                requestedType === 'creator' ||
-                requestedType === 'business'
-            ) {
-                urlAccountType = requestedType;
-            }
         } catch {}
 
         const restoreSavedAccountPage = () => {
@@ -9279,49 +9409,15 @@
                         try {
                             const params = new URLSearchParams(window.location.search);
                             params.delete('openProfile');
-                            params.delete('accountType');
                             const cleanQuery = params.toString();
                             const cleanUrl = window.location.pathname + (cleanQuery ? '?' + cleanQuery : '') + window.location.hash;
                             window.history.replaceState(window.history.state || {}, '', cleanUrl);
                         } catch {}
-                        // Priority: accountType from the login URL → verified
-                        // server profile → active cached session → personal.
-                        // A single dispatch attempt is not enough: the opener
-                        // functions / sections can still be settling when
-                        // /api/auth/me resolves, so retry briefly before
-                        // giving up and leaving the user on the home feed.
-                        const resolvedType =
-                            urlAccountType ||
-                            serverType ||
-                            (() => {
-                                try { return localStorage.getItem('infinityActiveAccountType'); } catch { return null; }
-                            })() ||
-                            'personal';
-                        const openResolvedPage = () => {
-                            try { openTargetAccountPage(resolvedType); } catch (openErr) {
-                                console.warn('Could not open account page after login:', openErr);
-                            }
-                        };
-                        const isTargetVisible = () => {
-                            const el = resolvedType === 'creator'
-                                ? document.getElementById('workerProfileOverlay')
-                                : resolvedType === 'student'
-                                    ? document.getElementById('studentProfilePage')
-                                    : resolvedType === 'business'
-                                        ? document.getElementById('userProfilePage')
-                                        : document.getElementById('visitorFeedPage');
-                            return Boolean(el && el.style.display !== 'none');
-                        };
-                        openResolvedPage();
-                        if (!isTargetVisible()) {
-                            setTimeout(() => { if (!isTargetVisible()) openResolvedPage(); }, 350);
-                            setTimeout(() => { if (!isTargetVisible()) openResolvedPage(); }, 900);
+                        if (typeof window.openMyProfileFromMenu === 'function') {
+                            window.openMyProfileFromMenu();
                         }
                     } else {
-                        // Normal load: restore the page the user was on
-                        // (worker / business / user / student) instead of
-                        // always resetting to the home feed.
-                        restoreSavedAccountPage();
+                        try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
                     }
                     return;
                 }
@@ -9336,19 +9432,9 @@
             }
         } catch (err) {
             console.warn('Could not sync auth profile:', err);
-            // If the session sync failed (e.g. transient network error) but a
-            // cached login exists, still restore the saved account page so
-            // the user lands on their worker / business / user / student
-            // page instead of being dumped on the home feed.
-            restoreSavedAccountPage();
-            setTimeout(restoreSavedAccountPage, 600);
+            try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
         }
     }
-
-    // Exposed so the React legacy-app wrapper can re-run the auth sync when
-    // the app remounts via soft navigation (the script itself only executes
-    // once per document, so its DOMContentLoaded bootstrap does not re-fire).
-    window.__infinitySyncAuthProfile = syncAuthProfile;
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', syncAuthProfile);
@@ -9383,7 +9469,7 @@
         if (post.type === 'audio') {
             return `<div class="post-media-container"><audio controls preload="metadata" referrerpolicy="no-referrer" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'audio')" src="${url}" style="width:100%; margin-top:5px;"></audio></div>`;
         }
-        return `<div class="post-media-container"><img src="${url}" loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
+        return `<div class="post-media-container"><img src="${url}" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
     }
 
     function buildDbPostCard(post) {
@@ -9544,30 +9630,6 @@
     async function renderDbFeedInto(feedId, feedType, authorId) {
         const feedEl = document.getElementById(feedId);
         if (!feedEl) return;
-        // Performance: dedupe overlapping renders of the same feed. Boot,
-        // auth-sync and online handlers can all trigger refreshes at once;
-        // without this the same feed was fetched (and fully re-rendered)
-        // two or three times concurrently.
-        const inflightKey = `${feedId}:${feedType}:${authorId || ''}`;
-        window.__infinityInflightFeeds = window.__infinityInflightFeeds || new Map();
-        const existing = window.__infinityInflightFeeds.get(inflightKey);
-        if (existing) return existing;
-        const run = renderDbFeedIntoOnce(feedId, feedType, authorId);
-        window.__infinityInflightFeeds.set(inflightKey, run);
-        run.then(() => {
-            if (window.__infinityInflightFeeds.get(inflightKey) === run) {
-                window.__infinityInflightFeeds.delete(inflightKey);
-            }
-        }, () => {
-            if (window.__infinityInflightFeeds.get(inflightKey) === run) {
-                window.__infinityInflightFeeds.delete(inflightKey);
-            }
-        });
-        return run;
-    }
-    async function renderDbFeedIntoOnce(feedId, feedType, authorId) {
-        const feedEl = document.getElementById(feedId);
-        if (!feedEl) return;
         if (!window.__infinityPendingFeeds) window.__infinityPendingFeeds = new Set();
         window.__infinityPendingFeeds.add(feedId);
         if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
@@ -9605,21 +9667,10 @@
             feedEl.prepend(fragment);
             if (feedId === 'socialFeed' && feedType === 'home') {
                 indexInfinityHomePosts(feedPosts);
-                // Performance: defer background prefetching until the browser
-                // is idle so it never competes with first paint / scrolling.
-                const runIdle = (fn) => {
-                    if (typeof window.requestIdleCallback === 'function') {
-                        window.requestIdleCallback(fn, { timeout: 4000 });
-                    } else {
-                        setTimeout(fn, 1500);
-                    }
-                };
-                runIdle(() => { void prefetchAllSiteDataInBackground(); });
-                runIdle(() => {
-                    if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') {
-                        void window.syncViewOnlyImagesIntoImageFeed();
-                    }
-                });
+                void prefetchAllSiteDataInBackground();
+                if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') {
+                    void window.syncViewOnlyImagesIntoImageFeed();
+                }
             }
             if (typeof window.syncTargetSupportsFromDatabase === 'function') {
                 void window.syncTargetSupportsFromDatabase();
@@ -9655,35 +9706,23 @@
 
     window.preloadWebsiteImages = function (posts) {
         if (!window.__infinityPreloadedUrls) window.__infinityPreloadedUrls = new Set();
-        // Performance: this used to eagerly download every media/avatar URL
-        // in the feed (up to 4 per post) the moment the feed rendered —
-        // hundreds of competing image requests on slow connections. Now it
-        // only warms the first few posts, deferred to idle time. Feed images
-        // themselves are loading="lazy" in buildDbMediaHtml.
-        const urls = [];
-        if (Array.isArray(posts)) {
-            posts.slice(0, 6).forEach(p => {
-                urls.push(p?.media_url, p?.author?.avatar_url, p?.reposted_post?.media_url, p?.reposted_post?.author?.avatar_url);
-            });
-        }
-        const warm = () => {
-            const seen = window.__infinityPreloadedUrls;
-            const addUrl = (u) => {
-                if (!u || typeof u !== 'string') return;
-                const clean = u.trim();
-                if (!clean || seen.has(clean)) return;
-                seen.add(clean);
-                const img = new Image();
-                img.decoding = 'async';
-                img.src = clean;
-            };
-            addUrl('/default-avatar.png');
-            urls.forEach(addUrl);
+        const addUrl = (u) => {
+            if (!u || typeof u !== 'string') return;
+            const clean = u.trim();
+            if (!clean || window.__infinityPreloadedUrls.has(clean)) return;
+            window.__infinityPreloadedUrls.add(clean);
+            const img = new Image();
+            img.decoding = 'async';
+            img.src = clean;
         };
-        if (typeof window.requestIdleCallback === 'function') {
-            window.requestIdleCallback(warm, { timeout: 3000 });
-        } else {
-            setTimeout(warm, 1200);
+        addUrl('/default-avatar.png');
+        if (Array.isArray(posts)) {
+            posts.forEach(p => {
+                addUrl(p?.media_url);
+                addUrl(p?.author?.avatar_url);
+                addUrl(p?.reposted_post?.media_url);
+                addUrl(p?.reposted_post?.author?.avatar_url);
+            });
         }
     };
 
@@ -9705,27 +9744,12 @@
         } catch {}
     }
 
-    window.refreshInfinityDatabaseFeeds = async function (options) {
-        // Performance: boot only needs the home feed. The two "mine" feeds
-        // (visitorFeed/userFeed) are hidden profile surfaces that re-render
-        // themselves whenever their pages are opened, so fetching them up
-        // front just added two more full feed requests to first load.
-        // Callers that truly need everything (e.g. reconnect) can pass
-        // { all: true }.
-        if (window.__infinityFeedsRefreshPromise) return window.__infinityFeedsRefreshPromise;
-        const jobs = [renderDbFeedInto('socialFeed', 'home')];
-        if (options && options.all) {
-            jobs.push(renderDbFeedInto('visitorFeed', 'mine'));
-            jobs.push(renderDbFeedInto('userFeed', 'mine'));
-        }
-        const run = Promise.all(jobs);
-        window.__infinityFeedsRefreshPromise = run;
-        run.then(() => {
-            if (window.__infinityFeedsRefreshPromise === run) delete window.__infinityFeedsRefreshPromise;
-        }, () => {
-            if (window.__infinityFeedsRefreshPromise === run) delete window.__infinityFeedsRefreshPromise;
-        });
-        return run;
+    window.refreshInfinityDatabaseFeeds = async function () {
+        await Promise.all([
+            renderDbFeedInto('socialFeed', 'home'),
+            renderDbFeedInto('visitorFeed', 'mine'),
+            renderDbFeedInto('userFeed', 'mine')
+        ]);
     };
 
     let initialFeedsBooted = false;
@@ -10082,7 +10106,7 @@
         });
         window.addEventListener('online', () => {
             if (typeof window.refreshInfinityDatabaseFeeds === 'function') {
-                Promise.resolve(window.refreshInfinityDatabaseFeeds({ all: true })).finally(() => {
+                Promise.resolve(window.refreshInfinityDatabaseFeeds()).finally(() => {
                     initialFeedsBooted = true;
                     syncGlobalMediaLoaderOverlay();
                 });
@@ -10119,14 +10143,7 @@
                 attributeFilter: ['src', 'style', 'class']
             });
         }
-        // Performance: was 350ms forever — scanning the whole document for
-        // incomplete media ~3x/second even when idle. Event-driven checks
-        // (load/error/mutation) already cover state changes; this is now
-        // just a slow safety net, and it stands down while the tab is hidden.
-        setInterval(() => {
-            if (document.hidden) return;
-            syncGlobalMediaLoaderOverlay();
-        }, 2000);
+        setInterval(syncGlobalMediaLoaderOverlay, 350);
     }
 
     function bootInfinityFeeds() {
@@ -10148,31 +10165,20 @@
             initialFeedsBooted = true;
             syncGlobalMediaLoaderOverlay();
         });
-        // Performance: view-only image sync + library warm-up are offscreen
-        // niceties. Defer both to idle time instead of competing with the
-        // home feed fetch on first load.
-        const warmViewOnly = () => {
-            if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') void window.syncViewOnlyImagesIntoImageFeed();
-            fetch('/api/view-only-images?category=library', { credentials: 'include' })
-                .then(r => r.ok ? r.json() : null)
-                .then(j => {
-                    if (Array.isArray(j?.data)) {
-                        j.data.slice(0, 24).forEach(row => {
-                            if (row?.image_url) {
-                                const im = new Image();
-                                im.decoding = 'async';
-                                im.src = row.image_url;
-                            }
-                        });
-                    }
-                })
-                .catch(() => {});
-        };
-        if (typeof window.requestIdleCallback === 'function') {
-            window.requestIdleCallback(warmViewOnly, { timeout: 5000 });
-        } else {
-            setTimeout(warmViewOnly, 2000);
-        }
+        if (typeof window.syncViewOnlyImagesIntoImageFeed === 'function') void window.syncViewOnlyImagesIntoImageFeed();
+        fetch('/api/view-only-images?category=library', { credentials: 'include' })
+            .then(r => r.ok ? r.json() : null)
+            .then(j => {
+                if (Array.isArray(j?.data)) {
+                    j.data.forEach(row => {
+                        if (row?.image_url) {
+                            const im = new Image();
+                            im.src = row.image_url;
+                        }
+                    });
+                }
+            })
+            .catch(() => {});
     }
 
     if (document.readyState === 'loading') {
