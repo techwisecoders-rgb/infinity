@@ -1556,7 +1556,7 @@
                 return;
             }
             const querySnapshot = homeHeaderSearchQuery;
-            homeHeaderUserSearchTimer = setTimeout(async () => {
+            void (async () => {
                 const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
                 homeHeaderSearchAbort = controller;
                 try {
@@ -1616,7 +1616,7 @@
                     });
                     resultsEl.style.display = 'block';
                 } catch {}
-            }, 100);
+            })();
         };
 
 
@@ -2371,9 +2371,15 @@
 
         async function refreshAccountPaymentHistory() {
             try {
+                let buyerUserId = '';
+                try {
+                    const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                    if (ud?.profile?.id) buyerUserId = String(ud.profile.id).trim();
+                } catch {}
+                const qs = buyerUserId ? ('?buyer_user_id=' + encodeURIComponent(buyerUserId)) : '';
                 const [prodRes, srvRes] = await Promise.all([
-                    fetch('/api/orders', { credentials: 'include', cache: 'no-store' }),
-                    fetch('/api/service-orders', { credentials: 'include', cache: 'no-store' })
+                    fetch('/api/orders' + qs, { credentials: 'include', cache: 'no-store' }),
+                    fetch('/api/service-orders' + qs, { credentials: 'include', cache: 'no-store' })
                 ]);
                 const prodJson = await prodRes.json().catch(() => ({}));
                 const srvJson = await srvRes.json().catch(() => ({}));
@@ -2436,6 +2442,44 @@
             const overlay = document.getElementById('accountPaymentHistoryOverlay');
             if (overlay) overlay.style.display = 'none';
         }
+
+        
+        // Device / Browser Back Button -> Always return to Landing Home Page
+        (function setupInfinityBackToHomeHandler() {
+            if (typeof window === 'undefined' || window.__infinityPopstateWired) return;
+            window.__infinityPopstateWired = true;
+            try {
+                if (!window.history.state || !window.history.state.__infinityRoot) {
+                    window.history.replaceState({ __infinityRoot: true }, '', window.location.href);
+                    window.history.pushState({ __infinityActive: true }, '', window.location.href);
+                }
+            } catch {}
+
+            window.addEventListener('popstate', function () {
+                try {
+                    if (typeof closeAllAppOverlaysForFooter === 'function') {
+                        closeAllAppOverlaysForFooter();
+                    }
+                    const workerOv = document.getElementById('workerProfileOverlay');
+                    if (workerOv) workerOv.style.display = 'none';
+                    const compOv = document.getElementById('companyStartupOverlay');
+                    if (compOv && typeof navigator !== 'undefined' && navigator.onLine !== false) {
+                        compOv.style.display = 'none';
+                    }
+                    if (typeof openInitialStartupView === 'function') {
+                        openInitialStartupView();
+                    }
+                    const homeFooterBtn = document.querySelectorAll('.fixed-footer .footer-item')[2];
+                    if (typeof filterFeed === 'function') {
+                        filterFeed('all', homeFooterBtn);
+                    }
+                    window.scrollTo(0, 0);
+                } catch {}
+                try {
+                    window.history.pushState({ __infinityActive: true }, '', window.location.pathname + window.location.search);
+                } catch {}
+            });
+        })();
 
         window.openAccountPaymentHistoryPage = openAccountPaymentHistoryPage;
         window.closeAccountPaymentHistoryPage = closeAccountPaymentHistoryPage;
@@ -10094,7 +10138,7 @@
 
     function scheduleGlobalMediaCheck() {
         clearTimeout(mediaMonitorTimer);
-        mediaMonitorTimer = setTimeout(syncGlobalMediaLoaderOverlay, 60);
+        mediaMonitorTimer = syncGlobalMediaLoaderOverlay();
     }
 
     function startContinuousWebsiteMediaMonitor() {
@@ -12290,9 +12334,7 @@
 
         window.onTeamMemberSearchInput = function (val) {
             if (memberSearchTimer) clearTimeout(memberSearchTimer);
-            memberSearchTimer = setTimeout(() => {
-                loadTeamMemberSearchResults(val);
-            }, 120);
+            memberSearchTimer = loadTeamMemberSearchResults(val);
         };
 
         window.clearTeamMemberSearch = function () {
@@ -12702,9 +12744,7 @@
 
         window.onIndividualSearchInput = function (val) {
             if (indSearchTimer) clearTimeout(indSearchTimer);
-            indSearchTimer = setTimeout(() => {
-                loadIndividualUsersAndChats(val);
-            }, 120);
+            indSearchTimer = loadIndividualUsersAndChats(val);
         };
 
         window.openIndividualChat = async function (peer) {
@@ -13636,9 +13676,7 @@
 
         window.onShareAccountsSearchInput = function (val) {
             if (shareAccountsTimer) clearTimeout(shareAccountsTimer);
-            shareAccountsTimer = setTimeout(() => {
-                loadShareAccountsResults(val);
-            }, 120);
+            shareAccountsTimer = loadShareAccountsResults(val);
         };
 
         window.clearShareAccountsSearch = function () {
