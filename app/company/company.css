@@ -509,3 +509,239 @@
 .infinity-company-root .footer-item.active .footer-label {
     color: #ffffff;
 }
+
+
+/* === BOOKINGS REQUESTS ENVELOPE CARDS === */
+.bookings-requests-list {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 0 24px;
+    width: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+.bookings-requests-list * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.bookings-requests-list .mobile-viewport {
+    width: 100%;
+    max-width: 100%;
+    background-color: transparent;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.bookings-requests-list .envelope-wrapper {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 350 / 362;
+    container-type: inline-size;
+}
+
+.bookings-requests-list .envelope-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.bookings-requests-list .order-card-overlay {
+    position: absolute;
+    top: 9.05%;
+    left: 13.36%;
+    width: 73.28%;
+    height: 47.24%;
+    background-color: #fef3c7;
+    padding: 2.4% 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.bookings-requests-list .order-header {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.7cqw;
+    padding: 0 3.2%;
+}
+
+.bookings-requests-list .order-id {
+    color: #1d4ed8;
+    font-weight: 700;
+    font-size: 3.5cqw;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.63cqw;
+    white-space: nowrap;
+}
+
+.bookings-requests-list .order-id svg {
+    width: 2.8cqw;
+    height: 2.8cqw;
+    flex-shrink: 0;
+}
+
+.bookings-requests-list .status-badge {
+    background-color: #dcfce7;
+    color: #166534;
+    border: 0.3cqw solid #22c55e;
+    border-radius: 999px;
+    padding: 0.6cqw 1.8cqw;
+    font-size: 2.35cqw;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 0.42cqw;
+    white-space: nowrap;
+}
+
+.bookings-requests-list .status-icon {
+    width: 2.6cqw;
+    height: 2.6cqw;
+    background-color: #16a34a;
+    color: #ffffff;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.7cqw;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.bookings-requests-list .blur-divider {
+    width: 100%;
+    height: 0.25cqw;
+    margin: 0.21cqw 0;
+    background: linear-gradient(
+      90deg,
+      rgba(217, 119, 6, 0.08) 0%,
+      rgba(217, 119, 6, 0.45) 20%,
+      rgba(217, 119, 6, 0.55) 50%,
+      rgba(217, 119, 6, 0.45) 80%,
+      rgba(217, 119, 6, 0.08) 100%
+    );
+    box-shadow: 0 0 0.5cqw rgba(217, 119, 6, 0.35);
+    filter: blur(0.08cqw);
+}
+
+.bookings-requests-list .order-details {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9cqw;
+    padding: 0 3.2%;
+}
+
+.bookings-requests-list .detail-row {
+    font-size: 2.6cqw;
+    line-height: 1.28;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bookings-requests-list .detail-label {
+    color: #1f2937;
+    font-weight: 700;
+}
+
+.bookings-requests-list .detail-value {
+    color: #4b5563;
+    font-weight: 500;
+    margin-left: 0.42cqw;
+}
+
+.bookings-requests-list .action-buttons {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.98cqw;
+    width: 100%;
+    padding: 0 3.2%;
+}
+
+.bookings-requests-list .btn {
+    flex: 1;
+    border: none;
+    border-radius: 1.4cqw;
+    padding: 1.35cqw 1.4cqw;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 2.7cqw;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.63cqw;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+
+.bookings-requests-list .btn:active {
+    opacity: 0.85;
+}
+
+.bookings-requests-list .btn-product {
+    background-color: #2e7d32;
+}
+
+.bookings-requests-list .btn-service {
+    background-color: #6b7280;
+}
+
+.bookings-requests-list .btn-service-active {
+    background-color: #2e7d32;
+}
+
+.bookings-requests-list .btn-product-inactive {
+    background-color: #6b7280;
+}
+
+.bookings-requests-list .btn svg.cart-icon {
+    width: 2.8cqw;
+    height: 2.8cqw;
+    fill: currentColor;
+    flex-shrink: 0;
+}
+
+.bookings-requests-list .product-tick {
+    width: 3.2cqw;
+    height: 3.2cqw;
+    background-color: #ffffff;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 0.42cqw;
+    flex-shrink: 0;
+}
+
+.bookings-requests-list .product-tick svg {
+    width: 2.1cqw;
+    height: 2.1cqw;
+    stroke: #111827;
+    stroke-width: 2.6;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.bookings-requests-list .status-badge-waiting {
+    background-color: #fef3c7;
+    color: #92400e;
+    border-color: #f59e0b;
+}
+
+.bookings-requests-list .status-badge-waiting .status-icon {
+    background-color: #d97706;
+}
