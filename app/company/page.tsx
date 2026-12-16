@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import "./company.css";
 
 const JOB_ROLES = [
@@ -220,11 +220,139 @@ function FollowButton() {
   );
 }
 
+interface BookingCardItem {
+  id: string;
+  orderLabel: string;
+  kind: "product" | "service";
+  status: string;
+  customerName: string;
+  username: string;
+  subject: string;
+  quantity: string;
+  amount: string;
+  deliveryAddress: string;
+  date: string;
+  createdAtMs: number;
+}
+
+function formatBookingDate(raw: unknown): string {
+  if (!raw) return "";
+  const d = new Date(String(raw));
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function normalizeBookingRow(
+  row: Record<string, unknown>,
+  kind: "product" | "service"
+): BookingCardItem {
+  const rawId = String(row.order_number || row.id || "").trim();
+  const shortId = rawId ? rawId.slice(0, 8).toUpperCase() : "0000";
+  const orderLabel = rawId.toUpperCase().startsWith("ORD-")
+    ? `Order #${rawId}`
+    : `Order #ORD-${shortId}`;
+
+  const items = Array.isArray(row.items)
+    ? (row.items as Array<Record<string, unknown>>)
+    : [];
+  const subject = items
+    .map((it) => String(it?.title || it?.name || it?.subject || "").trim())
+    .filter(Boolean)
+    .join(", ");
+
+  const qtyNum =
+    row.total_items != null
+      ? Number(row.total_items)
+      : items.reduce((s, it) => s + Math.max(1, Number(it?.quantity) || 1), 0);
+
+  const amountVal =
+    row.total_amount != null && row.total_amount !== ""
+      ? `₹${row.total_amount}`
+      : "";
+
+  const createdRaw = row.created_at ? String(row.created_at) : "";
+  const createdMs = createdRaw ? new Date(createdRaw).getTime() || 0 : 0;
+
+  return {
+    id: `${kind}-${rawId || Math.random().toString(36).slice(2)}`,
+    orderLabel,
+    kind,
+    status: String(row.status || "waiting").trim() || "waiting",
+    customerName: String(row.customer_name || "").trim(),
+    username: String(row.customer_username || "").trim(),
+    subject,
+    quantity: qtyNum > 0 ? String(qtyNum) : "",
+    amount: amountVal,
+    deliveryAddress: String(row.delivery_address || "").trim(),
+    date: formatBookingDate(createdRaw),
+    createdAtMs: createdMs,
+  };
+}
+
 export default function CompanyPage() {
   const [activeCategory, setActiveCategory] = useState<"software" | "edutech">(
     "software"
   );
   const [exploreSlideIndex, setExploreSlideIndex] = useState(0);
+  const [showBookingsRequests, setShowBookingsRequests] = useState(false);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [bookingsList, setBookingsList] = useState<BookingCardItem[]>([]);
+  const [bookingsError, setBookingsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onMessage = (ev: MessageEvent) => {
+      if (ev?.data?.type === "INFINITY_BOOKINGS_UPDATED" && showBookingsRequests) {
+        void openBookingsRequests();
+      }
+    };
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === "infinity_bookings_updated_at" && showBookingsRequests) {
+        void openBookingsRequests();
+      }
+    };
+    window.addEventListener("message", onMessage);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [showBookingsRequests]);
+
+  const openBookingsRequests = async () => {
+    setShowBookingsRequests(true);
+    setBookingsLoading(true);
+    setBookingsError(null);
+    try {
+      const [prodRes, srvRes] = await Promise.all([
+        fetch("/api/orders?scope=all", { cache: "no-store" }),
+        fetch("/api/service-orders?scope=all", { cache: "no-store" }),
+      ]);
+      const prodJson = await prodRes.json().catch(() => ({}));
+      const srvJson = await srvRes.json().catch(() => ({}));
+
+      const prodRows: Array<Record<string, unknown>> = Array.isArray(prodJson?.data)
+        ? prodJson.data
+        : [];
+      const srvRows: Array<Record<string, unknown>> = Array.isArray(srvJson?.data)
+        ? srvJson.data
+        : [];
+
+      const merged = [
+        ...prodRows.map((r) => normalizeBookingRow(r, "product")),
+        ...srvRows.map((r) => normalizeBookingRow(r, "service")),
+      ].sort((a, b) => b.createdAtMs - a.createdAtMs);
+
+      setBookingsList(merged);
+    } catch {
+      setBookingsError("Unable to load bookings requests.");
+    } finally {
+      setBookingsLoading(false);
+    }
+  };
 
   const handleCompanyFooterNav = (
     target: "images" | "videos" | "home" | "menu" | "space"
@@ -259,12 +387,8 @@ export default function CompanyPage() {
       }
     } catch {}
     if (target === "home") {
-      // Hard navigation is intentional: the destination is the legacy SPA,
-      // whose bootstrap only runs on a full page load.
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/";
     } else {
-      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/?view=" + target;
     }
   };
@@ -278,6 +402,303 @@ export default function CompanyPage() {
       <section className="social-media-page">
         {/* COMPANY SOCIAL ACCOUNT PAGE (standalone – always visible) */}
         <div className="profile-container" id="personalProfilePage">
+          {showBookingsRequests ? (
+            <div id="companyBookingsRequestsPage">
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "12px 14px",
+                  borderBottom: "1px solid rgba(0, 240, 255, 0.3)",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setShowBookingsRequests(false)}
+                  aria-label="Back to Infinity Company"
+                  style={{
+                    width: "34px",
+                    height: "34px",
+                    borderRadius: "50%",
+                    background: "rgba(0, 240, 255, 0.08)",
+                    border: "1px solid rgba(0, 240, 255, 0.35)",
+                    color: "#00f0ff",
+                    fontSize: "16px",
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <i className="fa-solid fa-arrow-left" />
+                </button>
+                <h2
+                  style={{
+                    fontFamily: "Aldrich, 'Orbitron', sans-serif",
+                    fontSize: "1.1rem",
+                    fontWeight: 1000,
+                    textAlign: "center",
+                    color: "#00f0ff",
+                    margin: 0,
+                    letterSpacing: "1px",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  BOOKINGS REQUESTS
+                </h2>
+                <span style={{ width: "34px" }} />
+              </div>
+
+              {bookingsLoading ? (
+                <div
+                  style={{
+                    padding: "48px 20px",
+                    textAlign: "center",
+                    color: "rgba(255,255,255,0.65)",
+                    fontWeight: 700,
+                    letterSpacing: "0.5px",
+                  }}
+                >
+                  LOADING BOOKINGS REQUESTS...
+                </div>
+              ) : bookingsError ? (
+                <div
+                  style={{
+                    padding: "48px 20px",
+                    textAlign: "center",
+                    color: "#f87171",
+                    fontWeight: 700,
+                  }}
+                >
+                  {bookingsError}
+                </div>
+              ) : bookingsList.length === 0 ? (
+                <div
+                  style={{
+                    padding: "64px 20px",
+                    textAlign: "center",
+                    color: "#666666",
+                    fontSize: "16px",
+                    fontWeight: 700,
+                    lineHeight: 1.65,
+                    letterSpacing: "0.4px",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  NO BOOKINGS REQUESTS YET..
+                </div>
+              ) : (
+                <div className="bookings-requests-list">
+                  {bookingsList.map((booking, idx) => {
+                    const pClip = `paperClip-${idx}`;
+                    const fClip = `frontFlapClip-${idx}`;
+                    const lClip = `leftFlapClip-${idx}`;
+                    const rClip = `rightFlapClip-${idx}`;
+                    const isProduct = booking.kind === "product";
+                    return (
+                      <div className="mobile-viewport" key={booking.id}>
+                        <div className="envelope-wrapper">
+                          <svg
+                            className="envelope-svg"
+                            viewBox="91 65 350 362"
+                            xmlns="http://www.w3.org/2000/svg"
+                          >
+                            <defs>
+                              <clipPath id={pClip}>
+                                <polygon points="135,95 397,95 397,270 266,356 135,270" />
+                              </clipPath>
+                              <clipPath id={fClip}>
+                                <path d="M 98,408 L 235,332 Q 266,380 297,332 L 434,408 Q 426,423 405,423 L 127,423 Q 106,423 98,408 Z" />
+                              </clipPath>
+                              <clipPath id={lClip}>
+                                <path d="M 94,250 Q 94,238 103,246 L 235,332 L 98,408 Q 94,398 94,385 Z" />
+                              </clipPath>
+                              <clipPath id={rClip}>
+                                <path d="M 438,250 Q 438,238 429,246 L 297,332 L 434,408 Q 438,398 438,385 Z" />
+                              </clipPath>
+                            </defs>
+
+                            <path
+                              d="M 95,248 L 245,78 Q 266,58 287,78 L 437,248 Z"
+                              fill="#F6BFD4"
+                              stroke="#681449"
+                              strokeWidth="5.5"
+                              strokeLinejoin="round"
+                            />
+                            <polygon
+                              points="95,248 266,185 437,248 437,410 95,410"
+                              fill="#681449"
+                            />
+                            <g clipPath={`url(#${pClip})`}>
+                              <polygon
+                                points="135,95 397,95 397,270 266,356 135,270"
+                                fill="#F2F3F5"
+                              />
+                              <path
+                                d="M 135,95 L 220,95 C 185,150 185,220 225,265 L 397,265 L 266,356 L 135,270 Z"
+                                fill="#E4E6EA"
+                              />
+                            </g>
+                            <polygon
+                              points="135,95 397,95 397,270 266,356 135,270"
+                              fill="none"
+                              stroke="#681449"
+                              strokeWidth="5.5"
+                              strokeLinejoin="round"
+                            />
+                            <line
+                              x1="173"
+                              y1="274"
+                              x2="253"
+                              y2="274"
+                              stroke="#681449"
+                              strokeWidth="4.5"
+                              strokeLinecap="round"
+                            />
+                            <g clipPath={`url(#${lClip})`}>
+                              <rect x="90" y="235" width="150" height="180" fill="#F6BFD4" />
+                              <path
+                                d="M 94,255 C 125,275 110,335 145,355 C 175,372 150,395 120,408 L 94,408 Z"
+                                fill="#ECA3BF"
+                                opacity="0.65"
+                              />
+                            </g>
+                            <path
+                              d="M 94,250 Q 94,238 103,246 L 235,332 L 98,408 Q 94,398 94,385 Z"
+                              fill="none"
+                              stroke="#681449"
+                              strokeWidth="5.5"
+                              strokeLinejoin="round"
+                            />
+                            <g clipPath={`url(#${rClip})`}>
+                              <rect x="290" y="235" width="150" height="180" fill="#F6BFD4" />
+                              <path
+                                d="M 438,255 C 405,275 420,335 385,355 C 355,372 380,395 410,408 L 438,408 Z"
+                                fill="#ECA3BF"
+                                opacity="0.65"
+                              />
+                            </g>
+                            <path
+                              d="M 438,250 Q 438,238 429,246 L 297,332 L 434,408 Q 438,398 438,385 Z"
+                              fill="none"
+                              stroke="#681449"
+                              strokeWidth="5.5"
+                              strokeLinejoin="round"
+                            />
+                            <g clipPath={`url(#${fClip})`}>
+                              <rect x="95" y="330" width="345" height="95" fill="#F6BFD4" />
+                              <path
+                                d="M 105,405 C 145,385 170,398 205,375 C 240,352 250,395 285,382 C 320,370 345,405 395,385 L 434,408 L 420,425 L 105,425 Z"
+                                fill="#ECA3BF"
+                                opacity="0.7"
+                              />
+                            </g>
+                            <path
+                              d="M 98,408 L 235,332 Q 266,380 297,332 L 434,408 Q 426,423 405,423 L 127,423 Q 106,423 98,408 Z"
+                              fill="none"
+                              stroke="#681449"
+                              strokeWidth="5.5"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+
+                          <div className="order-card-overlay">
+                            <div className="order-header">
+                              <div className="order-id">
+                                <svg viewBox="0 0 16 16" fill="#1d4ed8">
+                                  <path d="M2 2h12v12H2V2zm2 2v3h8V4H4zm0 5v3h8V9H4z" />
+                                </svg>
+                                {booking.orderLabel}
+                              </div>
+                              <div
+                                className={`status-badge${
+                                  booking.status.toLowerCase() === "completed"
+                                    ? ""
+                                    : " status-badge-waiting"
+                                }`}
+                              >
+                                <span className="status-icon">
+                                  {booking.status.toLowerCase() === "completed" ? "✓" : "⏳"}
+                                </span>
+                                Status: {booking.status}
+                              </div>
+                            </div>
+
+                            <div className="blur-divider" aria-hidden="true" />
+
+                            <div className="order-details">
+                              <div className="detail-row">
+                                <span className="detail-label">Customer Name:</span>
+                                <span className="detail-value">{booking.customerName}</span>
+                              </div>
+                              <div className="detail-row">
+                                <span className="detail-label">Username:</span>
+                                <span className="detail-value">{booking.username}</span>
+                              </div>
+                              <div className="detail-row">
+                                <span className="detail-label">Subject:</span>
+                                <span className="detail-value">{booking.subject}</span>
+                              </div>
+                              <div className="detail-row">
+                                <span className="detail-label">Quantity:</span>
+                                <span className="detail-value">{booking.quantity}</span>
+                              </div>
+                              <div className="detail-row">
+                                <span className="detail-label">Amount:</span>
+                                <span className="detail-value">{booking.amount}</span>
+                              </div>
+                              <div className="detail-row">
+                                <span className="detail-label">Delivery Address:</span>
+                                <span className="detail-value">{booking.deliveryAddress}</span>
+                              </div>
+                              <div className="detail-row">
+                                <span className="detail-label">Date:</span>
+                                <span className="detail-value">{booking.date}</span>
+                              </div>
+                            </div>
+
+                            <div className="action-buttons">
+                              <button
+                                className={`btn ${isProduct ? "btn-product" : "btn-product-inactive"}`}
+                                type="button"
+                              >
+                                <svg className="cart-icon" viewBox="0 0 24 24">
+                                  <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1.003 1.003 0 0 0 20 4H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z" />
+                                </svg>
+                                Product
+                                {isProduct && (
+                                  <span className="product-tick" aria-hidden="true">
+                                    <svg viewBox="0 0 16 16">
+                                      <polyline points="3.5 8.5 6.5 11.5 12.5 4.5" />
+                                    </svg>
+                                  </span>
+                                )}
+                              </button>
+                              <button
+                                className={`btn ${!isProduct ? "btn-service-active" : "btn-service"}`}
+                                type="button"
+                              >
+                                <span>SERVICE</span>
+                                {!isProduct && (
+                                  <span className="product-tick" aria-hidden="true">
+                                    <svg viewBox="0 0 16 16">
+                                      <polyline points="3.5 8.5 6.5 11.5 12.5 4.5" />
+                                    </svg>
+                                  </span>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
           {/* TOP COMPANY DIVISION TABS */}
           <div className="company-category-header">
             <button
@@ -296,20 +717,69 @@ export default function CompanyPage() {
             </button>
           </div>
 
-          {/* CENTERED COMPANY HEADING */}
-          <h2
+          {/* CENTERED COMPANY HEADING WITH TOP-RIGHT EYE ICON */}
+          <div
             style={{
-              fontFamily: "Aldrich, 'Orbitron', sans-serif",
-              fontSize: "1.2rem",
-              fontWeight: 1000,
-              textAlign: "center",
-              color: "#00f0ff",
-              margin: "5px 0 0 0",
-              letterSpacing: "1px",
+              position: "relative",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              marginTop: "5px",
+              padding: "0 44px",
             }}
           >
-            INFINITY COMPANY
-          </h2>
+            <h2
+              style={{
+                fontFamily: "Aldrich, 'Orbitron', sans-serif",
+                fontSize: "1.2rem",
+                fontWeight: 1000,
+                textAlign: "center",
+                color: "#00f0ff",
+                margin: 0,
+                letterSpacing: "1px",
+              }}
+            >
+              INFINITY COMPANY
+            </h2>
+            <button
+              type="button"
+              onClick={openBookingsRequests}
+              aria-label="Bookings Requests"
+              title="Bookings Requests"
+              style={{
+                position: "absolute",
+                right: "10px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                background: "transparent",
+                border: "none",
+                padding: "2px",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <svg
+                width="30"
+                height="22"
+                viewBox="0 0 64 40"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4 20C12 7 22 3 32 3C43 3 53 10 60 20C52 33 42 37 32 37C21 37 11 30 4 20Z"
+                  stroke="#ff9100"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="32" cy="20" r="8.5" stroke="#ff9100" strokeWidth="4.5" />
+                <circle cx="32" cy="20" r="3.2" fill="#ff9100" />
+              </svg>
+            </button>
+          </div>
           <hr
             style={{
               border: "none",
@@ -1947,6 +2417,8 @@ export default function CompanyPage() {
               </div>
             </div>
           </div>
+            </>
+          )}
         </div>
       </section>
 
