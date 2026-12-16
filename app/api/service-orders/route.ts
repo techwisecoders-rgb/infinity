@@ -16,6 +16,13 @@ export async function GET(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  const paramBuyerId = url.searchParams.get("buyer_user_id");
+  const ownerId = user?.id || (isValidUuid(paramBuyerId) ? paramBuyerId.trim() : null);
+
+  if (!scopeAll && !ownerId) {
+    return NextResponse.json({ success: true, data: [] });
+  }
+
   const admin = createAdminClient();
   const runQuery = async () => {
     let q = admin
@@ -23,8 +30,8 @@ export async function GET(request: Request) {
       .select("*")
       .order("created_at", { ascending: false })
       .limit(50);
-    if (!scopeAll && user?.id) {
-      q = q.eq("buyer_user_id", user.id);
+    if (!scopeAll && ownerId) {
+      q = q.eq("buyer_user_id", ownerId);
     }
     return q;
   };
