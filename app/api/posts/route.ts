@@ -1,430 +1,497 @@
 import { NextResponse } from "next/server";
-import { Pool } from "pg";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { v4 as uuidv4 } from "uuid";
-import { ensureRepostSchema, isMissingRepostSchemaError, recalculateAndUpdateRepostCount } from "@/lib/supabase/ensure-repost-schema";
+import { ensureProfileContactSchema, isMissingProfileContactSchemaError } from "@/lib/supabase/ensure-profile-contact-schema";
 import { ensurePostTypesSchema, isMissingPostTypesSchemaError } from "@/lib/supabase/ensure-post-types-schema";
+import { ensureRepostSchema, isMissingRepostSchemaError } from "@/lib/supabase/ensure-repost-schema";
 import { ensurePostAvatarSchema, isMissingPostAvatarSchemaError } from "@/lib/supabase/ensure-post-avatar-schema";
 import { ensureProductPostSchema, isMissingProductPostSchemaError } from "@/lib/supabase/ensure-product-post-schema";
 import { ensureServicePostSchema, isMissingServicePostSchemaError } from "@/lib/supabase/ensure-service-post-schema";
 
-function normalizeMediaUrl(value: unknown): string | null {
-  if (typeof value !== "string" || !value.trim()) return null;
-  try {
-    const parsed = new URL(value.trim());
-    if (!["http:", "https:"].includes(parsed.protocol)) return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
+function distributePostsRoundRobinByAccount<T extends Record<string, any>>(posts: T[]): T[] {
+  if (!Array.isArray(posts) || posts.length <= 1) return posts;
 
-export async function POST(request: Request) {
-  const supabase = await createClient();
-  const [authRes, body] = await Promise.all([
-    supabase.auth.getUser(),
-    request.json().catch(() => ({})),
-  ]);
-  const { data: { user }, error: authError } = authRes;
-  if (authError || !user) {
-    return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
-  }
+  const buckets = new Map<string, T[]>();
+  const accountOrder: string[] = [];
 
-  const {
-    type, types, content, media_url, visibility = "public", location, latitude, longitude,
-    media_ids = [], scheduled_at, reposted_post_id = null, avatar_tag = null, author_id = null,
-    product_initial_price = null, product_final_price = null, product_category = null, product_rating = null,
-    service_initial_price = null, service_final_price = null,
-    service_initial_min_price = null, service_initial_max_price = null,
-    service_final_min_price = null, service_final_max_price = null,
-    service_category = null, service_rating = null
-  } = body;
-
-  const parseNum = (v: unknown): number | null => {
-    if (v === null || v === undefined || v === "") return null;
-    const n = Number(String(v).replace(/[^0-9.]/g, ""));
-    return Number.isFinite(n) ? n : null;
-  };
-  const parsedInitialPrice = parseNum(product_initial_price);
-  const parsedFinalPrice = parseNum(product_final_price);
-  const computedOfferPct =
-    parsedInitialPrice !== null && parsedFinalPrice !== null && parsedInitialPrice > 0 && parsedInitialPrice > parsedFinalPrice
-      ? Math.round(((parsedInitialPrice - parsedFinalPrice) / parsedInitialPrice) * 100)
-      : (parsedInitialPrice !== null && parsedFinalPrice !== null ? 0 : null);
-  const normalizedProductCategory = typeof product_category === "string" && product_category.trim()
-    ? product_category.trim().slice(0, 120)
-    : null;
-  const parsedProductRating = parseNum(product_rating);
-  const parsedServiceInitialMinPrice = parseNum(service_initial_min_price);
-  const parsedServiceInitialMaxPrice = parseNum(service_initial_max_price);
-  const parsedServiceFinalMinPrice = parseNum(service_final_min_price);
-  const parsedServiceFinalMaxPrice = parseNum(service_final_max_price);
-  const parsedServiceInitialPrice = parseNum(service_initial_price) ?? parsedServiceInitialMinPrice;
-  const parsedServiceFinalPrice = parseNum(service_final_price) ?? parsedServiceFinalMaxPrice ?? parsedServiceFinalMinPrice;
-  const normalizedServiceCategory = typeof service_category === "string" && service_category.trim()
-    ? service_category.trim().slice(0, 120)
-    : null;
-  const parsedServiceRating = parseNum(service_rating);
-  const normalizedAvatarTag = (() => {
-    const raw = String(avatar_tag ?? "").trim();
-    if (!raw) return null;
-    if (raw.toUpperCase() === "AVATAR" || raw.toUpperCase() === "@AVATAR") return "@AVATAR";
-    if (raw.toLowerCase() === "self" || raw.toLowerCase() === "@self") return "@Self";
-    const cleaned = raw.replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase().replace(/\s+/g, "-");
-    return cleaned ? `@${cleaned}` : "@AVATAR";
-  })();
-  const validTypes = ["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll"];
-  const allAllowedTypes = new Set([...validTypes, "work", "join", "hire", "marketing", "freelancing", "ads", "payments", "to-let", "free"]);
-  const rawTypesList = Array.isArray(types)
-    ? types
-    : (typeof type === "string" ? type.split(",") : []);
-  const normalizedTypes = Array.from(new Set(
-    rawTypesList.map((t: unknown) => String(t ?? "").trim().toLowerCase()).filter((t: string) => allAllowedTypes.has(t))
-  ));
-  if (normalizedTypes.length === 0) {
-    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid post type" } }, { status: 400 });
-  }
-  const primaryEnumType = normalizedTypes.find((t) => validTypes.includes(t)) || "text";
-  const joinedType = normalizedTypes.join(",");
-  if (content && content.length > 50000) {
-    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Post too long. Max 50000 characters" } }, { status: 400 });
-  }
-  if (media_ids.length > 10) {
-    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Too many media items. Max 10" } }, { status: 400 });
-  }
-  if (!["public", "followers", "private", "close_friends"].includes(visibility)) {
-    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid visibility" } }, { status: 400 });
-  }
-
-  const normalizedRepostId = typeof reposted_post_id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reposted_post_id.trim())
-    ? reposted_post_id.trim()
-    : null;
-
-  const normalizedMediaUrl = normalizeMediaUrl(media_url);
-  if (media_url && !normalizedMediaUrl) {
-    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Enter a valid http or https media URL." } }, { status: 400 });
-  }
-
-  const adminClient = createAdminClient();
-  // Posts are always authored by the authenticated session user.
-  // Any client-supplied author_id is ignored.
-  const effectiveAuthorId = user.id;
-  void author_id;
-  if (media_ids.length > 0) {
-    const { data: media } = await adminClient.from("media").select("id, owner_id").in("id", media_ids);
-    if (!media || media.length !== media_ids.length) {
-      return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid media IDs" } }, { status: 400 });
+  for (const post of posts) {
+    if (!post) continue;
+    const accountKey = String(post.author_id || post.author?.id || post.id || "");
+    if (!buckets.has(accountKey)) {
+      buckets.set(accountKey, []);
+      accountOrder.push(accountKey);
     }
-    if (media.some((m: any) => m.owner_id !== user.id)) {
-      return NextResponse.json({ success: false, error: { code: "FORBIDDEN", message: "You don't own some media" } }, { status: 403 });
+    buckets.get(accountKey)!.push(post);
+  }
+
+  // Sort each account's posts oldest -> newest so index 0 = 1st post, index 1 = 2nd post, index 2 = 3rd post, ...
+  let maxRounds = 0;
+  for (const accountKey of accountOrder) {
+    const accountPosts = buckets.get(accountKey)!;
+    accountPosts.sort((a, b) => {
+      const ta = a?.created_at ? new Date(a.created_at).getTime() || 0 : 0;
+      const tb = b?.created_at ? new Date(b.created_at).getTime() || 0 : 0;
+      return ta - tb;
+    });
+    if (accountPosts.length > maxRounds) {
+      maxRounds = accountPosts.length;
     }
   }
 
-  if (normalizedRepostId) {
-    const { data: existingRepost } = await adminClient
-      .from("posts")
-      .select(`
-        *,
-        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
-      `)
-      .eq("author_id", user.id)
-      .eq("reposted_post_id", normalizedRepostId)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (existingRepost) {
-      const { data: origPost } = await adminClient
-        .from("posts")
-        .select(`
-          id, author_id, type, types, content, media_url, created_at,
-          author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
-        `)
-        .eq("id", normalizedRepostId)
-        .maybeSingle();
-      return NextResponse.json({
-        success: true,
-        data: { ...existingRepost, reposted_post: origPost || null },
-        message: "Post already reposted",
-      });
-    }
-  }
-
-  const postId = uuidv4();
-  const now = new Date().toISOString();
-  const publishedAt = scheduled_at ? null : now;
-
-  const runInsert = (includeTypesCol: boolean, useJoinedType: boolean, includeRepostCol: boolean, includeAvatarCol: boolean = true, includeProductCols: boolean = true, includeServiceCols: boolean = true) =>
-    adminClient
-      .from("posts")
-      .insert({
-        id: postId,
-        author_id: effectiveAuthorId,
-        type: useJoinedType ? joinedType : primaryEnumType,
-        ...(includeTypesCol ? { types: normalizedTypes } : {}),
-        ...(includeRepostCol && normalizedRepostId ? { reposted_post_id: normalizedRepostId } : {}),
-        ...(includeAvatarCol && normalizedAvatarTag ? { avatar_tag: normalizedAvatarTag } : {}),
-        ...(includeProductCols && parsedInitialPrice !== null ? { product_initial_price: parsedInitialPrice } : {}),
-        ...(includeProductCols && parsedFinalPrice !== null ? { product_final_price: parsedFinalPrice } : {}),
-        ...(includeProductCols && computedOfferPct !== null ? { product_offer_percentage: computedOfferPct } : {}),
-        ...(includeProductCols && normalizedProductCategory ? { product_category: normalizedProductCategory } : {}),
-        ...(includeProductCols && parsedProductRating !== null ? { product_rating: parsedProductRating } : {}),
-        ...(includeServiceCols && parsedServiceInitialPrice !== null ? { service_initial_price: parsedServiceInitialPrice } : {}),
-        ...(includeServiceCols && parsedServiceFinalPrice !== null ? { service_final_price: parsedServiceFinalPrice } : {}),
-        ...(includeServiceCols && parsedServiceInitialMinPrice !== null ? { service_initial_min_price: parsedServiceInitialMinPrice } : {}),
-        ...(includeServiceCols && parsedServiceInitialMaxPrice !== null ? { service_initial_max_price: parsedServiceInitialMaxPrice } : {}),
-        ...(includeServiceCols && parsedServiceFinalMinPrice !== null ? { service_final_min_price: parsedServiceFinalMinPrice } : {}),
-        ...(includeServiceCols && parsedServiceFinalMaxPrice !== null ? { service_final_max_price: parsedServiceFinalMaxPrice } : {}),
-        ...(includeServiceCols && normalizedServiceCategory ? { service_category: normalizedServiceCategory } : {}),
-        ...(includeServiceCols && parsedServiceRating !== null ? { service_rating: parsedServiceRating } : {}),
-        content: content || null,
-        media_url: normalizedMediaUrl,
-        visibility,
-        location: location || null,
-        latitude: latitude || null,
-        longitude: longitude || null,
-        scheduled_at: scheduled_at || null,
-        published_at: publishedAt,
-      })
-      .select(`
-        *,
-        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
-      `)
-      .single();
-
-  let includeTypes = true;
-  let includeJoined = true;
-  let includeRepost = true;
-
-  let includeAvatar = true;
-  let { data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar);
-  if (postError && isMissingPostTypesSchemaError(postError)) {
-    const ensured = await ensurePostTypesSchema();
-    includeTypes = ensured;
-    includeJoined = ensured;
-    ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost));
-    if (postError && isMissingPostTypesSchemaError(postError)) {
-      includeTypes = false;
-      includeJoined = false;
-      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost));
-    }
-  }
-  if (postError && isMissingRepostSchemaError(postError)) {
-    const ensuredRepost = await ensureRepostSchema();
-    includeRepost = ensuredRepost;
-    ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost));
-  }
-
-  if (postError && isMissingPostAvatarSchemaError(postError)) {
-    const ensuredAv = await ensurePostAvatarSchema();
-    if (ensuredAv) {
-      await new Promise((r) => setTimeout(r, 200));
-      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, true));
-    }
-    if (postError && isMissingPostAvatarSchemaError(postError)) {
-      includeAvatar = false;
-      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, false));
-    }
-  }
-
-  let includeProductCols = true;
-  if (postError && isMissingProductPostSchemaError(postError)) {
-    const ensuredProd = await ensureProductPostSchema();
-    if (ensuredProd) {
-      await new Promise((r) => setTimeout(r, 200));
-      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar, true));
-    }
-    if (postError && isMissingProductPostSchemaError(postError)) {
-      includeProductCols = false;
-      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar, false));
-    }
-  }
-
-  let includeServiceCols = true;
-  if (postError && isMissingServicePostSchemaError(postError)) {
-    const ensuredSvc = await ensureServicePostSchema();
-    if (ensuredSvc) {
-      await new Promise((r) => setTimeout(r, 200));
-      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar, includeProductCols, true));
-    }
-    if (postError && isMissingServicePostSchemaError(postError)) {
-      includeServiceCols = false;
-      ({ data: post, error: postError } = await runInsert(includeTypes, includeJoined, includeRepost, includeAvatar, includeProductCols, false));
-    }
-  }
-
-  if (postError) {
-    return NextResponse.json({ success: false, error: { code: "DATABASE_ERROR", message: postError.message } }, { status: 500 });
-  }
-
-  if (!includeServiceCols && post?.id && process.env.DATABASE_URL && (parsedServiceInitialPrice !== null || parsedServiceFinalPrice !== null || parsedServiceInitialMinPrice !== null || parsedServiceInitialMaxPrice !== null || parsedServiceFinalMinPrice !== null || parsedServiceFinalMaxPrice !== null || normalizedServiceCategory || parsedServiceRating !== null)) {
-    try {
-      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-      await pool.query(
-        "UPDATE public.posts SET service_initial_price = $1, service_final_price = $2, service_initial_min_price = $3, service_initial_max_price = $4, service_final_min_price = $5, service_final_max_price = $6, service_category = $7, service_rating = $8 WHERE id = $9",
-        [parsedServiceInitialPrice, parsedServiceFinalPrice, parsedServiceInitialMinPrice, parsedServiceInitialMaxPrice, parsedServiceFinalMinPrice, parsedServiceFinalMaxPrice, normalizedServiceCategory, parsedServiceRating, post.id]
-      );
-      await pool.end().catch(() => {});
-      (post as any).service_initial_price = parsedServiceInitialPrice;
-      (post as any).service_final_price = parsedServiceFinalPrice;
-      (post as any).service_initial_min_price = parsedServiceInitialMinPrice;
-      (post as any).service_initial_max_price = parsedServiceInitialMaxPrice;
-      (post as any).service_final_min_price = parsedServiceFinalMinPrice;
-      (post as any).service_final_max_price = parsedServiceFinalMaxPrice;
-      (post as any).service_category = normalizedServiceCategory;
-      (post as any).service_rating = parsedServiceRating;
-    } catch {}
-  }
-
-  if (!includeProductCols && post?.id && process.env.DATABASE_URL && (parsedInitialPrice !== null || parsedFinalPrice !== null || normalizedProductCategory || parsedProductRating !== null)) {
-    try {
-      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-      await pool.query(
-        "UPDATE public.posts SET product_initial_price = $1, product_final_price = $2, product_offer_percentage = $3, product_category = $4, product_rating = $5 WHERE id = $6",
-        [parsedInitialPrice, parsedFinalPrice, computedOfferPct, normalizedProductCategory, parsedProductRating, post.id]
-      );
-      await pool.end().catch(() => {});
-      (post as any).product_initial_price = parsedInitialPrice;
-      (post as any).product_final_price = parsedFinalPrice;
-      (post as any).product_offer_percentage = computedOfferPct;
-      (post as any).product_category = normalizedProductCategory;
-      (post as any).product_rating = parsedProductRating;
-    } catch {}
-  }
-
-  if (!includeAvatar && normalizedAvatarTag && post?.id && process.env.DATABASE_URL) {
-    try {
-      const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
-      await pool.query("UPDATE public.posts SET avatar_tag = $1 WHERE id = $2", [normalizedAvatarTag, post.id]);
-      await pool.end().catch(() => {});
-      (post as any).avatar_tag = normalizedAvatarTag;
-    } catch {}
-  }
-
-  if (media_ids.length > 0) {
-    const postMedia = media_ids.map((mediaId: string, index: number) => ({ post_id: postId, media_id: mediaId, display_order: index }));
-    const { error: pmError } = await adminClient.from("post_media").insert(postMedia);
-    if (pmError) {
-      await adminClient.from("posts").delete().eq("id", postId);
-      return NextResponse.json({ success: false, error: { code: "DATABASE_ERROR", message: pmError.message } }, { status: 500 });
-    }
-  }
-
-  void processTags(adminClient, postId, content, user.id);
-
-  let repostedPostData: any = null;
-  if (normalizedRepostId) {
-    try {
-      const { data: existingShare } = await adminClient
-        .from("post_shares")
-        .select("id")
-        .eq("post_id", normalizedRepostId)
-        .eq("user_id", user.id)
-        .eq("share_type", "repost")
-        .limit(1)
-        .maybeSingle();
-      if (!existingShare) {
-        await adminClient.from("post_shares").insert({
-          post_id: normalizedRepostId,
-          user_id: user.id,
-          share_type: "repost",
-        });
+  // Display highest round at the top: all Nth posts, then all (N-1)th posts, ..., down to all 1st posts
+  const distributed: T[] = [];
+  for (let round = maxRounds - 1; round >= 0; round -= 1) {
+    for (const accountKey of accountOrder) {
+      const accountPosts = buckets.get(accountKey);
+      if (accountPosts && round < accountPosts.length) {
+        distributed.push(accountPosts[round]);
       }
-      await recalculateAndUpdateRepostCount(adminClient, normalizedRepostId);
-    } catch {}
-    const { data: origPost } = await adminClient
-      .from("posts")
-      .select(`
-        id, author_id, type, types, content, media_url, created_at,
-        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
-      `)
-      .eq("id", normalizedRepostId)
-      .maybeSingle();
-    repostedPostData = origPost || null;
+    }
   }
 
-  return NextResponse.json({
-    success: true,
-    data: post ? { ...post, reposted_post: repostedPostData } : post,
-    message: "Post created successfully",
-  });
+  return distributed;
 }
 
-export async function PATCH(request: Request) {
-  const supabase = await createClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) {
-    return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
-  }
+/** Hard cap for any feed response, including legacy `limit=all` callers. */
+const MAX_FEED_LIMIT = 100;
 
-  const { id, content, media_url } = await request.json();
-  if (!id) {
-    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Post ID is required" } }, { status: 400 });
-  }
+export async function GET(request: Request) {
+  // Performance: the account-profile backfill used to run (fire-and-forget)
+  // on every feed request — a pg Client connect + 4 INSERT...SELECT scans.
+  // It is a one-time data migration, not per-request work, so it no longer
+  // runs on this hot path. Schema-ensure fallbacks below still self-heal.
+  const admin = createAdminClient();
 
-  const updates: Record<string, any> = { updated_at: new Date().toISOString(), is_edited: true };
-  if (content !== undefined) updates.content = content || null;
-  if (media_url !== undefined) {
-    const normalized = normalizeMediaUrl(media_url);
-    if (media_url && !normalized) {
-      return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Enter a valid http or https media URL." } }, { status: 400 });
+  const { searchParams } = new URL(request.url);
+  const rawLimit = String(searchParams.get("limit") ?? "").trim().toLowerCase();
+
+  // `limit=all` historically meant "every row, paged 1000 at a time" plus
+  // three .limit(10000) enrichment scans per request, which made the home
+  // feed effectively unbounded (and able to hang). It now resolves to a
+  // bounded newest-first page; explicit numeric limits are clamped too.
+  const parsedLimit = rawLimit === "all" ? MAX_FEED_LIMIT : parseInt(rawLimit, 10);
+  const limit =
+    parsedLimit && Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(parsedLimit, MAX_FEED_LIMIT)
+      : MAX_FEED_LIMIT;
+
+  // Auth is only needed for the "mine" feed and for per-user flags
+  // (liked/bookmarked/following). Anonymous home/author requests skip the
+  // Supabase Auth network call entirely; when a session cookie exists the
+  // check runs concurrently with the feed query below.
+  const needsAuth =
+    String(searchParams.get("feed_type") || "home") === "mine" ||
+    request.headers.get("cookie")?.includes("-auth-token") === true;
+  const userPromise = needsAuth
+    ? createClient()
+        .then((supabase) => supabase.auth.getUser())
+        .then(({ data }) => data.user ?? null)
+        .catch(() => null)
+    : Promise.resolve(null);
+  let user: Awaited<typeof userPromise> = null;
+  const feedType = searchParams.get("feed_type") || "home";
+  const postTypeParam = String(searchParams.get("post_type") ?? "").trim().toLowerCase();
+  const ALLOWED_POST_TYPES = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll", "work", "join", "hire", "marketing", "freelancing", "ads", "payments", "to-let", "free"]);
+  const authorIdParam = String(searchParams.get("author_id") ?? "").trim();
+  const isAuthorUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(authorIdParam);
+
+  // NOTE: the "mine" 401 check happens after `user` is resolved below,
+  // just before the first feed query.
+
+  const runFeedQuery = (withContactCols: boolean, withRepostCol: boolean = true, withAvatarCol: boolean = true, withProductCols: boolean = true, withServiceCols: boolean = true) => {
+    const authorCols = withContactCols
+      ? "id, username, display_name, avatar_url, is_verified, account_type, contact_phone, contact_email, contact_location"
+      : "id, username, display_name, avatar_url, is_verified, account_type";
+    const repostCol = withRepostCol ? "reposted_post_id," : "";
+    const avatarTagCol = withAvatarCol ? "avatar_tag," : "";
+    const productCols = withProductCols
+      ? "product_initial_price, product_final_price, product_offer_percentage, product_category, product_rating,"
+      : "";
+    const serviceCols = withServiceCols
+      ? "service_initial_price, service_final_price, service_initial_min_price, service_initial_max_price, service_final_min_price, service_final_max_price, service_category, service_rating,"
+      : "";
+    let q = admin
+      .from("posts")
+      .select(`
+        id,
+        author_id,
+        type,
+        types,
+        content,
+        media_url,
+        visibility,
+        like_count,
+        comment_count,
+        share_count,
+        repost_count,
+        ${repostCol}
+        ${avatarTagCol}
+        ${productCols}
+        ${serviceCols}
+        created_at,
+        author:profiles!posts_author_id_fkey(${authorCols})
+      `)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false });
+    q = q.limit(limit);
+
+    if (feedType === "mine" && user) {
+      q = q.eq("author_id", user.id);
+    } else if (feedType === "author" && isAuthorUuid) {
+      q = q.eq("author_id", authorIdParam).eq("visibility", "public");
+    } else {
+      q = q.eq("visibility", "public");
     }
-    updates.media_url = normalized;
+    if (postTypeParam === "job") {
+      q = q.or("type.eq.job,type.ilike.job\\,%,type.ilike.%\\,job,type.ilike.%\\, job,type.ilike.%\\,job\\,%,type.ilike.%\\, job\\,%,types.cs.{job},content.ilike.%#jobrelated%");
+    } else if (ALLOWED_POST_TYPES.has(postTypeParam)) {
+      q = q.or(`type.eq.${postTypeParam},type.ilike.${postTypeParam}\\,%,type.ilike.%\\,${postTypeParam},type.ilike.%\\, ${postTypeParam},type.ilike.%\\,${postTypeParam}\\,%,type.ilike.%\\, ${postTypeParam}\\,%,types.cs.{${postTypeParam}}`);
+    }
+    return q;
+  };
+
+  // `limit` is always set now (bounded, see MAX_FEED_LIMIT), so this is a
+  // single bounded query. The name is kept for the retry call sites below.
+  const fetchAllOrLimited = (
+    withContactCols: boolean,
+    withRepostCol: boolean = true,
+    withAvatarCol: boolean = true,
+    withProductCols: boolean = true,
+    withServiceCols: boolean = true
+  ) => runFeedQuery(withContactCols, withRepostCol, withAvatarCol, withProductCols, withServiceCols);
+
+  // Resolve auth: sequential for "mine" (the query filters by user.id);
+  // overlapped with the feed query for home/author feeds.
+  if (feedType === "mine") {
+    user = await userPromise;
+    if (!user) {
+      return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
+    }
   }
-
-  const adminClient = createAdminClient();
-  const { data: post, error } = await adminClient
-    .from("posts")
-    .update(updates)
-    .eq("id", id)
-    .eq("author_id", user.id)
-    .select(`
-      *,
-      author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified)
-    `)
-    .single();
-
+  const firstFetchPromise = fetchAllOrLimited(true);
+  if (feedType !== "mine") {
+    user = await userPromise;
+  }
+  let { data: posts, error } = await firstFetchPromise;
+  if (error && isMissingPostTypesSchemaError(error)) {
+    await ensurePostTypesSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true));
+  }
+  if (error && isMissingPostAvatarSchemaError(error)) {
+    const ensuredAv = await ensurePostAvatarSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true, true, ensuredAv));
+    if (error && isMissingPostAvatarSchemaError(error)) {
+      ({ data: posts, error } = await fetchAllOrLimited(true, true, false));
+    }
+  }
+  if (error && isMissingProductPostSchemaError(error)) {
+    const ensuredProd = await ensureProductPostSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true, true, true, ensuredProd));
+    if (error && isMissingProductPostSchemaError(error)) {
+      ({ data: posts, error } = await fetchAllOrLimited(true, true, true, false));
+    }
+  }
+  if (error && isMissingServicePostSchemaError(error)) {
+    const ensuredSvc = await ensureServicePostSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true, true, true, true, ensuredSvc));
+    if (error && isMissingServicePostSchemaError(error)) {
+      ({ data: posts, error } = await fetchAllOrLimited(true, true, true, true, false));
+    }
+  }
+  if (error && isMissingRepostSchemaError(error)) {
+    const ensuredRepost = await ensureRepostSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(true, ensuredRepost));
+    if (error && isMissingRepostSchemaError(error)) {
+      ({ data: posts, error } = await fetchAllOrLimited(true, false));
+    }
+  }
+  if (error && isMissingProfileContactSchemaError(error)) {
+    const ensured = await ensureProfileContactSchema();
+    ({ data: posts, error } = await fetchAllOrLimited(ensured));
+    if (error && isMissingProfileContactSchemaError(error)) {
+      ({ data: posts, error } = await fetchAllOrLimited(false));
+    }
+  }
   if (error) {
     return NextResponse.json({ success: false, error: { code: "DATABASE_ERROR", message: error.message } }, { status: 500 });
   }
 
-  return NextResponse.json({ success: true, data: post, message: "Post updated successfully" });
-}
+  const postIds = (posts || []).map((p: any) => p.id);
 
-async function processTags(adminClient: any, postId: string, content: string | null, userId: string) {
-  if (!content) return;
-  const tags = [...new Set((content.match(/#[\w\u0080-\uFFFF]+/g) || []).map(m => m.slice(1).toLowerCase()))];
-  for (const tag of tags) {
-    const { data: ex } = await adminClient.from("hashtags").select("id").eq("tag", tag).maybeSingle();
-    const hid = ex?.id || (await adminClient.from("hashtags").insert({ tag, post_count: 0 }).select("id").single()).data?.id;
-    if (hid) {
-      await adminClient.from("post_hashtags").upsert({ post_id: postId, hashtag_id: hid }, { onConflict: "post_id,hashtag_id" });
-    }
+  // Performance: the old code spun up a brand-new raw pg Pool + connection
+  // on every feed request just to backfill avatar_tag when the column was
+  // absent from the select. That is removed: when avatar_tag is missing,
+  // ensurePostAvatarSchema() below (in the error-retry chain / main query
+  // select) handles it, and the author avatar-tag maps further down provide
+  // a fallback tag per post. No per-request connection churn.
+  const commentCountMap = new Map<string, number>();
+  let hasLiveCommentCounts = false;
+  const repostUsersByPost = new Map<string, Set<string>>();
+  let hasLiveRepostCounts = false;
+  if (postIds.length > 0) {
+    try {
+      // Comment counts, repost shares and repost posts are independent —
+      // run them concurrently instead of sequentially.
+      const [
+        { data: commentRows, error: commentCountErr },
+        { data: shareRows, error: shareErr },
+        { data: repostPostRows, error: repostPostErr },
+      ] = await Promise.all([
+        admin
+          .from("comments")
+          .select("post_id")
+          .in("post_id", postIds)
+          .is("deleted_at", null)
+          .limit(10000),
+        admin
+          .from("post_shares")
+          .select("post_id, user_id")
+          .in("post_id", postIds)
+          .eq("share_type", "repost")
+          .limit(10000),
+        admin
+          .from("posts")
+          .select("reposted_post_id, author_id")
+          .in("reposted_post_id", postIds)
+          .is("deleted_at", null)
+          .limit(10000),
+      ]);
+      if (!commentCountErr && Array.isArray(commentRows)) {
+        hasLiveCommentCounts = true;
+        for (const cr of commentRows) {
+          const pid = String((cr as any).post_id || "");
+          if (pid) commentCountMap.set(pid, (commentCountMap.get(pid) || 0) + 1);
+        }
+      }
+      if (!shareErr && Array.isArray(shareRows)) {
+        hasLiveRepostCounts = true;
+        for (const sr of shareRows) {
+          const pid = String((sr as any).post_id || "");
+          const uid = String((sr as any).user_id || "");
+          if (!pid) continue;
+          if (!repostUsersByPost.has(pid)) repostUsersByPost.set(pid, new Set<string>());
+          if (uid) repostUsersByPost.get(pid)!.add(uid);
+        }
+      }
+      if (!repostPostErr && Array.isArray(repostPostRows)) {
+        hasLiveRepostCounts = true;
+        for (const rr of repostPostRows) {
+          const pid = String((rr as any).reposted_post_id || "");
+          const uid = String((rr as any).author_id || "");
+          if (!pid) continue;
+          if (!repostUsersByPost.has(pid)) repostUsersByPost.set(pid, new Set<string>());
+          if (uid) repostUsersByPost.get(pid)!.add(uid);
+        }
+      }
+    } catch {}
   }
-  const mentions = [...new Set((content.match(/(?:♾️|♾|@)[\w.]+/gu) || []).map(m => m.replace(/^(?:♾️|♾|@)+/u, "").toLowerCase()))];
-  for (const un of mentions) {
-    const { data: u } = await adminClient.from("profiles").select("id").in("username", [`♾️${un}`, un]).maybeSingle();
-    if (u && u.id !== userId) {
-      await adminClient.from("mentions").upsert({ post_id: postId, mentioned_user_id: u.id }, { onConflict: "post_id,mentioned_user_id" });
-      await adminClient.from("notifications").insert({ user_id: u.id, type: "mention", title: "New mention", body: "Someone mentioned you", reference_id: postId, reference_type: "post" });
-    }
-  }
-}
 
-export async function GET(request: Request) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
-  }
-  const id = new URL(request.url).searchParams.get("id");
-  if (id) {
-    const { data, error } = await supabase.rpc("get_post_with_details", { p_post_id: id, p_viewer_id: user.id });
-    if (error || !data?.length) {
-      return NextResponse.json({ success: false, error: { code: "NOT_FOUND", message: "Post not found" } }, { status: 404 });
+  let likedSet = new Set<string>();
+  let bookmarkedSet = new Set<string>();
+  let repostedSet = new Set<string>();
+  let followedAuthorIds = new Set<string>();
+  let supportedTargetKeys = new Set<string>();
+
+  if (user && postIds.length > 0) {
+    // Performance: likes/bookmarks/reposts are constrained to the posts in
+    // this page (the old code fetched the viewer's entire history on every
+    // feed request). Follows/supports still load fully — they're small and
+    // needed to compute per-author support flags across the page.
+    const [{ data: likes }, { data: bookmarks }, { data: reposts }, { data: followsRes }, { data: targetSupRes }, { data: netSupRes }] = await Promise.all([
+      admin.from("post_likes").select("post_id").eq("user_id", user.id).in("post_id", postIds),
+      admin.from("bookmarks").select("post_id").eq("user_id", user.id).in("post_id", postIds),
+      admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost").in("post_id", postIds),
+      admin.from("follows").select("following_id").eq("follower_id", user.id),
+      admin.from("target_supporters").select("target_key").eq("user_id", user.id),
+      admin.from("network_supporters").select("network_id").eq("user_id", user.id),
+    ]);
+    likedSet = new Set((likes || []).map((r: any) => r.post_id));
+    bookmarkedSet = new Set((bookmarks || []).map((r: any) => r.post_id));
+    repostedSet = new Set((reposts || []).map((r: any) => r.post_id));
+    for (const [pid, uids] of repostUsersByPost.entries()) {
+      if (uids.has(String(user.id))) {
+        repostedSet.add(pid);
+      }
     }
-    return NextResponse.json({ success: true, data: data[0] });
+    followedAuthorIds = new Set((followsRes || []).map((r: any) => String(r.following_id || "")).filter(Boolean));
+    supportedTargetKeys = new Set((targetSupRes || []).map((r: any) => String(r.target_key || "").trim().toLowerCase()).filter(Boolean));
+    const supNetIds = (netSupRes || []).map((r: any) => String(r.network_id || "")).filter(Boolean);
+    if (supNetIds.length > 0) {
+      try {
+        const { data: supNets } = await admin.from("networks").select("owner_id, name, username").in("id", supNetIds);
+        for (const sn of supNets || []) {
+          if (sn?.owner_id) followedAuthorIds.add(String(sn.owner_id));
+          if (sn?.name) supportedTargetKeys.add(String(sn.name).trim().toLowerCase());
+          if (sn?.username) supportedTargetKeys.add(String(sn.username).replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase());
+        }
+      } catch {}
+    }
   }
-  return NextResponse.redirect(new URL("/api/posts/feed", request.url));
+
+  const repostIds = Array.from(new Set((posts || []).map((p: any) => p.reposted_post_id).filter(Boolean)));
+  const repostMap = new Map<string, any>();
+  if (repostIds.length > 0) {
+    const { data: origPosts } = await admin
+      .from("posts")
+      .select(`
+        id,
+        author_id,
+        type,
+        types,
+        content,
+        media_url,
+        created_at,
+        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
+      `)
+      .in("id", repostIds);
+    const origCreatorIdsMissingAvatar = Array.from(
+      new Set(
+        (origPosts || [])
+          .map((op: any) => (Array.isArray(op?.author) ? op.author[0] : op?.author))
+          .filter((a: any) => a && a.id && !a.avatar_url && String(a.account_type || "").toLowerCase() === "creator")
+          .map((a: any) => String(a.id))
+      )
+    );
+    const origWorkerAvatarMap = new Map<string, string>();
+    if (origCreatorIdsMissingAvatar.length > 0) {
+      try {
+        const { data: owpRows } = await admin
+          .from("worker_profiles")
+          .select("user_id, profile_image")
+          .in("user_id", origCreatorIdsMissingAvatar);
+        if (Array.isArray(owpRows)) {
+          for (const wp of owpRows as Array<{ user_id?: string; profile_image?: string | null }>) {
+            if (wp?.user_id && wp?.profile_image) {
+              origWorkerAvatarMap.set(String(wp.user_id), String(wp.profile_image));
+            }
+          }
+        }
+      } catch {}
+    }
+    for (const op of (origPosts ?? []) as any[]) {
+      const rawAuthor = Array.isArray(op.author) ? op.author[0] : op.author;
+      const enrichedOrigAuthor =
+        rawAuthor && !rawAuthor.avatar_url && origWorkerAvatarMap.has(String(rawAuthor.id))
+          ? { ...rawAuthor, avatar_url: origWorkerAvatarMap.get(String(rawAuthor.id)) }
+          : rawAuthor;
+      repostMap.set(String(op.id), {
+        ...op,
+        author: enrichedOrigAuthor,
+        user_is_supporting: Boolean(
+          followedAuthorIds.has(String(enrichedOrigAuthor?.id || op.author_id || "")) ||
+          supportedTargetKeys.has(String(enrichedOrigAuthor?.display_name || enrichedOrigAuthor?.username || "").trim().toLowerCase())
+        ),
+      });
+    }
+  }
+
+  const allAuthorIds = Array.from(
+    new Set(
+      [
+        ...(posts || []).map((p: any) => p?.author?.id),
+        ...Array.from(repostMap.values()).map((rp: any) => rp?.author?.id),
+      ]
+        .filter(Boolean)
+        .map((id: any) => String(id))
+    )
+  );
+  const workerAvatarMap = new Map<string, string>();
+  const authorAvatarTagMap = new Map<string, string>();
+
+  if (allAuthorIds.length > 0) {
+    try {
+      const [{ data: wpRows }, { data: bpRowsInitial, error: bpErr }] = await Promise.all([
+        admin.from("worker_profiles").select("user_id, profile_image, profession, sections").in("user_id", allAuthorIds),
+        admin.from("business_profiles").select("user_id, tagline, business_avatar").in("user_id", allAuthorIds),
+      ]);
+      let bpRows = bpRowsInitial;
+      if (bpErr) {
+        const bpFallback = await admin.from("business_profiles").select("user_id, tagline").in("user_id", allAuthorIds);
+        bpRows = bpFallback.data as any;
+      }
+      if (Array.isArray(wpRows)) {
+        for (const wp of wpRows as Array<{ user_id?: string; profile_image?: string | null; profession?: string | null; sections?: any }>) {
+          const uid = wp?.user_id ? String(wp.user_id) : "";
+          if (!uid) continue;
+          if (wp.profile_image) workerAvatarMap.set(uid, String(wp.profile_image));
+          const secProfs = Array.isArray(wp.sections?.professions) ? wp.sections.professions : [];
+          const profStr = String(wp.profession || "").trim();
+          const list = secProfs.length > 0
+            ? secProfs.map((s: any) => String(s || "").trim()).filter((s: string) => s && s.toLowerCase() !== "select")
+            : profStr.split(",").map((s) => s.trim()).filter((s) => s && s.toLowerCase() !== "select");
+          if (list.length === 1) {
+            authorAvatarTagMap.set(uid, "@" + list[0].replace(/^@+/, "").toLowerCase());
+          } else {
+            authorAvatarTagMap.set(uid, "@AVATAR");
+          }
+        }
+      }
+      if (Array.isArray(bpRows)) {
+        for (const bp of bpRows as Array<{ user_id?: string; tagline?: string | null; business_avatar?: string | null }>) {
+          const uid = bp?.user_id ? String(bp.user_id) : "";
+          if (!uid) continue;
+          const rawBizAvatar = String(bp.business_avatar || "").trim();
+          const tl = String(bp.tagline || "").trim();
+          const candidate = rawBizAvatar || ( /^@[a-z0-9_-]+$/i.test(tl) ? tl : "" );
+          if (candidate && !/[,;/&]/.test(candidate)) {
+            const slug = candidate.replace(/^@+/, "").trim().toLowerCase().replace(/\s+/g, "-");
+            if (slug) {
+              authorAvatarTagMap.set(uid, "@" + slug);
+              continue;
+            }
+          }
+          if (!authorAvatarTagMap.has(uid)) {
+            authorAvatarTagMap.set(uid, "@AVATAR");
+          }
+        }
+      }
+    } catch {}
+  }
+
+  for (const [, rp] of repostMap.entries()) {
+    if (rp?.author?.id) {
+      const uid = String(rp.author.id);
+      const acct = String(rp.author.account_type || "").toLowerCase();
+      rp.author = {
+        ...rp.author,
+        avatar_tag: acct === "business"
+          ? (authorAvatarTagMap.get(uid) || "@AVATAR")
+          : (authorAvatarTagMap.get(uid) || "@AVATAR"),
+      };
+    }
+  }
+
+  const enriched = (posts || []).map((p: any) => ({
+    ...p,
+    comment_count: hasLiveCommentCounts ? (commentCountMap.get(String(p.id)) ?? 0) : Number(p.comment_count || 0),
+    repost_count: hasLiveRepostCounts ? (repostUsersByPost.get(String(p.id))?.size ?? 0) : Number(p.repost_count || 0),
+    ...(p.author
+      ? {
+          author: {
+            ...p.author,
+            ...(!p.author.avatar_url && workerAvatarMap.has(String(p.author.id))
+              ? { avatar_url: workerAvatarMap.get(String(p.author.id)) }
+              : {}),
+            avatar_tag: (p.avatar_tag && String(p.avatar_tag).trim()) ? String(p.avatar_tag).trim() : (authorAvatarTagMap.get(String(p.author.id)) || "@AVATAR"),
+          },
+        }
+      : {}),
+    reposted_post: p.reposted_post_id ? (repostMap.get(String(p.reposted_post_id)) || null) : null,
+    user_has_liked: likedSet.has(p.id),
+    user_has_bookmarked: bookmarkedSet.has(p.id),
+    user_has_reposted: repostedSet.has(p.id),
+    user_is_supporting: Boolean(
+      followedAuthorIds.has(String(p.author?.id || p.author_id || "")) ||
+      supportedTargetKeys.has(String(p.author?.display_name || p.author?.username || "").trim().toLowerCase())
+    ),
+  }));
+
+  const responsePosts = feedType === "home"
+    ? distributePostsRoundRobinByAccount(enriched)
+    : enriched;
+
+  return NextResponse.json({
+    success: true,
+    data: responsePosts,
+  });
 }
