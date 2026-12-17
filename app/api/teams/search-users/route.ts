@@ -44,8 +44,8 @@ export async function GET(request: Request) {
   // Single parallel batch across profiles, worker_profiles, and business_profiles using select("*") to avoid schema-cache errors
   const [{ data: profRows, error: profErr }, { data: wpRows }, { data: bpRows }] = await Promise.all([
     profQuery,
-    admin.from("worker_profiles").select("*").limit(500),
-    admin.from("business_profiles").select("*").limit(500),
+    admin.from("worker_profiles").select("*"),
+    admin.from("business_profiles").select("*"),
   ]);
 
   if (profErr) {
