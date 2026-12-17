@@ -9977,13 +9977,7 @@
     }
 
     function showFeedShimmerOverlay() {
-        const ov = document.getElementById('feedShimmerOverlay');
-        if (!ov) return;
-        if (ov.style.display !== 'block') {
-            ov.style.display = 'block';
-            ov.scrollTop = 0;
-        }
-        clearTimeout(feedShimmerSafetyTimer);
+        hideFeedShimmerOverlay();
     }
 
     function hideFeedShimmerOverlay() {
@@ -10119,7 +10113,11 @@
         }
     };
 
+    let __infinityInSyncMedia = false;
     function syncGlobalMediaLoaderOverlay() {
+        if (__infinityInSyncMedia) return;
+        __infinityInSyncMedia = true;
+        try {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
             showCompanyOverlayForOfflineOrStartup(true);
             return;
@@ -10134,11 +10132,19 @@
         if (typeof window.checkActiveFeedShimmer === 'function') {
             window.checkActiveFeedShimmer();
         }
+        } finally {
+            __infinityInSyncMedia = false;
+        }
     }
 
+    let __infinityMediaCheckQueued = false;
     function scheduleGlobalMediaCheck() {
-        clearTimeout(mediaMonitorTimer);
-        mediaMonitorTimer = syncGlobalMediaLoaderOverlay();
+        if (__infinityMediaCheckQueued) return;
+        __infinityMediaCheckQueued = true;
+        Promise.resolve().then(() => {
+            __infinityMediaCheckQueued = false;
+            syncGlobalMediaLoaderOverlay();
+        });
     }
 
     function startContinuousWebsiteMediaMonitor() {
@@ -10158,36 +10164,12 @@
                 syncGlobalMediaLoaderOverlay();
             }
         });
-        document.addEventListener('load', scheduleGlobalMediaCheck, true);
         document.addEventListener('error', (e) => {
             const t = e && e.target;
             if (t && (t.tagName === 'IMG' || t.tagName === 'VIDEO')) {
                 scheduleFailedMediaRetry(t);
             }
-            if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
-            scheduleGlobalMediaCheck();
         }, true);
-        document.addEventListener('loadeddata', scheduleGlobalMediaCheck, true);
-        document.addEventListener('loadedmetadata', scheduleGlobalMediaCheck, true);
-        document.addEventListener('canplay', scheduleGlobalMediaCheck, true);
-        if (typeof MutationObserver !== 'undefined' && document.body) {
-            const mo = new MutationObserver((mutations) => {
-                for (let i = 0; i < mutations.length; i++) {
-                    const m = mutations[i];
-                    if (m.type === 'attributes' && m.attributeName === 'src' && m.target?.dataset) {
-                        delete m.target.dataset.mediaFailed;
-                    }
-                }
-                scheduleGlobalMediaCheck();
-            });
-            mo.observe(document.body, {
-                childList: true,
-                subtree: true,
-                attributes: true,
-                attributeFilter: ['src', 'style', 'class']
-            });
-        }
-        setInterval(syncGlobalMediaLoaderOverlay, 350);
     }
 
     function bootInfinityFeeds() {
