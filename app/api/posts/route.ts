@@ -11,22 +11,11 @@ import { ensureServicePostSchema, isMissingServicePostSchemaError } from "@/lib/
 function distributePostsRoundRobinByAccount<T extends Record<string, any>>(posts: T[]): T[] {
   if (!Array.isArray(posts) || posts.length <= 1) return posts;
 
-  // Sort globally oldest -> newest so:
-  // - first-published account appears first in accountOrder
-  // - each account's posts are ordered [1st post, 2nd post, 3rd post, ...]
-  const chronological = posts
-    .filter(Boolean)
-    .slice()
-    .sort((a, b) => {
-      const ta = a?.created_at ? new Date(a.created_at).getTime() || 0 : 0;
-      const tb = b?.created_at ? new Date(b.created_at).getTime() || 0 : 0;
-      return ta - tb;
-    });
-
   const buckets = new Map<string, T[]>();
   const accountOrder: string[] = [];
 
-  for (const post of chronological) {
+  for (const post of posts) {
+    if (!post) continue;
     const accountKey = String(post.author_id || post.author?.id || post.id || "");
     if (!buckets.has(accountKey)) {
       buckets.set(accountKey, []);
@@ -35,17 +24,23 @@ function distributePostsRoundRobinByAccount<T extends Record<string, any>>(posts
     buckets.get(accountKey)!.push(post);
   }
 
+  // Sort each account's posts oldest -> newest so index 0 = 1st post, index 1 = 2nd post, index 2 = 3rd post, ...
   let maxRounds = 0;
   for (const accountKey of accountOrder) {
-    const len = buckets.get(accountKey)!.length;
-    if (len > maxRounds) maxRounds = len;
+    const accountPosts = buckets.get(accountKey)!;
+    accountPosts.sort((a, b) => {
+      const ta = a?.created_at ? new Date(a.created_at).getTime() || 0 : 0;
+      const tb = b?.created_at ? new Date(b.created_at).getTime() || 0 : 0;
+      return ta - tb;
+    });
+    if (accountPosts.length > maxRounds) {
+      maxRounds = accountPosts.length;
+    }
   }
 
-  // Round 0: all accounts' 1st posts (in first-published account order)
-  // Round 1: all accounts' 2nd posts
-  // Round 2: all accounts' 3rd posts, and so on
+  // Display highest round at the top: all Nth posts, then all (N-1)th posts, ..., down to all 1st posts
   const distributed: T[] = [];
-  for (let round = 0; round < maxRounds; round += 1) {
+  for (let round = maxRounds - 1; round >= 0; round -= 1) {
     for (const accountKey of accountOrder) {
       const accountPosts = buckets.get(accountKey);
       if (accountPosts && round < accountPosts.length) {
@@ -147,8 +142,6 @@ export async function GET(request: Request) {
     return q;
   };
 
-  // When limit=all (or omitted), page through all rows in batches of FEED_PAGE_SIZE
-  // so every existing post in the database is returned (no 100-row or 1000-row cap).
   const fetchAllOrLimited = async (
     withContactCols: boolean,
     withRepostCol: boolean = true,
