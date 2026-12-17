@@ -97,7 +97,7 @@ export async function GET() {
     .from("playground_teams")
     .select("id, creator_id, account_type, game, team_name, required_members, description, tagged_members, post_id, created_at")
     .order("created_at", { ascending: false })
-    .limit(100);
+    ;
 
   if (isMissingPlaygroundSchemaError(error) && (await ensurePlaygroundSchema())) {
     await new Promise((r) => setTimeout(r, 250));
@@ -105,7 +105,7 @@ export async function GET() {
       .from("playground_teams")
       .select("id, creator_id, account_type, game, team_name, required_members, description, tagged_members, post_id, created_at")
       .order("created_at", { ascending: false })
-      .limit(100));
+      );
   }
 
   let teams: any[] = Array.isArray(data) ? data : [];
