@@ -1442,6 +1442,8 @@
 
         function closeAllAppOverlaysForFooter() {
             document.body.classList.remove('viewing-other-profile');
+            const __footerEl = document.querySelector('.fixed-footer');
+            if (__footerEl) __footerEl.style.display = 'flex';
             const overlayIds = [
                 'buildTeamsOverlay',
                 'joinTeamsOverlay',
@@ -1880,6 +1882,9 @@
 
         function filterFeed(type, element) {
             closeAllAppOverlaysForFooter();
+            document.body.classList.remove('viewing-other-profile');
+            const __ffFooter = document.querySelector('.fixed-footer');
+            if (__ffFooter) __ffFooter.style.display = 'flex';
             activeView = 'home';
             isMarketOpen = false;
             isJobsOpen = false;
@@ -9838,6 +9843,9 @@
         if (menuOv) menuOv.style.display = 'none';
         const socialPage = document.getElementById('socialMediaPage');
         const homeFeed = document.getElementById('socialFeed');
+        document.body.classList.remove('viewing-other-profile');
+        const __initFooter = document.querySelector('.fixed-footer');
+        if (__initFooter) __initFooter.style.display = 'flex';
         if (socialPage) socialPage.style.display = 'flex';
         if (homeFeed) homeFeed.style.display = 'flex';
         if (typeof window.syncProgressiveHomeFeed === 'function') window.syncProgressiveHomeFeed();
