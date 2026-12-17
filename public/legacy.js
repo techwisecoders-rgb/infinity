@@ -9703,21 +9703,26 @@
             }
             buckets.get(accountKey).push(post);
         }
+        let maxRounds = 0;
+        for (const accountKey of accountOrder) {
+            const accountPosts = buckets.get(accountKey);
+            accountPosts.sort((a, b) => {
+                const ta = a && a.created_at ? (new Date(a.created_at).getTime() || 0) : 0;
+                const tb = b && b.created_at ? (new Date(b.created_at).getTime() || 0) : 0;
+                return ta - tb;
+            });
+            if (accountPosts.length > maxRounds) {
+                maxRounds = accountPosts.length;
+            }
+        }
         const distributed = [];
-        let round = 0;
-        let remaining = true;
-        while (remaining) {
-            remaining = false;
+        for (let round = maxRounds - 1; round >= 0; round -= 1) {
             for (const accountKey of accountOrder) {
                 const accountPosts = buckets.get(accountKey);
                 if (accountPosts && round < accountPosts.length) {
                     distributed.push(accountPosts[round]);
-                    if (round + 1 < accountPosts.length) {
-                        remaining = true;
-                    }
                 }
             }
-            round += 1;
         }
         return distributed;
     }
