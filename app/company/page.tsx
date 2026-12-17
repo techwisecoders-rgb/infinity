@@ -690,6 +690,31 @@ export default function CompanyPage() {
                               </button>
                             </div>
                           </div>
+
+                          <button
+                            type="button"
+                            className="view-full-message-btn"
+                            onClick={() => window.open("https://www.haisuperhero.com", "_blank", "noopener,noreferrer")}
+                            aria-label="View Full Message"
+                          >
+                            <span>View Full Message</span>
+                            <svg
+                              viewBox="0 0 64 40"
+                              fill="none"
+                              xmlns="http://www.w3.org/2000/svg"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M4 20C12 7 22 3 32 3C43 3 53 10 60 20C52 33 42 37 32 37C21 37 11 30 4 20Z"
+                                stroke="#ff9100"
+                                strokeWidth="5.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                              <circle cx="32" cy="20" r="8.5" stroke="#ff9100" strokeWidth="4.8" />
+                              <circle cx="32" cy="20" r="3.4" fill="#ff9100" />
+                            </svg>
+                          </button>
                         </div>
                       </div>
                     );
