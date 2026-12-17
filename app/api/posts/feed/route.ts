@@ -11,11 +11,22 @@ import { ensureServicePostSchema, isMissingServicePostSchemaError } from "@/lib/
 function distributePostsRoundRobinByAccount<T extends Record<string, any>>(posts: T[]): T[] {
   if (!Array.isArray(posts) || posts.length <= 1) return posts;
 
+  // Sort globally oldest -> newest so:
+  // - first-published account appears first in accountOrder
+  // - each account's posts are ordered [1st post, 2nd post, 3rd post, ...]
+  const chronological = posts
+    .filter(Boolean)
+    .slice()
+    .sort((a, b) => {
+      const ta = a?.created_at ? new Date(a.created_at).getTime() || 0 : 0;
+      const tb = b?.created_at ? new Date(b.created_at).getTime() || 0 : 0;
+      return ta - tb;
+    });
+
   const buckets = new Map<string, T[]>();
   const accountOrder: string[] = [];
 
-  for (const post of posts) {
-    if (!post) continue;
+  for (const post of chronological) {
     const accountKey = String(post.author_id || post.author?.id || post.id || "");
     if (!buckets.has(accountKey)) {
       buckets.set(accountKey, []);
@@ -24,49 +35,42 @@ function distributePostsRoundRobinByAccount<T extends Record<string, any>>(posts
     buckets.get(accountKey)!.push(post);
   }
 
-  const distributed: T[] = [];
-  let round = 0;
-  let remaining = true;
+  let maxRounds = 0;
+  for (const accountKey of accountOrder) {
+    const len = buckets.get(accountKey)!.length;
+    if (len > maxRounds) maxRounds = len;
+  }
 
-  while (remaining) {
-    remaining = false;
+  // Round 0: all accounts' 1st posts (in first-published account order)
+  // Round 1: all accounts' 2nd posts
+  // Round 2: all accounts' 3rd posts, and so on
+  const distributed: T[] = [];
+  for (let round = 0; round < maxRounds; round += 1) {
     for (const accountKey of accountOrder) {
       const accountPosts = buckets.get(accountKey);
       if (accountPosts && round < accountPosts.length) {
         distributed.push(accountPosts[round]);
-        if (round + 1 < accountPosts.length) {
-          remaining = true;
-        }
       }
     }
-    round += 1;
   }
 
   return distributed;
 }
 
-/** Hard cap for any feed response, including legacy `limit=all` callers. */
-const MAX_FEED_LIMIT = 100;
+/** Page size for Supabase range pagination when fetching all posts. */
+const FEED_PAGE_SIZE = 1000;
 
 export async function GET(request: Request) {
-  // Performance: the account-profile backfill used to run (fire-and-forget)
-  // on every feed request — a pg Client connect + 4 INSERT...SELECT scans.
-  // It is a one-time data migration, not per-request work, so it no longer
-  // runs on this hot path. Schema-ensure fallbacks below still self-heal.
   const admin = createAdminClient();
 
   const { searchParams } = new URL(request.url);
-  const rawLimit = String(searchParams.get("limit") ?? "").trim().toLowerCase();
-
-  // `limit=all` historically meant "every row, paged 1000 at a time" plus
-  // three .limit(10000) enrichment scans per request, which made the home
-  // feed effectively unbounded (and able to hang). It now resolves to a
-  // bounded newest-first page; explicit numeric limits are clamped too.
-  const parsedLimit = rawLimit === "all" ? MAX_FEED_LIMIT : parseInt(rawLimit, 10);
+  const rawLimit = String(searchParams.get("limit") ?? "all").trim().toLowerCase();
+  const isFetchAll = !rawLimit || rawLimit === "all";
+  const parsedLimit = isFetchAll ? null : parseInt(rawLimit, 10);
   const limit =
     parsedLimit && Number.isFinite(parsedLimit) && parsedLimit > 0
-      ? Math.min(parsedLimit, MAX_FEED_LIMIT)
-      : MAX_FEED_LIMIT;
+      ? parsedLimit
+      : null;
 
   // Auth is only needed for the "mine" feed and for per-user flags
   // (liked/bookmarked/following). Anonymous home/author requests skip the
@@ -126,7 +130,7 @@ export async function GET(request: Request) {
       `)
       .is("deleted_at", null)
       .order("created_at", { ascending: false });
-    q = q.limit(limit);
+    if (limit !== null) { q = q.limit(limit); }
 
     if (feedType === "mine" && user) {
       q = q.eq("author_id", user.id);
@@ -143,15 +147,41 @@ export async function GET(request: Request) {
     return q;
   };
 
-  // `limit` is always set now (bounded, see MAX_FEED_LIMIT), so this is a
-  // single bounded query. The name is kept for the retry call sites below.
-  const fetchAllOrLimited = (
+  // When limit=all (or omitted), page through all rows in batches of FEED_PAGE_SIZE
+  // so every existing post in the database is returned (no 100-row or 1000-row cap).
+  const fetchAllOrLimited = async (
     withContactCols: boolean,
     withRepostCol: boolean = true,
     withAvatarCol: boolean = true,
     withProductCols: boolean = true,
     withServiceCols: boolean = true
-  ) => runFeedQuery(withContactCols, withRepostCol, withAvatarCol, withProductCols, withServiceCols);
+  ) => {
+    if (limit !== null) {
+      return runFeedQuery(withContactCols, withRepostCol, withAvatarCol, withProductCols, withServiceCols);
+    }
+    const allRows: any[] = [];
+    let from = 0;
+    while (true) {
+      const to = from + FEED_PAGE_SIZE - 1;
+      const { data, error } = await runFeedQuery(
+        withContactCols,
+        withRepostCol,
+        withAvatarCol,
+        withProductCols,
+        withServiceCols
+      ).range(from, to);
+      if (error) {
+        return { data: null, error };
+      }
+      const batch = Array.isArray(data) ? data : [];
+      allRows.push(...batch);
+      if (batch.length < FEED_PAGE_SIZE) {
+        break;
+      }
+      from += FEED_PAGE_SIZE;
+    }
+    return { data: allRows, error: null };
+  };
 
   // Resolve auth: sequential for "mine" (the query filters by user.id);
   // overlapped with the feed query for home/author feeds.
