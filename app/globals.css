@@ -5046,3 +5046,9 @@ body.viewing-other-profile .fixed-footer {
     stroke-linecap: round;
     stroke-linejoin: round;
 }
+
+/* Safety: keep removed startup splash and shimmer overlays hidden */
+.infinity-loop-splash-overlay,
+.feed-shimmer-overlay {
+    display: none !important;
+}
