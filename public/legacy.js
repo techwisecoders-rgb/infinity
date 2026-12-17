@@ -2272,6 +2272,7 @@
                 container.innerHTML = `<div style="color:#666666; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size:17px; font-weight:700; line-height:1.65; letter-spacing:0.4px; text-transform:uppercase;">NO PAYMENTS YET..<br>ORDER YOUR FIRST PRODUCT,<br>OR GET YOUR FIRST SERVICE DONE<br>TO START YOUR PAYMENTS</div>`;
                 return;
             }
+            window.__infinityPaymentHistoryList = list;
             container.className = 'bookings-requests-list';
             container.removeAttribute('style');
             container.innerHTML = list.map((item, idx) => {
@@ -2368,11 +2369,58 @@
                                     </button>
                                 </div>
                             </div>
+
+                            <button type="button" class="view-full-message-btn" onclick="window.open('https://www.haisuperhero.com', '_blank', 'noopener,noreferrer')" aria-label="View Full Message">
+                                <span>View Full Message</span>
+                                <svg viewBox="0 0 64 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                    <path d="M4 20C12 7 22 3 32 3C43 3 53 10 60 20C52 33 42 37 32 37C21 37 11 30 4 20Z" stroke="#ff9100" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <circle cx="32" cy="20" r="8.5" stroke="#ff9100" stroke-width="4.8"/>
+                                    <circle cx="32" cy="20" r="3.4" fill="#ff9100"/>
+                                </svg>
+                            </button>
                         </div>
                     </div>
                 `;
             }).join('');
         }
+
+
+        window.openPaymentFullMessageModal = function (idx) {
+            const list = window.__infinityPaymentHistoryList || [];
+            const item = list[idx];
+            if (!item) return;
+            const existing = document.getElementById('paymentFullMessageBackdrop');
+            if (existing) existing.remove();
+            const isCompleted = String(item.status || '').toLowerCase() === 'completed';
+            const dateStr = item.created_at
+                ? new Date(item.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                : '-';
+            const backdrop = document.createElement('div');
+            backdrop.id = 'paymentFullMessageBackdrop';
+            backdrop.className = 'booking-full-msg-backdrop';
+            backdrop.onclick = function () { backdrop.remove(); };
+            backdrop.innerHTML = `
+                <div class="booking-full-msg-card" onclick="event.stopPropagation()">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+                        <span style="color:#1d4ed8;font-weight:800;font-size:15px;">${escapePaymentHtml(item.orderLabel)}</span>
+                        <span style="padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;border:1.5px solid ${isCompleted ? '#22c55e' : '#f59e0b'};background:${isCompleted ? '#dcfce7' : '#fff8db'};color:${isCompleted ? '#166534' : '#92400e'};">Status: ${escapePaymentHtml(item.status || 'waiting')}</span>
+                    </div>
+                    <hr style="border:none;height:1px;background:rgba(217,119,6,0.4);margin:8px 0 12px;" />
+                    <div class="bfm-row"><strong>Type:</strong> ${item.kind === 'product' ? 'Product' : 'SERVICE'}</div>
+                    <div class="bfm-row"><strong>Customer Name:</strong> ${escapePaymentHtml(item.customer_name || '-')}</div>
+                    <div class="bfm-row"><strong>Username:</strong> ${escapePaymentHtml(item.customer_username || '-')}</div>
+                    <div class="bfm-row"><strong>Subject / Items:</strong> ${escapePaymentHtml(item.subject || '-')}</div>
+                    <div class="bfm-row"><strong>Quantity:</strong> ${escapePaymentHtml(item.quantity || '-')}</div>
+                    <div class="bfm-row"><strong>Amount:</strong> ${escapePaymentHtml(item.amount || '-')}</div>
+                    <div class="bfm-row"><strong>Delivery Address:</strong> ${escapePaymentHtml(item.delivery_address || '-')}</div>
+                    <div class="bfm-row"><strong>Date:</strong> ${escapePaymentHtml(dateStr)}</div>
+                    <div style="margin-top:14px;text-align:right;">
+                        <button type="button" onclick="document.getElementById('paymentFullMessageBackdrop')?.remove()" style="background:#681449;color:#ffffff;border:none;border-radius:8px;padding:8px 18px;font-weight:700;font-size:13px;cursor:pointer;">Close</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(backdrop);
+        };
 
         async function refreshAccountPaymentHistory() {
             try {
