@@ -29,7 +29,6 @@ export async function GET(request: Request) {
       .from("product_orders")
       .select("*")
       .order("created_at", { ascending: false })
-      .limit(50);
     if (!scopeAll && ownerId) {
       q = q.eq("buyer_user_id", ownerId);
     }
