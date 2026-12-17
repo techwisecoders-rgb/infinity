@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     .from(table)
     .select("*")
     .order(meta.orderBy, { ascending: false })
-    .limit(300);
+    ;
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
