@@ -13131,7 +13131,7 @@
       window.__INFINITY_READONLY_WORKER__ = true;
       const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
       if (urlStr.includes('/api/posts/feed') && targetUid) {
-        return origFetch('/api/posts/feed?feed_type=author&author_id=' + encodeURIComponent(targetUid) + '&limit=50', init);
+        return origFetch('/api/posts/feed?feed_type=author&author_id=' + encodeURIComponent(targetUid) + '&limit=all', init);
       }
       if ((urlStr.includes('/api/worker/profile') || urlStr.includes('/api/profile/contact') || urlStr.includes('/api/profile/avatar')) && targetUid && (!init || !init.method || init.method.toUpperCase() === 'GET')) {
         let nextUrl = urlStr;
@@ -13510,7 +13510,7 @@
             }
 
             if (authorId && UUID_REGEX.test(authorId)) {
-                fetch('/api/posts/feed?feed_type=author&author_id=' + encodeURIComponent(authorId) + '&limit=50', { credentials: 'include', cache: 'no-store' })
+                fetch('/api/posts/feed?feed_type=author&author_id=' + encodeURIComponent(authorId) + '&limit=all', { credentials: 'include', cache: 'no-store' })
                     .then(r => r.ok ? r.json() : null)
                     .then(j => {
                         if (!j?.success || !Array.isArray(j.data) || j.data.length === 0) return;
@@ -15009,7 +15009,7 @@
                     let existingPostId = card.dataset.feedPostId || (sectionKey ? postIdMap[sectionKey] : '') || '';
                     if (!existingPostId && postTitle) {
                         try {
-                            const fRes = await fetch('/api/posts/feed?feed_type=mine&limit=50', { credentials: 'include', cache: 'no-store' });
+                            const fRes = await fetch('/api/posts/feed?feed_type=mine&limit=all', { credentials: 'include', cache: 'no-store' });
                             if (fRes.ok) {
                                 const fJson = await fRes.json();
                                 const items = Array.isArray(fJson?.data) ? fJson.data : [];
