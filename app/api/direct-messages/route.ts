@@ -20,7 +20,7 @@ export async function GET() {
     .select("id, sender_id, recipient_id, content, created_at")
     .or(`sender_id.eq.${effectiveViewerId},recipient_id.eq.${effectiveViewerId}`)
     .order("created_at", { ascending: false })
-    .limit(200);
+    ;
 
   if (isMissingDmSchemaError(error) && (await ensureDirectMessagesSchema())) {
     ({ data: rows, error } = await admin
@@ -28,7 +28,7 @@ export async function GET() {
       .select("id, sender_id, recipient_id, content, created_at")
       .or(`sender_id.eq.${effectiveViewerId},recipient_id.eq.${effectiveViewerId}`)
       .order("created_at", { ascending: false })
-      .limit(200));
+      );
   }
 
   if (error) {
