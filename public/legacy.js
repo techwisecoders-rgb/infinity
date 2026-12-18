@@ -5310,6 +5310,9 @@
                         }
                     }
                     feedContainer.prepend(newCard);
+                    if (typeof window.syncOptimisticPostToProfileFeeds === 'function') {
+                        window.syncOptimisticPostToProfileFeeds(newCard);
+                    }
 
                     if (isCatalogPostType) {
                         newCard.dataset.itemTitle = itemTitle;
@@ -6975,6 +6978,9 @@
                         if (json.success && json.data?.id) {
                             card.dataset.postId = json.data.id;
                             if (typeof addPostToInfinityCache === 'function') addPostToInfinityCache(json.data);
+                            if (typeof window.syncPublishedPostToProfileFeeds === 'function') {
+                                window.syncPublishedPostToProfileFeeds(json.data, card.dataset.optimisticPublishId || '');
+                            }
                             return json.data;
                         }
                     } else {
@@ -11486,7 +11492,7 @@
             const subEl = document.getElementById('ncNetworkSub');
             if (subEl) {
                 const count = Number(network?.supporters_count ?? 0);
-                subEl.textContent = '● ' + count + ' ' + (count === 1 ? 'supporter' : 'supporters');
+                if (typeof window.renderNetworkSubSupporters === 'function') { window.renderNetworkSubSupporters(subEl, network?.owner_id, count); } else { subEl.textContent = '● ' + count + ' ' + (count === 1 ? 'supporter' : 'supporters'); }
             }
             const imgSrc = (network?.image_url || network?.image || '').trim();
             if (imgEl) {
@@ -11541,7 +11547,7 @@
                         if (matched) {
                             if (subEl) {
                                 const liveCount = Number(matched.supporters_count ?? 0);
-                                subEl.textContent = '● ' + liveCount + ' ' + (liveCount === 1 ? 'supporter' : 'supporters');
+                                if (typeof window.renderNetworkSubSupporters === 'function') { window.renderNetworkSubSupporters(subEl, matched?.owner_id || network?.owner_id, liveCount); } else { subEl.textContent = '● ' + liveCount + ' ' + (liveCount === 1 ? 'supporter' : 'supporters'); }
                             }
                             const matchedOwner = Boolean(
                                 activeIdForPerm && (
@@ -12114,7 +12120,7 @@
                 if (String(activeNetworkChatId) === String(network.id)) {
                     const subEl = document.getElementById('ncNetworkSub');
                     if (subEl) {
-                        subEl.textContent = '● ' + count + ' ' + (count === 1 ? 'supporter' : 'supporters');
+                        if (typeof window.renderNetworkSubSupporters === 'function') { window.renderNetworkSubSupporters(subEl, network?.owner_id, count); } else { subEl.textContent = '● ' + count + ' ' + (count === 1 ? 'supporter' : 'supporters'); }
                     }
                     updateNetworkChatInputPermission(supported);
                 }
@@ -16197,7 +16203,16 @@
                     }
                 } else {
                     if (status) {
-                        status.textContent = (json && json.error && json.error.message) || 'Saved locally. Sign in to sync across accounts.';
+                        const serverMsg = json && json.error && json.error.message ? String(json.error.message) : '';
+                        if (serverMsg) {
+                            status.textContent = serverMsg;
+                        } else if (res.status === 401) {
+                            status.textContent = 'Please sign in to save hide settings.';
+                        } else if (res.status === 404) {
+                            status.textContent = 'Hide API route not found (HTTP 404). Redeploy the latest build.';
+                        } else {
+                            status.textContent = 'Could not save hide settings (HTTP ' + res.status + ').';
+                        }
                         status.style.display = 'block';
                     }
                 }
@@ -16214,33 +16229,47 @@
         window.applyHiddenStatsToScope = function (scopeEl, hiddenStats, isReadonly) {
             if (!scopeEl || typeof scopeEl.querySelectorAll !== 'function') return;
             const hideSet = new Set(isReadonly ? normalizeHiddenStats(hiddenStats) : []);
+            const lockHtml = '<i class="fa-solid fa-lock metric-lock-icon" aria-label="Hidden"></i>';
 
-            // 1. Supporters circle icon in contact rows
+            // 1. Supporters circle icon in contact rows -> replace count with white lock icon
             scopeEl.querySelectorAll('.supporters-count-circle-btn').forEach(btn => {
-                btn.classList.toggle('metric-hidden-by-owner', hideSet.has('supporters'));
+                btn.style.removeProperty('display');
+                btn.classList.remove('metric-hidden-by-owner');
+                const cntEl = btn.querySelector('.supporters-circle-count') || btn;
                 if (hideSet.has('supporters')) {
-                    btn.style.setProperty('display', 'none', 'important');
+                    if (!cntEl.querySelector('.metric-lock-icon')) {
+                        cntEl.dataset.origCount = String(cntEl.textContent || '0').trim();
+                    }
+                    cntEl.innerHTML = lockHtml;
+                    btn.dataset.metricLocked = 'true';
                 } else {
-                    btn.style.removeProperty('display');
+                    if (cntEl.querySelector('.metric-lock-icon')) {
+                        cntEl.textContent = cntEl.dataset.origCount || '0';
+                    }
+                    delete btn.dataset.metricLocked;
                 }
             });
 
-            // 2. Profile stats grid items (Likes, Reposts, Comments)
+            // 2. Profile stats grid items (Likes, Reposts, Comments) -> keep label, replace number with white lock icon
             scopeEl.querySelectorAll('.profile-stats-grid .stat-item').forEach(item => {
                 const label = item.querySelector('.stat-label');
+                const valEl = item.querySelector('.stat-value');
                 const txt = label ? String(label.textContent || '').trim().toLowerCase() : '';
-                if (txt === 'likes' || txt === 'reposts' || txt === 'comments') {
-                    const shouldHide = hideSet.has(txt);
-                    item.classList.toggle('metric-hidden-by-owner', shouldHide);
-                    if (shouldHide) {
-                        item.style.setProperty('display', 'none', 'important');
-                    } else {
-                        item.style.removeProperty('display');
+                if ((txt === 'likes' || txt === 'reposts' || txt === 'comments') && valEl) {
+                    item.style.removeProperty('display');
+                    item.classList.remove('metric-hidden-by-owner');
+                    if (hideSet.has(txt)) {
+                        if (!valEl.querySelector('.metric-lock-icon')) {
+                            valEl.dataset.origCount = String(valEl.textContent || '0').trim();
+                        }
+                        valEl.innerHTML = lockHtml;
+                    } else if (valEl.querySelector('.metric-lock-icon')) {
+                        valEl.textContent = valEl.dataset.origCount || '0';
                     }
                 }
             });
 
-            // 3. Post action counts (likes / comments / reposts) inside this scope
+            // 3. Post action bar counts (likes / comments / reposts) -> hide numbers only, keep icons
             scopeEl.querySelectorAll('.social-post-card .action-btn').forEach(btn => {
                 const oc = String(btn.getAttribute('onclick') || '').toLowerCase();
                 const cnt = btn.querySelector('.action-count');
@@ -16259,6 +16288,45 @@
                     }
                 }
             });
+        };
+
+        window.renderNetworkSubSupporters = function (subEl, ownerId, count) {
+            if (!subEl) return;
+            const c = Number(count ?? 0);
+            const labelWord = c === 1 ? 'supporter' : 'supporters';
+            const targetUid = String(ownerId || '').trim();
+            const myUid = getCurrentOwnerUserId();
+            const setText = (locked) => {
+                if (locked) {
+                    subEl.innerHTML = '● <i class="fa-solid fa-lock metric-lock-icon-sm" aria-label="Hidden"></i> ' + labelWord;
+                } else {
+                    subEl.textContent = '● ' + c + ' ' + labelWord;
+                }
+            };
+            const viewingOther = Boolean(targetUid) && (!myUid || myUid !== targetUid);
+            if (!viewingOther) {
+                setText(false);
+                return;
+            }
+            const cached = window.__profileHiddenStatsCache[targetUid];
+            if (Array.isArray(cached)) {
+                setText(cached.includes('supporters'));
+                return;
+            }
+            setText(false);
+            fetch('/api/profile/privacy?user_id=' + encodeURIComponent(targetUid), {
+                credentials: 'include',
+                cache: 'no-store'
+            })
+                .then(r => r.ok ? r.json() : null)
+                .then(j => {
+                    if (j && j.success && j.data) {
+                        const list = normalizeHiddenStats(j.data.hidden_stats);
+                        window.__profileHiddenStatsCache[targetUid] = list;
+                        setText(list.includes('supporters'));
+                    }
+                })
+                .catch(() => {});
         };
 
         window.fetchAndApplyHiddenStats = async function (userId, scopeEl, isReadonly) {
@@ -16288,3 +16356,115 @@
             } catch {}
         };
     })();
+
+    // Immediately insert an optimistic clone into the owner's live profile feed DOM on publish
+    window.syncOptimisticPostToProfileFeeds = function (sourceCard) {
+        if (!sourceCard || typeof sourceCard.cloneNode !== 'function') return '';
+        let optId = String(sourceCard.dataset.optimisticPublishId || '').trim();
+        if (!optId) {
+            optId = 'opt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+            sourceCard.dataset.optimisticPublishId = optId;
+        }
+        const postAuthorId = String(sourceCard.dataset.authorId || '').trim();
+
+        const prependClone = (feedEl, targetDoc) => {
+            if (!feedEl) return;
+            if (feedEl.querySelector('.social-post-card[data-optimistic-publish-id="' + optId + '"]')) return;
+            const cloned = sourceCard.cloneNode(true);
+            cloned.dataset.optimisticPublishId = optId;
+            cloned.style.display = 'flex';
+            const node = (targetDoc && targetDoc !== document) ? targetDoc.importNode(cloned, true) : cloned;
+            feedEl.prepend(node);
+        };
+
+        const userFeed = document.getElementById('userFeed');
+        if (userFeed) {
+            prependClone(userFeed, document);
+            if (typeof window.syncProfileFeedEmptyState === 'function') {
+                window.syncProfileFeedEmptyState(userFeed, window.getActiveProfileFeedTab ? window.getActiveProfileFeedTab('#userFeedSection') : 'all', false);
+            }
+        }
+
+        const spFeed = document.getElementById('spPostsFeed');
+        if (spFeed) {
+            prependClone(spFeed, document);
+            if (typeof window.syncProfileFeedEmptyState === 'function') {
+                window.syncProfileFeedEmptyState(spFeed, window.getActiveProfileFeedTab ? window.getActiveProfileFeedTab('#spFeedSection') : 'all', false);
+            }
+        }
+
+        try {
+            const wFrame = document.getElementById('workerProfileFrame');
+            const wDoc = wFrame && (wFrame.contentDocument || (wFrame.contentWindow && wFrame.contentWindow.document));
+            const wWin = wFrame && wFrame.contentWindow;
+            if (wDoc && wWin && !wWin.__INFINITY_READONLY_WORKER__) {
+                const wFeed = wDoc.getElementById('workerUserFeed');
+                const wUid = (typeof wWin.getActiveWorkerUserId === 'function') ? String(wWin.getActiveWorkerUserId() || '').trim() : '';
+                if (wFeed && (!postAuthorId || !wUid || wUid === postAuthorId)) {
+                    prependClone(wFeed, wDoc);
+                }
+            }
+        } catch {}
+
+        return optId;
+    };
+
+    // Sync newly published Home feed post directly into the owner's respective profile feed DOM
+    window.syncPublishedPostToProfileFeeds = function (post, optimisticId) {
+        if (!post || !post.id || typeof buildDbPostCard !== 'function') return;
+        const pid = String(post.id).trim();
+        const optId = String(optimisticId || '').trim();
+        const postAuthorId = String(post.author?.id || post.author_id || '').trim();
+        if (!pid) return;
+
+        const prependIfMissing = (feedEl, targetDoc) => {
+            if (!feedEl) return;
+            const existingOpt = optId ? feedEl.querySelector('.social-post-card[data-optimistic-publish-id="' + optId.replace(/"/g, '') + '"]') : null;
+            if (feedEl.querySelector('.social-post-card[data-post-id="' + pid.replace(/"/g, '') + '"]')) {
+                if (existingOpt) existingOpt.remove();
+                return;
+            }
+            const built = buildDbPostCard(post);
+            if (!built) return;
+            built.dataset.dbSynced = 'true';
+            built.style.display = 'flex';
+            const node = (targetDoc && targetDoc !== document) ? targetDoc.importNode(built, true) : built;
+            if (existingOpt) {
+                existingOpt.replaceWith(node);
+            } else {
+                feedEl.prepend(node);
+            }
+        };
+
+        // 1. User / Business profile feed (#userFeed)
+        const userFeed = document.getElementById('userFeed');
+        if (userFeed) {
+            prependIfMissing(userFeed, document);
+            if (typeof window.syncProfileFeedEmptyState === 'function') {
+                window.syncProfileFeedEmptyState(userFeed, window.getActiveProfileFeedTab ? window.getActiveProfileFeedTab('#userFeedSection') : 'all', false);
+            }
+        }
+
+        // 2. Student profile feed (#spPostsFeed)
+        const spFeed = document.getElementById('spPostsFeed');
+        if (spFeed) {
+            prependIfMissing(spFeed, document);
+            if (typeof window.syncProfileFeedEmptyState === 'function') {
+                window.syncProfileFeedEmptyState(spFeed, window.getActiveProfileFeedTab ? window.getActiveProfileFeedTab('#spFeedSection') : 'all', false);
+            }
+        }
+
+        // 3. Worker profile iframe feed (#workerUserFeed) if same-origin & owner matches
+        try {
+            const wFrame = document.getElementById('workerProfileFrame');
+            const wDoc = wFrame && (wFrame.contentDocument || (wFrame.contentWindow && wFrame.contentWindow.document));
+            const wWin = wFrame && wFrame.contentWindow;
+            if (wDoc && wWin && !wWin.__INFINITY_READONLY_WORKER__) {
+                const wFeed = wDoc.getElementById('workerUserFeed');
+                const wUid = (typeof wWin.getActiveWorkerUserId === 'function') ? String(wWin.getActiveWorkerUserId() || '').trim() : '';
+                if (wFeed && (!postAuthorId || !wUid || wUid === postAuthorId)) {
+                    prependIfMissing(wFeed, wDoc);
+                }
+            }
+        } catch {}
+    };
