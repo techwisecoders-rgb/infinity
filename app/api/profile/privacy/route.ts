@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Pool } from "pg";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -21,6 +22,27 @@ function sanitizeHiddenStats(raw: unknown): string[] {
     }
   }
   return out;
+}
+
+async function saveViaPgFallback(userId: string, hiddenStats: string[]): Promise<boolean> {
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return false;
+  const pool = new Pool({ connectionString: dbUrl, ssl: { rejectUnauthorized: false } });
+  try {
+    await pool.query(
+      "ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS hidden_stats JSONB DEFAULT '[]'::jsonb;"
+    );
+    await pool.query(
+      "UPDATE public.profiles SET hidden_stats = $1::jsonb, updated_at = NOW() WHERE id = $2::uuid;",
+      [JSON.stringify(hiddenStats), userId]
+    );
+    return true;
+  } catch (err) {
+    console.error("[profile/privacy pg fallback] Failed:", err);
+    return false;
+  } finally {
+    await pool.end().catch(() => {});
+  }
 }
 
 export async function GET(request: Request) {
@@ -55,6 +77,7 @@ export async function GET(request: Request) {
     .maybeSingle();
 
   if (isMissingProfilePrivacySchemaError(error) && (await ensureProfilePrivacySchema())) {
+    await new Promise((r) => setTimeout(r, 250));
     ({ data, error } = await admin
       .from("profiles")
       .select("id, hidden_stats")
@@ -63,7 +86,6 @@ export async function GET(request: Request) {
   }
 
   if (error) {
-    // Gracefully return empty list if schema column isn't available yet
     if (isMissingProfilePrivacySchemaError(error)) {
       return NextResponse.json({
         success: true,
@@ -94,7 +116,7 @@ async function upsertProfilePrivacy(request: Request) {
 
   if (authError || !user) {
     return NextResponse.json(
-      { success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } },
+      { success: false, error: { code: "UNAUTHORIZED", message: "Please sign in to save hide settings." } },
       { status: 401 }
     );
   }
@@ -123,13 +145,23 @@ async function upsertProfilePrivacy(request: Request) {
     .select("id, hidden_stats")
     .single();
 
-  if (isMissingProfilePrivacySchemaError(error) && (await ensureProfilePrivacySchema())) {
-    ({ data, error } = await admin
-      .from("profiles")
-      .update(updatePayload)
-      .eq("id", user.id)
-      .select("id, hidden_stats")
-      .single());
+  if (isMissingProfilePrivacySchemaError(error)) {
+    const okSchema = await ensureProfilePrivacySchema();
+    if (okSchema) {
+      await new Promise((r) => setTimeout(r, 250));
+      ({ data, error } = await admin
+        .from("profiles")
+        .update(updatePayload)
+        .eq("id", user.id)
+        .select("id, hidden_stats")
+        .single());
+    }
+    if (error && (await saveViaPgFallback(user.id, hiddenStats))) {
+      return NextResponse.json({
+        success: true,
+        data: { id: user.id, hidden_stats: hiddenStats },
+      });
+    }
   }
 
   if (error) {
