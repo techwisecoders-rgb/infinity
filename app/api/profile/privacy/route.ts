@@ -80,7 +80,7 @@ export async function GET(request: Request) {
     success: true,
     data: {
       id: effectiveUserId,
-      hidden_stats: sanitizeHiddenStats((data as { hidden_stats?: unknown } | null)?.hidden_stats),
+      hidden_stats: sanitizeHiddenStats((data as any)?.hidden_stats),
     },
   });
 }
@@ -111,7 +111,7 @@ async function upsertProfilePrivacy(request: Request) {
 
   const hiddenStats = sanitizeHiddenStats(body.hidden_stats);
   const admin = createAdminClient();
-  const updatePayload = {
+  const updatePayload: Record<string, unknown> = {
     hidden_stats: hiddenStats,
     updated_at: new Date().toISOString(),
   };
@@ -142,8 +142,8 @@ async function upsertProfilePrivacy(request: Request) {
   return NextResponse.json({
     success: true,
     data: {
-      id: String((data as { id?: string } | null)?.id ?? user.id),
-      hidden_stats: sanitizeHiddenStats((data as { hidden_stats?: unknown } | null)?.hidden_stats),
+      id: String((data as any)?.id ?? user.id),
+      hidden_stats: sanitizeHiddenStats((data as any)?.hidden_stats),
     },
   });
 }
