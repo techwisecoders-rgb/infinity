@@ -5136,3 +5136,26 @@ body:has(#studentProfilePage[style*="display: flex"] #spInfoSection:not([style*=
     margin-bottom: 6px;
     word-break: break-word;
 }
+
+
+.supporters-count-circle-btn {
+    font-family: 'Orbitron', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 0.78rem;
+    font-weight: 800;
+    line-height: 1;
+    cursor: pointer;
+}
+.supporters-count-circle-btn:hover {
+    transform: scale(1.08);
+    background: rgba(0, 240, 255, 0.22);
+}
+.metric-hidden-by-owner {
+    display: none !important;
+}
+.hide-stats-option:hover {
+    background: rgba(0, 240, 255, 0.12);
+}
+.supporters-count-circle-btn .supporters-circle-count {
+    display: inline-block;
+    color: #00f0ff;
+}
