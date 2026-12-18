@@ -1151,6 +1151,7 @@
                     if (res.ok && json?.success && json?.data) {
                         const confirmed = Boolean(json.data.supported);
                         const newCount = Number(json.data.supporters_count ?? 0);
+                        if (typeof window.updateSupportersCircleCounts === 'function') { window.updateSupportersCircleCounts(document, newCount); }
                         applySupportStateToAllButtons(targetKey, confirmed);
                         const updatedStore = loadSocialStore();
                         updatedStore.followsByAccount = updatedStore.followsByAccount || {};
@@ -4556,19 +4557,40 @@
         if (!btn) return;
         const line = btn.closest('.post-meta-line');
         const reveal = line ? line.querySelector('.post-username-reveal') : null;
-        if (!reveal) return;
-        const raw = String(btn.dataset.username || '').trim();
-        const cleaned = raw.replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
-        const display = cleaned ? ('∞' + cleaned) : '∞user';
-        if (reveal.style.display === 'inline-flex') {
+        if (reveal) {
             reveal.style.display = 'none';
             reveal.textContent = '';
+        }
+        const infoWrap = btn.closest('.post-author-info') || btn.closest('.post-header');
+        const nameEl = infoWrap ? infoWrap.querySelector('h4') : null;
+        if (!nameEl) return;
+
+        const raw = String(btn.dataset.username || '').trim();
+        const cleaned = raw.replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
+        const usernameDisplay = cleaned ? ('∞' + cleaned) : '∞user';
+
+        if (!nameEl.dataset.originalNameHtml) {
+            nameEl.dataset.originalNameHtml = nameEl.innerHTML;
+        }
+
+        if (nameEl.dataset.showingUsername === 'true') {
+            nameEl.innerHTML = nameEl.dataset.originalNameHtml;
+            nameEl.dataset.showingUsername = 'false';
         } else {
-            reveal.textContent = display;
-            reveal.style.display = 'inline-flex';
+            nameEl.textContent = usernameDisplay;
+            nameEl.dataset.showingUsername = 'true';
         }
     }
     window.togglePostUsernameInfo = togglePostUsernameInfo;
+
+    window.updateSupportersCircleCounts = function (scopeEl, count) {
+        const val = Math.max(0, Number(count) || 0);
+        const root = scopeEl || document;
+        root.querySelectorAll('.supporters-circle-count').forEach(el => {
+            el.textContent = String(val);
+        });
+    };
+
 
         window.formatPostDateOnly = formatPostDateOnly;
         window.resolvePostAvatarTag = resolvePostAvatarTag;
@@ -13251,6 +13273,9 @@
                             }
                         })
                         .catch(() => {});
+                    if (typeof window.fetchAndApplyHiddenStats === 'function') {
+                        window.fetchAndApplyHiddenStats(authorId, overlay, true);
+                    }
                 }
                 fetch('/api/profile/avatar?user_id=' + encodeURIComponent(authorId), { credentials: 'include', cache: 'no-store' })
                         .then(r => r.ok ? r.json() : null)
@@ -13356,6 +13381,9 @@
                 }
                 const cloneContactRow = infoClone.querySelector('.profile-contact-icons-row');
                 if (cloneContactRow) cloneContactRow.dataset.readonly = 'true';
+                if (authorId && typeof window.fetchAndApplyHiddenStats === 'function') {
+                    window.fetchAndApplyHiddenStats(authorId, infoClone, true);
+                }
                 const cloneSwitcher = infoClone.querySelector('.account-switcher-trigger');
                 if (cloneSwitcher) {
                     const supWrap = document.createElement('div');
@@ -13527,6 +13555,9 @@
                         if (likesEl) likesEl.textContent = formatCommentCount(dbLikes);
                         if (commentsEl) commentsEl.textContent = formatCommentCount(dbComments);
                         if (repostsEl) repostsEl.textContent = formatCommentCount(dbReposts);
+                        if (typeof window.fetchAndApplyHiddenStats === 'function') {
+                            window.fetchAndApplyHiddenStats(authorId, overlay, true);
+                        }
                         if (typeof window.syncProfileFeedEmptyState === 'function') {
                             const curTab = window.getActiveProfileFeedTab('#apFeedSection');
                             const curBtn = overlay.querySelector('.profile-tab-btn.active');
@@ -15984,3 +16015,276 @@
         }
         window.scrollTo(0, 0);
     };
+
+
+    // =========================================================================
+    // PROFILE HIDE STATS MODAL (Supporters / Likes / Comments / Reposts)
+    // =========================================================================
+    (function () {
+        const ALLOWED_HIDE_METRICS = ['supporters', 'likes', 'comments', 'reposts'];
+        const HIDE_LABELS = {
+            supporters: 'Supporters',
+            likes: 'Likes',
+            comments: 'Comments',
+            reposts: 'Reposts'
+        };
+        window.__profileHiddenStatsCache = window.__profileHiddenStatsCache || {};
+
+        function normalizeHiddenStats(list) {
+            if (!Array.isArray(list)) return [];
+            const seen = new Set();
+            const out = [];
+            list.forEach(item => {
+                const key = String(item || '').trim().toLowerCase();
+                if (ALLOWED_HIDE_METRICS.includes(key) && !seen.has(key)) {
+                    seen.add(key);
+                    out.push(key);
+                }
+            });
+            return out;
+        }
+
+        function getCurrentOwnerUserId() {
+            try {
+                const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+                if (ud && ud.profile && ud.profile.id) return String(ud.profile.id).trim();
+            } catch {}
+            try {
+                const sessions = JSON.parse(localStorage.getItem('infinityAccountSessions') || '{}') || {};
+                for (const k of ['creator', 'student', 'business', 'user']) {
+                    if (sessions[k] && sessions[k].profile && sessions[k].profile.id) {
+                        return String(sessions[k].profile.id).trim();
+                    }
+                }
+            } catch {}
+            return '';
+        }
+
+        function getHideStatsStorageKey(uid) {
+            return 'infinity_hidden_stats_' + (uid || 'self');
+        }
+
+        function readLocalHiddenStats(uid) {
+            try {
+                const raw = localStorage.getItem(getHideStatsStorageKey(uid));
+                if (!raw) return null;
+                return normalizeHiddenStats(JSON.parse(raw));
+            } catch {
+                return null;
+            }
+        }
+
+        function writeLocalHiddenStats(uid, stats) {
+            try {
+                localStorage.setItem(getHideStatsStorageKey(uid), JSON.stringify(normalizeHiddenStats(stats)));
+            } catch {}
+        }
+
+        function setCheckboxesFromList(list) {
+            const set = new Set(normalizeHiddenStats(list));
+            document.querySelectorAll('#profileHideStatsModal .hide-stats-checkbox').forEach(cb => {
+                cb.checked = set.has(String(cb.value || '').toLowerCase());
+            });
+            window.updateHideStatsDropdownLabel();
+        }
+
+        window.updateHideStatsDropdownLabel = function () {
+            const labelEl = document.getElementById('hideStatsDropdownLabel');
+            if (!labelEl) return;
+            const checked = Array.from(document.querySelectorAll('#profileHideStatsModal .hide-stats-checkbox:checked'))
+                .map(cb => HIDE_LABELS[String(cb.value || '').toLowerCase()] || cb.value);
+            if (checked.length === 0) {
+                labelEl.textContent = 'Select options to hide';
+            } else {
+                labelEl.textContent = checked.join(', ');
+            }
+        };
+
+        window.toggleHideStatsDropdown = function () {
+            const menu = document.getElementById('hideStatsDropdownMenu');
+            const trigger = document.getElementById('hideStatsDropdownTrigger');
+            const chevron = document.getElementById('hideStatsDropdownChevron');
+            if (!menu) return;
+            const isOpen = menu.style.display === 'flex';
+            menu.style.display = isOpen ? 'none' : 'flex';
+            if (trigger) trigger.setAttribute('aria-expanded', String(!isOpen));
+            if (chevron) chevron.style.transform = isOpen ? 'rotate(0deg)' : 'rotate(180deg)';
+        };
+
+        window.closeProfileHideStatsModal = function () {
+            const modal = document.getElementById('profileHideStatsModal');
+            if (modal) modal.style.display = 'none';
+            const status = document.getElementById('hideStatsStatus');
+            if (status) { status.style.display = 'none'; status.textContent = ''; }
+        };
+
+        window.openProfileHideStatsModal = async function (btnEl, isReadonlyArg) {
+            if (isReadonlyArg === true) return;
+            if (btnEl && typeof btnEl.closest === 'function') {
+                if (btnEl.closest('.profile-contact-icons-row[data-readonly="true"]')) return;
+                if (btnEl.closest('#authorProfileOverlay')) return;
+                if (btnEl.closest('#userProfileHeaderModal')) return;
+            }
+            const modal = document.getElementById('profileHideStatsModal');
+            if (!modal) return;
+
+            const uid = getCurrentOwnerUserId();
+            const cached = (uid && window.__profileHiddenStatsCache[uid]) || readLocalHiddenStats(uid) || [];
+            setCheckboxesFromList(cached);
+
+            const menu = document.getElementById('hideStatsDropdownMenu');
+            const trigger = document.getElementById('hideStatsDropdownTrigger');
+            const chevron = document.getElementById('hideStatsDropdownChevron');
+            if (menu) menu.style.display = 'flex';
+            if (trigger) trigger.setAttribute('aria-expanded', 'true');
+            if (chevron) chevron.style.transform = 'rotate(180deg)';
+
+            const status = document.getElementById('hideStatsStatus');
+            if (status) { status.style.display = 'none'; status.textContent = ''; }
+
+            modal.style.display = 'flex';
+
+            try {
+                const url = uid ? '/api/profile/privacy?user_id=' + encodeURIComponent(uid) : '/api/profile/privacy';
+                const res = await fetch(url, { credentials: 'include', cache: 'no-store' });
+                if (res.ok) {
+                    const json = await res.json();
+                    if (json && json.success && json.data) {
+                        const serverList = normalizeHiddenStats(json.data.hidden_stats);
+                        if (uid) {
+                            window.__profileHiddenStatsCache[uid] = serverList;
+                            writeLocalHiddenStats(uid, serverList);
+                        }
+                        setCheckboxesFromList(serverList);
+                    }
+                }
+            } catch {}
+        };
+
+        window.saveProfileHideStats = async function () {
+            const btn = document.getElementById('hideStatsSaveBtn');
+            const status = document.getElementById('hideStatsStatus');
+            const selected = Array.from(document.querySelectorAll('#profileHideStatsModal .hide-stats-checkbox:checked'))
+                .map(cb => String(cb.value || '').toLowerCase());
+            const hiddenStats = normalizeHiddenStats(selected);
+            const uid = getCurrentOwnerUserId();
+
+            if (uid) {
+                window.__profileHiddenStatsCache[uid] = hiddenStats;
+                writeLocalHiddenStats(uid, hiddenStats);
+            }
+
+            if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+            if (status) { status.style.display = 'none'; status.textContent = ''; }
+
+            try {
+                const res = await fetch('/api/profile/privacy', {
+                    method: 'PUT',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ hidden_stats: hiddenStats })
+                });
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && json && json.success) {
+                    const savedList = normalizeHiddenStats(json.data && json.data.hidden_stats ? json.data.hidden_stats : hiddenStats);
+                    if (uid) {
+                        window.__profileHiddenStatsCache[uid] = savedList;
+                        writeLocalHiddenStats(uid, savedList);
+                    }
+                    window.closeProfileHideStatsModal();
+                    if (typeof showToast === 'function') {
+                        showToast('Hide settings saved!');
+                    }
+                } else {
+                    if (status) {
+                        status.textContent = (json && json.error && json.error.message) || 'Saved locally. Sign in to sync across accounts.';
+                        status.style.display = 'block';
+                    }
+                }
+            } catch {
+                if (status) {
+                    status.textContent = 'Network error while saving settings.';
+                    status.style.display = 'block';
+                }
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = 'Save'; }
+            }
+        };
+
+        window.applyHiddenStatsToScope = function (scopeEl, hiddenStats, isReadonly) {
+            if (!scopeEl || typeof scopeEl.querySelectorAll !== 'function') return;
+            const hideSet = new Set(isReadonly ? normalizeHiddenStats(hiddenStats) : []);
+
+            // 1. Supporters circle icon in contact rows
+            scopeEl.querySelectorAll('.supporters-count-circle-btn').forEach(btn => {
+                btn.classList.toggle('metric-hidden-by-owner', hideSet.has('supporters'));
+                if (hideSet.has('supporters')) {
+                    btn.style.setProperty('display', 'none', 'important');
+                } else {
+                    btn.style.removeProperty('display');
+                }
+            });
+
+            // 2. Profile stats grid items (Likes, Reposts, Comments)
+            scopeEl.querySelectorAll('.profile-stats-grid .stat-item').forEach(item => {
+                const label = item.querySelector('.stat-label');
+                const txt = label ? String(label.textContent || '').trim().toLowerCase() : '';
+                if (txt === 'likes' || txt === 'reposts' || txt === 'comments') {
+                    const shouldHide = hideSet.has(txt);
+                    item.classList.toggle('metric-hidden-by-owner', shouldHide);
+                    if (shouldHide) {
+                        item.style.setProperty('display', 'none', 'important');
+                    } else {
+                        item.style.removeProperty('display');
+                    }
+                }
+            });
+
+            // 3. Post action counts (likes / comments / reposts) inside this scope
+            scopeEl.querySelectorAll('.social-post-card .action-btn').forEach(btn => {
+                const oc = String(btn.getAttribute('onclick') || '').toLowerCase();
+                const cnt = btn.querySelector('.action-count');
+                if (!cnt) return;
+                let metric = '';
+                if (oc.includes('togglelike') || oc.includes('toggleworkersociallike')) metric = 'likes';
+                else if (oc.includes('openpostcomments') || oc.includes('comment')) metric = 'comments';
+                else if (oc.includes('togglerepost') || oc.includes('toggleworkerrepost')) metric = 'reposts';
+                if (metric) {
+                    const shouldHide = hideSet.has(metric);
+                    cnt.classList.toggle('metric-hidden-by-owner', shouldHide);
+                    if (shouldHide) {
+                        cnt.style.setProperty('display', 'none', 'important');
+                    } else {
+                        cnt.style.removeProperty('display');
+                    }
+                }
+            });
+        };
+
+        window.fetchAndApplyHiddenStats = async function (userId, scopeEl, isReadonly) {
+            const targetUid = String(userId || '').trim();
+            if (!targetUid || !scopeEl) return;
+            const myUid = getCurrentOwnerUserId();
+            const viewingOther = Boolean(isReadonly) && (!myUid || myUid !== targetUid);
+            if (!viewingOther) {
+                window.applyHiddenStatsToScope(scopeEl, [], false);
+                return;
+            }
+            if (Array.isArray(window.__profileHiddenStatsCache[targetUid])) {
+                window.applyHiddenStatsToScope(scopeEl, window.__profileHiddenStatsCache[targetUid], true);
+            }
+            try {
+                const res = await fetch('/api/profile/privacy?user_id=' + encodeURIComponent(targetUid), {
+                    credentials: 'include',
+                    cache: 'no-store'
+                });
+                if (!res.ok) return;
+                const json = await res.json();
+                if (json && json.success && json.data) {
+                    const list = normalizeHiddenStats(json.data.hidden_stats);
+                    window.__profileHiddenStatsCache[targetUid] = list;
+                    window.applyHiddenStatsToScope(scopeEl, list, true);
+                }
+            } catch {}
+        };
+    })();
