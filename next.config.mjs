@@ -59,6 +59,8 @@ const revalidateHeaders = [
  * Tighten further only after the legacy markup's inline handlers are
  * migrated to addEventListener.
  */
+const isDev = process.env.NODE_ENV !== "production";
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
@@ -67,20 +69,26 @@ const securityHeaders = [
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=(), payment=()",
   },
-  {
-    key: "Strict-Transport-Security",
-    value: "max-age=63072000; includeSubDomains; preload",
-  },
+  ...(isDev
+    ? []
+    : [
+        {
+          key: "Strict-Transport-Security",
+          value: "max-age=63072000; includeSubDomains; preload",
+        },
+      ]),
   {
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'",
+      // Next.js dev mode (webpack HMR / React Fast Refresh) requires 'unsafe-eval'
+      // to hydrate and execute client bundles on localhost.
+      isDev ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'" : "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
       "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
       "img-src 'self' data: blob: https:",
       "media-src 'self' blob: https:",
-      "connect-src 'self' https: wss:",
+      isDev ? "connect-src 'self' http: https: ws: wss:" : "connect-src 'self' https: wss:",
       "frame-ancestors 'self'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -119,11 +127,11 @@ const nextConfig = {
       },
       {
         source: "/legacy.js",
-        headers: immutableHeaders,
+        headers: isDev ? noCacheHeaders : immutableHeaders,
       },
       {
         source: "/legacy-markup.html",
-        headers: immutableHeaders,
+        headers: isDev ? noCacheHeaders : immutableHeaders,
       },
       {
         source: "/sw.js",
