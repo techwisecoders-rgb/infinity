@@ -130,9 +130,9 @@ export async function GET(request: Request) {
     if (feedType === "mine" && user) {
       q = q.eq("author_id", user.id);
     } else if (feedType === "author" && isAuthorUuid) {
-      q = q.eq("author_id", authorIdParam).eq("visibility", "public");
+      q = q.eq("author_id", authorIdParam).or("visibility.eq.public,visibility.is.null");
     } else {
-      q = q.eq("visibility", "public");
+      q = q.or("visibility.eq.public,visibility.is.null");
     }
     if (postTypeParam === "job") {
       q = q.or("type.eq.job,type.ilike.job\\,%,type.ilike.%\\,job,type.ilike.%\\, job,type.ilike.%\\,job\\,%,type.ilike.%\\, job\\,%,types.cs.{job},content.ilike.%#jobrelated%");
@@ -510,4 +510,316 @@ export async function GET(request: Request) {
     success: true,
     data: responsePosts,
   });
+}
+
+
+function normalizeMediaUrl(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const trimmed = value.trim();
+  if (trimmed.startsWith("/")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (!["http:", "https:"].includes(parsed.protocol)) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+function toFiniteNumberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+async function processPostTags(adminClient: any, postId: string, content: string | null, userId: string) {
+  if (!content) return;
+  try {
+    const tags = Array.from(new Set((content.match(/#[\w\u0080-\uFFFF]+/g) || []).map((m) => m.slice(1).toLowerCase())));
+    for (const tag of tags) {
+      const { data: ex } = await adminClient.from("hashtags").select("id").eq("tag", tag).maybeSingle();
+      let hid = ex?.id;
+      if (!hid) {
+        const ins = await adminClient.from("hashtags").insert({ tag, post_count: 0 }).select("id").single();
+        hid = ins.data?.id;
+      }
+      if (hid) {
+        await adminClient.from("post_hashtags").upsert({ post_id: postId, hashtag_id: hid }, { onConflict: "post_id,hashtag_id" });
+      }
+    }
+    const mentions = Array.from(new Set((content.match(/(?:♾️|♾|@)[\w.]+/gu) || []).map((m) => m.replace(/^(?:♾️|♾|@)+/u, "").toLowerCase())));
+    for (const un of mentions) {
+      const { data: u } = await adminClient.from("profiles").select("id").in("username", [`♾️${un}`, un]).maybeSingle();
+      if (u && u.id !== userId) {
+        await adminClient.from("mentions").upsert({ post_id: postId, mentioned_user_id: u.id }, { onConflict: "post_id,mentioned_user_id" });
+        await adminClient.from("notifications").insert({ user_id: u.id, type: "mention", title: "New mention", body: "Someone mentioned you", reference_id: postId, reference_type: "post" });
+      }
+    }
+  } catch {}
+}
+
+export async function POST(request: Request) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
+    return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
+  }
+
+  let body: Record<string, any> = {};
+  try {
+    body = (await request.json()) as Record<string, any>;
+  } catch {
+    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid JSON body" } }, { status: 400 });
+  }
+
+  const {
+    type,
+    types,
+    content,
+    media_url,
+    visibility = "public",
+    location,
+    latitude,
+    longitude,
+    media_ids = [],
+    scheduled_at,
+    reposted_post_id = null,
+    avatar_tag,
+    product_initial_price,
+    product_final_price,
+    product_offer_percentage,
+    product_category,
+    product_rating,
+    service_initial_price,
+    service_final_price,
+    service_initial_min_price,
+    service_initial_max_price,
+    service_final_min_price,
+    service_final_max_price,
+    service_category,
+    service_rating,
+  } = body;
+
+  const validTypes = new Set(["text", "image", "video", "audio", "file", "service", "product", "vacancy", "job", "poll"]);
+  const rawType = String(type || "text").trim().toLowerCase();
+  const typesArray = Array.isArray(types)
+    ? types.map((t: unknown) => String(t || "").trim().toLowerCase()).filter(Boolean)
+    : [];
+  const safeType = validTypes.has(rawType)
+    ? rawType
+    : (typesArray.find((t) => validTypes.has(t)) || "text");
+
+  if (!validTypes.has(safeType)) {
+    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid post type" } }, { status: 400 });
+  }
+  if (typeof content === "string" && content.length > 50000) {
+    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Post too long. Max 50000 characters" } }, { status: 400 });
+  }
+  const safeMediaIds = Array.isArray(media_ids) ? media_ids : [];
+  if (safeMediaIds.length > 10) {
+    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Too many media items. Max 10" } }, { status: 400 });
+  }
+  const safeVisibility = typeof visibility === "string" && ["public", "followers", "private", "close_friends"].includes(visibility)
+    ? visibility
+    : "public";
+
+  const normalizedMediaUrl = normalizeMediaUrl(media_url);
+  if (media_url && !normalizedMediaUrl) {
+    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Enter a valid http or https media URL." } }, { status: 400 });
+  }
+
+  const adminClient = createAdminClient();
+  if (safeMediaIds.length > 0) {
+    const { data: media } = await adminClient.from("media").select("id, owner_id").in("id", safeMediaIds);
+    if (!media || media.length !== safeMediaIds.length) {
+      return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid media IDs" } }, { status: 400 });
+    }
+    if (media.some((m: any) => m.owner_id !== user.id)) {
+      return NextResponse.json({ success: false, error: { code: "FORBIDDEN", message: "You don't own some media" } }, { status: 403 });
+    }
+  }
+
+  const postId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const publishedAt = scheduled_at ? null : now;
+
+  const baseInsert: Record<string, any> = {
+    id: postId,
+    author_id: user.id,
+    type: safeType,
+    content: typeof content === "string" ? content : (content || null),
+    media_url: normalizedMediaUrl,
+    visibility: safeVisibility,
+    location: location || null,
+    latitude: latitude || null,
+    longitude: longitude || null,
+    scheduled_at: scheduled_at || null,
+    published_at: publishedAt,
+  };
+
+  let withTypes = typesArray.length > 0;
+  let withRepost = Boolean(reposted_post_id);
+  let withAvatar = typeof avatar_tag === "string" && avatar_tag.trim().length > 0;
+  let withProduct =
+    product_initial_price !== undefined ||
+    product_final_price !== undefined ||
+    product_offer_percentage !== undefined ||
+    Boolean(product_category) ||
+    product_rating !== undefined;
+  let withService =
+    service_initial_price !== undefined ||
+    service_final_price !== undefined ||
+    service_initial_min_price !== undefined ||
+    service_initial_max_price !== undefined ||
+    service_final_min_price !== undefined ||
+    service_final_max_price !== undefined ||
+    Boolean(service_category) ||
+    service_rating !== undefined;
+
+  const buildPayload = () => {
+    const payload: Record<string, any> = { ...baseInsert };
+    if (withTypes) payload.types = typesArray;
+    if (withRepost && reposted_post_id) payload.reposted_post_id = reposted_post_id;
+    if (withAvatar) payload.avatar_tag = String(avatar_tag).trim();
+    if (withProduct) {
+      payload.product_initial_price = toFiniteNumberOrNull(product_initial_price);
+      payload.product_final_price = toFiniteNumberOrNull(product_final_price);
+      payload.product_offer_percentage = toFiniteNumberOrNull(product_offer_percentage);
+      payload.product_category = product_category ? String(product_category).trim() : null;
+      payload.product_rating = toFiniteNumberOrNull(product_rating);
+    }
+    if (withService) {
+      payload.service_initial_price = toFiniteNumberOrNull(service_initial_price);
+      payload.service_final_price = toFiniteNumberOrNull(service_final_price);
+      payload.service_initial_min_price = toFiniteNumberOrNull(service_initial_min_price);
+      payload.service_initial_max_price = toFiniteNumberOrNull(service_initial_max_price);
+      payload.service_final_min_price = toFiniteNumberOrNull(service_final_min_price);
+      payload.service_final_max_price = toFiniteNumberOrNull(service_final_max_price);
+      payload.service_category = service_category ? String(service_category).trim() : null;
+      payload.service_rating = toFiniteNumberOrNull(service_rating);
+    }
+    return payload;
+  };
+
+  const runInsert = () =>
+    adminClient
+      .from("posts")
+      .insert(buildPayload())
+      .select(`
+        *,
+        author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
+      `)
+      .single();
+
+  let { data: post, error: postError } = await runInsert();
+  if (postError && withTypes && isMissingPostTypesSchemaError(postError)) {
+    const ok = await ensurePostTypesSchema();
+    withTypes = ok;
+    ({ data: post, error: postError } = await runInsert());
+    if (postError && isMissingPostTypesSchemaError(postError)) {
+      withTypes = false;
+      ({ data: post, error: postError } = await runInsert());
+    }
+  }
+  if (postError && withAvatar && isMissingPostAvatarSchemaError(postError)) {
+    const ok = await ensurePostAvatarSchema();
+    withAvatar = ok;
+    ({ data: post, error: postError } = await runInsert());
+    if (postError && isMissingPostAvatarSchemaError(postError)) {
+      withAvatar = false;
+      ({ data: post, error: postError } = await runInsert());
+    }
+  }
+  if (postError && withProduct && isMissingProductPostSchemaError(postError)) {
+    const ok = await ensureProductPostSchema();
+    withProduct = ok;
+    ({ data: post, error: postError } = await runInsert());
+    if (postError && isMissingProductPostSchemaError(postError)) {
+      withProduct = false;
+      ({ data: post, error: postError } = await runInsert());
+    }
+  }
+  if (postError && withService && isMissingServicePostSchemaError(postError)) {
+    const ok = await ensureServicePostSchema();
+    withService = ok;
+    ({ data: post, error: postError } = await runInsert());
+    if (postError && isMissingServicePostSchemaError(postError)) {
+      withService = false;
+      ({ data: post, error: postError } = await runInsert());
+    }
+  }
+  if (postError && withRepost && isMissingRepostSchemaError(postError)) {
+    const ok = await ensureRepostSchema();
+    withRepost = ok;
+    ({ data: post, error: postError } = await runInsert());
+    if (postError && isMissingRepostSchemaError(postError)) {
+      withRepost = false;
+      ({ data: post, error: postError } = await runInsert());
+    }
+  }
+
+  if (postError) {
+    return NextResponse.json({ success: false, error: { code: "DATABASE_ERROR", message: postError.message } }, { status: 500 });
+  }
+
+  if (safeMediaIds.length > 0) {
+    const postMedia = safeMediaIds.map((mediaId: string, index: number) => ({ post_id: postId, media_id: mediaId, display_order: index }));
+    const { error: pmError } = await adminClient.from("post_media").insert(postMedia);
+    if (pmError) {
+      await adminClient.from("posts").delete().eq("id", postId);
+      return NextResponse.json({ success: false, error: { code: "DATABASE_ERROR", message: pmError.message } }, { status: 500 });
+    }
+  }
+
+  await processPostTags(adminClient, postId, typeof content === "string" ? content : null, user.id);
+
+  return NextResponse.json({ success: true, data: post, message: "Post created successfully" });
+}
+
+export async function PATCH(request: Request) {
+  const supabase = await createClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) {
+    return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
+  }
+
+  let body: Record<string, any> = {};
+  try {
+    body = (await request.json()) as Record<string, any>;
+  } catch {
+    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Invalid JSON body" } }, { status: 400 });
+  }
+
+  const { id, content, media_url } = body;
+  if (!id) {
+    return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Post ID is required" } }, { status: 400 });
+  }
+
+  const updates: Record<string, any> = { updated_at: new Date().toISOString(), is_edited: true };
+  if (content !== undefined) updates.content = content || null;
+  if (media_url !== undefined) {
+    const normalized = normalizeMediaUrl(media_url);
+    if (media_url && !normalized) {
+      return NextResponse.json({ success: false, error: { code: "VALIDATION_ERROR", message: "Enter a valid http or https media URL." } }, { status: 400 });
+    }
+    updates.media_url = normalized;
+  }
+
+  const adminClient = createAdminClient();
+  const { data: post, error } = await adminClient
+    .from("posts")
+    .update(updates)
+    .eq("id", id)
+    .eq("author_id", user.id)
+    .select(`
+      *,
+      author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
+    `)
+    .single();
+
+  if (error) {
+    return NextResponse.json({ success: false, error: { code: "DATABASE_ERROR", message: error.message } }, { status: 500 });
+  }
+
+  return NextResponse.json({ success: true, data: post, message: "Post updated successfully" });
 }
