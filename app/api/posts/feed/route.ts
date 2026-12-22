@@ -135,9 +135,9 @@ export async function GET(request: Request) {
     if (feedType === "mine" && user) {
       q = q.eq("author_id", user.id);
     } else if (feedType === "author" && isAuthorUuid) {
-      q = q.eq("author_id", authorIdParam).eq("visibility", "public");
+      q = q.eq("author_id", authorIdParam).or("visibility.eq.public,visibility.is.null");
     } else {
-      q = q.eq("visibility", "public");
+      q = q.or("visibility.eq.public,visibility.is.null");
     }
     if (postTypeParam === "job") {
       q = q.or("type.eq.job,type.ilike.job\\,%,type.ilike.%\\,job,type.ilike.%\\, job,type.ilike.%\\,job\\,%,type.ilike.%\\, job\\,%,types.cs.{job},content.ilike.%#jobrelated%");
