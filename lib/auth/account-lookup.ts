@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type AccountType = "personal" | "student" | "creator" | "business";
+export type AccountType = "personal" | "student" | "creator" | "business" | "government";
 
 export interface ProfileRecord {
   id: string;
@@ -22,6 +22,8 @@ export function getAccountTypeLabel(accountType: string): string {
       return "Work";
     case "business":
       return "Business";
+    case "government":
+      return "Government";
     default:
       return accountType;
   }
@@ -33,7 +35,7 @@ export function normalizeEmail(email: string): string {
 
 /**
  * Supabase auth.users.email is globally unique. When the same real email is used
- * across multiple account types (User, Student, Work, Business), the first account
+ * across multiple account types (User, Student, Work, Business, Government), the first account
  * can hold the real email in auth.users while additional account types use a
  * deterministic scoped auth email, with the real email stored in profiles.email
  * and user_metadata.real_email.
