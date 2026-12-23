@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
+import { ensureGovernmentAccountTypeSchema } from "@/lib/supabase/ensure-government-account-type";
 import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
 import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } from "@/lib/auth/account-lookup";
 import { saveUserPasswordHash, verifyUserPasswordHash } from "@/lib/auth/password";
@@ -14,7 +15,7 @@ import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-lim
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email address.").transform((value) => value.toLowerCase()),
   password: z.string().min(1, "Enter your password."),
-  account_type: z.enum(["personal", "student", "creator", "business"]).default("personal"),
+  account_type: z.enum(["personal", "student", "creator", "business", "government"]).default("personal"),
 });
 
 export async function POST(request: Request) {
@@ -35,6 +36,7 @@ export async function POST(request: Request) {
     // can never stall sign-in (migrations 063-068 already applied these).
     background(async () => {
       if (account_type === "student") await ensureStudentAccountTypeSchema();
+      if (account_type === "government") await ensureGovernmentAccountTypeSchema();
       await ensureAccountEmailUniquenessSchema();
     });
     const admin = createAdminClient();
