@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   const rawQuery = String(url.searchParams.get("q") ?? "").trim().replace(/^(?:♾️|♾|∞|@)+/u, "");
   const viewerId = String(url.searchParams.get("viewer_id") ?? "").trim();
   const rawAccountType = String(url.searchParams.get("account_type") ?? "").trim().toLowerCase();
-  const accountTypeFilter = ["personal", "student", "creator", "business"].includes(rawAccountType)
+  const accountTypeFilter = ["personal", "student", "creator", "business", "government"].includes(rawAccountType)
     ? rawAccountType
     : "";
 
