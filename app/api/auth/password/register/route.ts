@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
+import { ensureGovernmentAccountTypeSchema } from "@/lib/supabase/ensure-government-account-type";
 import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
 import { findProfileByEmailAndType, getAccountTypeLabel } from "@/lib/auth/account-lookup";
 import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
@@ -19,7 +20,8 @@ const registerSchema = z.object({
     .trim()
     .refine(isValidUsernameBody, "Username must be 3–30 characters and use only letters, numbers, or underscores.")
     .transform(normalizeInfinityUsername),
-  account_type: z.enum(["personal", "student", "creator", "business"]).default("personal"),
+  account_type: z.enum(["personal", "student", "creator", "business", "government"]).default("personal"),
+  government_designation: z.string().trim().max(120).optional(),
 });
 
 function apiError(message: string, status: number, code: string) {
@@ -36,11 +38,12 @@ export async function POST(request: Request) {
       return apiError(parsed.error.issues[0]?.message || "Check your registration details.", 400, "VALIDATION_ERROR");
     }
 
-    const { email, display_name, username, account_type } = parsed.data;
+    const { email, display_name, username, account_type, government_designation } = parsed.data;
     // Schema self-healing runs in the background so a slow/unreachable DB
     // can never stall registration (migrations 063-068 already applied these).
     background(async () => {
       if (account_type === "student") await ensureStudentAccountTypeSchema();
+      if (account_type === "government") await ensureGovernmentAccountTypeSchema();
       await ensureAccountEmailUniquenessSchema();
     });
 
@@ -120,6 +123,7 @@ export async function POST(request: Request) {
               display_name,
               username,
               real_email: email,
+              ...(government_designation ? { government_designation } : {}),
             },
           },
     });
