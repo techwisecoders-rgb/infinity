@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import { INFINITY_USERNAME_PREFIX, isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
 
-type AccountType = "personal" | "student" | "creator" | "business";
+type AccountType = "personal" | "student" | "creator" | "business" | "government";
 type FormMode = "login" | "register";
 
 /** Payload returned by /api/auth/otp/verify on success. */
@@ -45,6 +45,7 @@ export function OTPLoginForm({
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
+  const [governmentDesignation, setGovernmentDesignation] = useState("");
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState<"details" | "otp">("details");
   const [loading, setLoading] = useState(false);
@@ -52,7 +53,7 @@ export function OTPLoginForm({
   const [error, setError] = useState("");
 
   const isRegister = mode === "register";
-  const accountLabel = accountType === "personal" ? "user" : accountType === "student" ? "student" : accountType === "creator" ? "work" : "business";
+  const accountLabel = accountType === "personal" ? "user" : accountType === "student" ? "student" : accountType === "creator" ? "work" : accountType === "government" ? "government" : "business";
   const nameLabel = accountType === "business" ? "Business name" : "Your full name";
   const namePlaceholder = accountType === "business" ? "e.g. Infinity Technologies" : "e.g. Surya Kowshik";
 
@@ -95,6 +96,7 @@ export function OTPLoginForm({
             ? {
                 display_name: displayName.trim(),
                 username: normalizeInfinityUsername(username),
+                ...(accountType === "government" && governmentDesignation.trim() ? { government_designation: governmentDesignation.trim() } : {}),
               }
             : {}),
         }),
@@ -145,6 +147,7 @@ export function OTPLoginForm({
             ? {
                 display_name: displayName.trim(),
                 username: normalizeInfinityUsername(username),
+                ...(accountType === "government" && governmentDesignation.trim() ? { government_designation: governmentDesignation.trim() } : {}),
               }
             : {}),
         }),
@@ -198,7 +201,7 @@ export function OTPLoginForm({
                   />
                 </div>
                 <div className="auth-field">
-                  <label htmlFor="auth-username">Username</label>
+                  <label htmlFor="auth-username">{accountType === "government" ? <>Username / <span className="auth-field-label-sub">GOVT. ID</span></> : "Username"}</label>
                   <div className="auth-input-with-prefix">
                     <span aria-hidden="true">{INFINITY_USERNAME_PREFIX}</span>
                     <input
@@ -215,6 +218,21 @@ export function OTPLoginForm({
                   </div>
                   <span className="auth-field-hint">Saved as {INFINITY_USERNAME_PREFIX}{username || "idl link"} · 3–30 letters, numbers and underscores</span>
                 </div>
+                {accountType === "government" && (
+                  <div className="auth-field">
+                    <label htmlFor="auth-government-designation" style={{ textTransform: "uppercase", letterSpacing: "0.4px", fontSize: "12px" }}>Government Designation</label>
+                    <input
+                      id="auth-government-designation"
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={governmentDesignation}
+                      onChange={(event) => setGovernmentDesignation(event.target.value)}
+                      placeholder="e.g. District Collector / Officer"
+                    />
+                  </div>
+                )}
               </>
             )}
 
