@@ -1141,8 +1141,10 @@ export default function AdminDashboardPage() {
                           }
                         >
                           <option value="personal">personal</option>
+                          <option value="student">student</option>
                           <option value="creator">creator</option>
                           <option value="business">business</option>
+                          <option value="government">government</option>
                         </select>
                       </div>
 
@@ -1960,8 +1962,10 @@ export default function AdminDashboardPage() {
                   }
                 >
                   <option value="personal">personal</option>
+                  <option value="student">student</option>
                   <option value="creator">creator</option>
                   <option value="business">business</option>
+                  <option value="government">government</option>
                 </select>
               </div>
             </div>
