@@ -100,14 +100,15 @@
 <button type="button" class="profile-contact-icon-btn" data-contact-kind="phone" onclick="window.handleProfileContactIconClick('phone', this)" title="Phone" aria-label="Phone"><i class="fa-solid fa-phone"></i></button>
                                     <button type="button" class="profile-contact-icon-btn" data-contact-kind="email" onclick="window.handleProfileContactIconClick('email', this)" title="Mail" aria-label="Mail"><i class="fa-solid fa-envelope"></i></button>
                                     <button type="button" class="profile-contact-icon-btn" data-contact-kind="location" onclick="window.handleProfileContactIconClick('location', this)" title="Location" aria-label="Location"><i class="fa-solid fa-location-dot"></i></button>
+                                    <button type="button" class="profile-contact-icon-btn account-switcher-trigger" onclick="openAccountSwitcherRow(this)" title="Account options" aria-label="Account options"><i class="fa-solid fa-plus-minus"></i></button>
                                 </div>
                             </div>
                         </div>
                         <div class="profile-stats-grid" style="padding-bottom:14px;">
+                            <div class="stat-item"><span class="stat-value" data-info-stat="supporters">0</span><span class="stat-label">Supporters</span></div>
                             <div class="stat-item"><span class="stat-value" data-info-stat="likes">0</span><span class="stat-label">Likes</span></div>
                             <div class="stat-item"><span class="stat-value" data-info-stat="reposts">0</span><span class="stat-label">Reposts</span></div>
                             <div class="stat-item"><span class="stat-value" data-info-stat="comments">0</span><span class="stat-label">Comments</span></div>
-                            <button type="button" class="stat-item account-switcher-trigger" onclick="openAccountSwitcherRow(this)" aria-label="Account options" style="background:transparent;border:0;color:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;"><i class="fa-solid fa-plus-minus matrix-icon" style="color:#00f0ff;font-size:1.15rem;"></i></button>
                         </div>
                     </div>
                 </div>
@@ -596,14 +597,15 @@
 <button type="button" class="profile-contact-icon-btn" data-contact-kind="phone" onclick="window.handleProfileContactIconClick('phone', this)" title="Phone" aria-label="Phone"><i class="fa-solid fa-phone"></i></button>
                                     <button type="button" class="profile-contact-icon-btn" data-contact-kind="email" onclick="window.handleProfileContactIconClick('email', this)" title="Mail" aria-label="Mail"><i class="fa-solid fa-envelope"></i></button>
                                     <button type="button" class="profile-contact-icon-btn" data-contact-kind="location" onclick="window.handleProfileContactIconClick('location', this)" title="Location" aria-label="Location"><i class="fa-solid fa-location-dot"></i></button>
+                                    <button type="button" class="profile-contact-icon-btn account-switcher-trigger" onclick="openAccountSwitcherRow(this)" title="Account options" aria-label="Account options"><i class="fa-solid fa-plus-minus"></i></button>
                                 </div>
                             </div>
                         </div>
                         <div class="profile-stats-grid">
+                            <div class="stat-item"><span class="stat-value" data-info-stat="supporters">0</span><span class="stat-label">Supporters</span></div>
                             <div class="stat-item"><span class="stat-value">0</span><span class="stat-label">Likes</span></div>
                             <div class="stat-item"><span class="stat-value">0</span><span class="stat-label">Reposts</span></div>
                             <div class="stat-item"><span class="stat-value">0</span><span class="stat-label">Comments</span></div>
-                            <button type="button" class="stat-item account-switcher-trigger" onclick="openAccountSwitcherRow(this)" aria-label="Account options" style="background:transparent;border:0;color:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;"><i class="fa-solid fa-plus-minus matrix-icon" style="color:#00f0ff;font-size:1.15rem;"></i></button>
                         </div>
                     </div>
                 </div>
@@ -838,6 +840,7 @@
 <button type="button" class="profile-contact-icon-btn" id="spContactPhoneBtn" data-contact-kind="phone" onclick="window.handleProfileContactIconClick('phone', this)" title="Phone" aria-label="Phone"><i class="fa-solid fa-phone"></i></button>
                             <button type="button" class="profile-contact-icon-btn" id="spContactEmailBtn" data-contact-kind="email" onclick="window.handleProfileContactIconClick('email', this)" title="Mail" aria-label="Mail"><i class="fa-solid fa-envelope"></i></button>
                             <button type="button" class="profile-contact-icon-btn" id="spContactLocationBtn" data-contact-kind="location" onclick="window.handleProfileContactIconClick('location', this)" title="Location" aria-label="Location"><i class="fa-solid fa-location-dot"></i></button>
+                            <button type="button" class="profile-contact-icon-btn account-switcher-trigger" onclick="openAccountSwitcherRow(this, 'student')" title="Account options" aria-label="Account options"><i class="fa-solid fa-plus-minus"></i></button>
                         </div>
                     </div>
                     <button type="button" class="sp-profile-edit-btn" onclick="openStudentEditModal()" title="Edit Student Profile" aria-label="Edit Student Profile">
@@ -846,10 +849,10 @@
                 </div>
 
                 <div class="profile-stats-grid">
+                    <div class="stat-item"><span class="stat-value" id="spSupportersCount" data-info-stat="supporters">0</span><span class="stat-label">Supporters</span></div>
                     <div class="stat-item"><span class="stat-value" id="spLikesCount">0</span><span class="stat-label">Likes</span></div>
                     <div class="stat-item"><span class="stat-value" id="spRepostsCount">0</span><span class="stat-label">Reposts</span></div>
                     <div class="stat-item"><span class="stat-value" id="spCommentsCount">0</span><span class="stat-label">Comments</span></div>
-                    <button type="button" class="stat-item account-switcher-trigger" onclick="openAccountSwitcherRow(this, 'student')" aria-label="Account options" style="background:transparent;border:0;color:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;"><i class="fa-solid fa-plus-minus matrix-icon" style="color:#00f0ff;font-size:1.15rem;"></i></button>
                 </div>
             </div>
             <div class="social-feed" style="padding: 8px 16px 20px; width: 100%; box-sizing: border-box;">
@@ -2229,10 +2232,26 @@
                     <i class="fa-solid fa-envelope matrix-icon"></i>
                     <span class="matrix-name">VACANCIES</span>
                 </div>
+                <div class="matrix-card" onclick="openMarketCategory('resume', 'RESUME')">
+                    <i class="fa-solid fa-file-lines matrix-icon"></i>
+                    <span class="matrix-name">RESUME</span>
+                </div>
+                <div class="matrix-card" onclick="if(typeof toggleMarketPage==='function'){toggleMarketPage();}else{openMarketCategory('marketplace','MARKETPLACE');}">
+                    <i class="fa-solid fa-store matrix-icon"></i>
+                    <span class="matrix-name">MARKETPLACE</span>
+                </div>
+                <div class="matrix-card" onclick="if(typeof openStudentQuestionsPage==='function'){openStudentQuestionsPage();}else{openMarketCategory('qa','Q/A');}">
+                    <i class="fa-solid fa-circle-question matrix-icon"></i>
+                    <span class="matrix-name">Q/A</span>
+                </div>
+                <div class="matrix-card" onclick="openMarketCategory('interviews', 'INTERVIEWS')">
+                    <i class="fa-solid fa-user-tie matrix-icon"></i>
+                    <span class="matrix-name">INTERVIEWS</span>
+                </div>
             </div>
 
-            <button type="button" class="top-btn" onclick="openMarketCategory('notifications', 'NOTIFICATIONS')" style="width: 100%; margin-top: 14px; padding: 14px 18px; font-size: 1.75rem; font-weight: 800; letter-spacing: 0.04em; justify-content: center;">
-                NOTIFICATIONS
+            <button type="button" class="top-btn home-jobs-notifications-btn" onclick="openMarketCategory('notifications', 'NOTIFICATIONS')">
+                JOB NOTIFICATIONS
             </button>
         </div>
     </section>
@@ -2382,6 +2401,22 @@
         <div class="footer-item" id="jobsFooterBtn" onclick="toggleJobsPage()">
             <i class="fa-solid fa-rocket footer-icon"></i>
             <span class="footer-label">SPACE</span>
+        </div>
+    </footer>
+
+    <!-- ACCOUNT FEEDS 3-ICON FOOTER (USER / STUDENT / BUSINESS) -->
+    <footer class="fixed-footer account-feed-footer" id="accountFeedFooter" style="display: none;">
+        <div class="footer-item" onclick="if (typeof openMessageFloaterPage === 'function') openMessageFloaterPage();">
+            <i class="fa-solid fa-comments footer-icon"></i>
+            <span class="footer-label">HAI</span>
+        </div>
+        <div class="footer-item active" onclick="if (typeof window.navigateToHomeFromAccountFeed === 'function') { window.navigateToHomeFromAccountFeed(); } else if (typeof filterFeed === 'function') { filterFeed('all', this); }">
+            <i class="fa-solid fa-house footer-icon"></i>
+            <span class="footer-label">HOME</span>
+        </div>
+        <div class="footer-item" onclick="if (typeof openPostCreatorModal === 'function') openPostCreatorModal();">
+            <i class="fa-solid fa-pen-to-square footer-icon"></i>
+            <span class="footer-label">POST</span>
         </div>
     </footer>
 
@@ -2588,11 +2623,26 @@
 
                 <!-- Submit Button -->
                 <div id="publishPostAsWrap" style="position: relative; width: 100%; margin-top: 10px;">
-                    <button type="button" id="submitSocialPostButton" onclick="handlePublishPostAsClick(event)" style="width: 100%; padding: 12px 16px; background: linear-gradient(135deg, #00ff66, #00f0ff); border: none; color: #000; font-weight: 800; border-radius: 6px; cursor: pointer; font-size: 1rem; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                        <span id="submitSocialPostBtnLabel">Publish Post As</span>
-                        <i id="submitSocialPostBtnCaret" class="fa-solid fa-chevron-down" style="font-size: 0.85rem;"></i>
-                    </button>
-                    <div id="publishPostAsDropdown" style="display: none; position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); background: #141720; border: 1px solid rgba(0, 240, 255, 0.5); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.85); z-index: 60; max-height: 220px; overflow-y: auto; flex-direction: column; gap: 4px;"></div>
+                    <div id="schedulePostPickerPanel" style="display: none; margin-bottom: 10px; padding: 10px 12px; background: #111622; border: 1px solid rgba(0, 240, 255, 0.45); border-radius: 8px;">
+                        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                            <span style="color: #00f0ff; font-size: 0.86rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-clock"></i> Schedule Post
+                            </span>
+                            <button type="button" onclick="clearScheduledPostTime()" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); color: #ddd; border-radius: 5px; padding: 2px 8px; font-size: 0.75rem; cursor: pointer;">Clear</button>
+                        </div>
+                        <input type="datetime-local" id="newPostScheduledAt" onchange="syncSchedulePostUI()" oninput="syncSchedulePostUI()" style="width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 6px; border: 1px solid rgba(0, 240, 255, 0.35); background: #0a0d14; color: #fff; font-size: 0.9rem; color-scheme: dark;" />
+                        <div id="schedulePostSummary" style="margin-top: 6px; color: rgba(255,255,255,0.75); font-size: 0.78rem;">Choose date &amp; time to schedule this post.</div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px; width: 100%;">
+                        <button type="button" id="submitSocialPostButton" onclick="handlePublishPostAsClick(event)" style="flex: 1; min-width: 0; padding: 12px 16px; background: linear-gradient(135deg, #00ff66, #00f0ff); border: none; color: #000; font-weight: 800; border-radius: 6px; cursor: pointer; font-size: 1rem; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                            <span id="submitSocialPostBtnLabel">Publish Post As</span>
+                            <i id="submitSocialPostBtnCaret" class="fa-solid fa-chevron-down" style="font-size: 0.85rem;"></i>
+                        </button>
+                        <button type="button" id="schedulePostClockBtn" onclick="toggleSchedulePostPicker()" title="Schedule Post" aria-label="Schedule Post" style="flex: 0 0 46px; width: 46px; height: 46px; border-radius: 8px; border: 1px solid rgba(0, 240, 255, 0.5); background: #0f1724; color: #00f0ff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 1.25rem; transition: all 0.2s ease;">
+                            <i class="fa-solid fa-clock"></i>
+                        </button>
+                    </div>
+                    <div id="publishPostAsDropdown" style="display: none; position: absolute; left: 0; right: 54px; bottom: calc(100% + 6px); background: #141720; border: 1px solid rgba(0, 240, 255, 0.5); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0,0,0,0.85); z-index: 60; max-height: 220px; overflow-y: auto; flex-direction: column; gap: 4px;"></div>
                 </div>
             </div>
 
@@ -2945,11 +2995,6 @@
         <main class="main-container" style="max-width: 100%; margin: 0 auto; padding: 16px 16px 80px;">
             <section class="view-section active">
                 <div class="content-grid" id="all-vacancies-list" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
-                    <div class="item-card" data-title="store helper helper" onclick="openVacancyItemDetails('POST NO.1', 'Product • ₹12,000', 'Eligibility: 10th Pass / Basic Telugu\n\nFull-time store helper needed for shop inventory management and local deliveries.', 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=500&q=80')" style="background: #1e1e24; border-radius: 10px; padding: 12px; border: 1px solid #2e2e38; display: flex; flex-direction: column; position: relative; cursor: pointer;">
-                        <img src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=500&q=80" class="item-card-img" alt="Store Helper" style="width: 100%; height: 130px; object-fit: cover; border-radius: 8px; margin-bottom: 10px;">
-                        <div class="item-title" style="font-weight: bold; font-size: 1rem; color: #fff;">POST NO.1</div>
-                        <div class="item-sub" style="font-size: 0.85rem; color: #25d366; margin-top: 4px; font-weight: 600;">Product • ₹12,000</div>
-                    </div>
                 </div>
             </section>
         </main>
@@ -4548,6 +4593,17 @@
             z-index: 3500;
             padding: 0 10px;
             }
+            .account-feed-footer {
+            justify-content: space-between !important;
+            padding: 0 22px !important;
+            box-sizing: border-box;
+            z-index: 4800 !important;
+            }
+            .account-feed-footer .footer-item {
+            flex: 0 0 auto !important;
+            min-width: 64px;
+            color: #fff;
+            }
             .footer-item {
             display: flex;
             flex-direction: column;
@@ -5555,15 +5611,17 @@
             &lt;button type="button" class="profile-contact-icon-btn" id="wiContactPhoneBtn" data-contact-kind="phone" onclick="handleWorkerContactIconClick('phone', this)" title="Phone" aria-label="Phone"&gt;&lt;i class="fa-solid fa-phone"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn" id="wiContactEmailBtn" data-contact-kind="email" onclick="handleWorkerContactIconClick('email', this)" title="Mail" aria-label="Mail"&gt;&lt;i class="fa-solid fa-envelope"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn" id="wiContactLocationBtn" data-contact-kind="location" onclick="handleWorkerContactIconClick('location', this)" title="Location" aria-label="Location"&gt;&lt;i class="fa-solid fa-location-dot"&gt;&lt;/i&gt;&lt;/button&gt;
+            &lt;button type="button" class="profile-contact-icon-btn account-switcher-trigger" id="workerInfoSwitcherBtn" onclick="window.parent.openAccountSwitcherRow(this, 'creator')" title="Account options" aria-label="Account options"&gt;&lt;i class="fa-solid fa-plus-minus"&gt;&lt;/i&gt;&lt;/button&gt;
+            &lt;span id="workerInfoSupportWrap" style="display:none;align-items:center;"&gt;&lt;button type="button" id="workerInfoSupportBtn" class="follow-btn profile-inline-support-btn" onclick="toggleWorkerSupport(this)" style="padding:0 14px;height:32px;border-radius:2px;font-size:0.78rem;font-weight:800;letter-spacing:0.05em;cursor:pointer;background:rgba(0,240,255,0.06);border:1px solid #00f0ff;color:#00f0ff;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;"&gt;+ SUPPORT&lt;/button&gt;&lt;/span&gt;
             &lt;/div&gt;
             &lt;/div&gt;
             &lt;/div&gt;
             &lt;div class="profile-stats-grid" style="padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.1);"&gt;
+            &lt;div class="stat-item"&gt;&lt;span class="stat-value" data-info-stat="supporters"&gt;0&lt;/span&gt;&lt;span class="stat-label"&gt;Supporters&lt;/span&gt;&lt;/div&gt;
             &lt;div class="stat-item"&gt;&lt;span class="stat-value"&gt;0&lt;/span&gt;&lt;span class="stat-label"&gt;Likes&lt;/span&gt;&lt;/div&gt;
             &lt;div class="stat-item"&gt;&lt;span class="stat-value"&gt;0&lt;/span&gt;&lt;span class="stat-label"&gt;Reposts&lt;/span&gt;&lt;/div&gt;
             &lt;div class="stat-item"&gt;&lt;span class="stat-value"&gt;0&lt;/span&gt;&lt;span class="stat-label"&gt;Comments&lt;/span&gt;&lt;/div&gt;
-            &lt;button type="button" class="stat-item account-switcher-trigger" id="workerInfoSwitcherBtn" onclick="window.parent.openAccountSwitcherRow(this, 'creator')" aria-label="Account options" style="background:transparent;border:0;color:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;"&gt;&lt;i class="fa-solid fa-plus-minus matrix-icon" style="color:#00f0ff;font-size:1.15rem;"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;div class="stat-item" id="workerInfoSupportWrap" style="display:none;align-items:center;justify-content:center;"&gt;&lt;button type="button" id="workerInfoSupportBtn" class="follow-btn" onclick="toggleWorkerSupport(this)" style="padding:6px 14px;border-radius:999px;font-size:0.75rem;font-weight:700;cursor:pointer;background:rgba(0,240,255,0.08);color:#00f0ff;border:1px solid #00f0ff;"&gt;+ SUPPORT&lt;/button&gt;&lt;/div&gt;
+            
             &lt;/div&gt;
             &lt;/div&gt;
             &lt;/div&gt;
@@ -6140,13 +6198,7 @@
             BOTTOM MESSAGE BAR
             ===================================================== --&gt;
 
-            &lt;footer class="fixed-footer"&gt;
-            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('image')"&gt;&lt;i class="fa-solid fa-images footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;Images&lt;/span&gt;&lt;/div&gt;
-            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('video')"&gt;&lt;i class="fa-solid fa-video footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;Videos&lt;/span&gt;&lt;/div&gt;
-            &lt;div class="footer-item active" onclick="navigateFromWorkerFooter('all')"&gt;&lt;i class="fa-solid fa-house footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;HOME&lt;/span&gt;&lt;/div&gt;
-            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('jobs')"&gt;&lt;i class="fa-solid fa-briefcase footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;MENU&lt;/span&gt;&lt;/div&gt;
-            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('space')"&gt;&lt;i class="fa-solid fa-rocket footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;SPACE&lt;/span&gt;&lt;/div&gt;
-            &lt;/footer&gt;
+            
 
             &lt;div class="message-status" id="messageStatus"&gt;&lt;/div&gt;
 
@@ -6256,6 +6308,19 @@
 
             &lt;/div&gt;
 
+            &lt;footer class="fixed-footer" id="workerInfoFooter"&gt;
+            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('image')"&gt;&lt;i class="fa-solid fa-images footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;Images&lt;/span&gt;&lt;/div&gt;
+            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('video')"&gt;&lt;i class="fa-solid fa-video footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;Videos&lt;/span&gt;&lt;/div&gt;
+            &lt;div class="footer-item active" onclick="navigateFromWorkerFooter('all')"&gt;&lt;i class="fa-solid fa-house footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;HOME&lt;/span&gt;&lt;/div&gt;
+            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('jobs')"&gt;&lt;i class="fa-solid fa-briefcase footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;MENU&lt;/span&gt;&lt;/div&gt;
+            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('space')"&gt;&lt;i class="fa-solid fa-rocket footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;SPACE&lt;/span&gt;&lt;/div&gt;
+            &lt;/footer&gt;
+            &lt;footer class="fixed-footer account-feed-footer" id="workerFeedFooter" style="display: none; justify-content: space-between; padding: 0 22px;"&gt;
+            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('hai')"&gt;&lt;i class="fa-solid fa-comments footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;HAI&lt;/span&gt;&lt;/div&gt;
+            &lt;div class="footer-item active" onclick="navigateFromWorkerFooter('all')"&gt;&lt;i class="fa-solid fa-house footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;HOME&lt;/span&gt;&lt;/div&gt;
+            &lt;div class="footer-item" onclick="navigateFromWorkerFooter('post')"&gt;&lt;i class="fa-solid fa-pen-to-square footer-icon"&gt;&lt;/i&gt;&lt;span class="footer-label"&gt;POST&lt;/span&gt;&lt;/div&gt;
+            &lt;/footer&gt;
+
             &lt;div id="workerFeedView" class="worker-user-feed" style="display: none;"&gt;
 
             &lt;!-- WORKER ACTIVITY SECTION --&gt;
@@ -6275,16 +6340,18 @@
 &lt;button type="button" class="profile-contact-icon-btn" id="wfContactPhoneBtn" data-contact-kind="phone" onclick="handleWorkerContactIconClick('phone', this)" title="Phone" aria-label="Phone"&gt;&lt;i class="fa-solid fa-phone"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn" id="wfContactEmailBtn" data-contact-kind="email" onclick="handleWorkerContactIconClick('email', this)" title="Mail" aria-label="Mail"&gt;&lt;i class="fa-solid fa-envelope"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn" id="wfContactLocationBtn" data-contact-kind="location" onclick="handleWorkerContactIconClick('location', this)" title="Location" aria-label="Location"&gt;&lt;i class="fa-solid fa-location-dot"&gt;&lt;/i&gt;&lt;/button&gt;
+            &lt;button type="button" class="profile-contact-icon-btn account-switcher-trigger" onclick="window.parent.openAccountSwitcherRow(this, 'creator')" title="Account options" aria-label="Account options"&gt;&lt;i class="fa-solid fa-plus-minus"&gt;&lt;/i&gt;&lt;/button&gt;
+            &lt;span id="workerSupportWrap" style="display:none;align-items:center;"&gt;&lt;button type="button" id="workerSupportBtn" class="follow-btn profile-inline-support-btn" onclick="toggleWorkerSupport(this)" style="padding:0 14px;height:32px;border-radius:2px;font-size:0.78rem;font-weight:800;letter-spacing:0.05em;cursor:pointer;background:rgba(0,240,255,0.06);border:1px solid #00f0ff;color:#00f0ff;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;"&gt;+ SUPPORT&lt;/button&gt;&lt;/span&gt;
             &lt;/div&gt;
             &lt;/div&gt;
             &lt;/div&gt;
 
             &lt;div class="profile-stats-grid"&gt;
+            &lt;div class="stat-item"&gt;&lt;span class="stat-value" data-info-stat="supporters"&gt;0&lt;/span&gt;&lt;span class="stat-label"&gt;Supporters&lt;/span&gt;&lt;/div&gt;
             &lt;div class="stat-item"&gt;&lt;span class="stat-value"&gt;0&lt;/span&gt;&lt;span class="stat-label"&gt;Likes&lt;/span&gt;&lt;/div&gt;
             &lt;div class="stat-item"&gt;&lt;span class="stat-value"&gt;0&lt;/span&gt;&lt;span class="stat-label"&gt;Reposts&lt;/span&gt;&lt;/div&gt;
             &lt;div class="stat-item"&gt;&lt;span class="stat-value"&gt;0&lt;/span&gt;&lt;span class="stat-label"&gt;Comments&lt;/span&gt;&lt;/div&gt;
-            &lt;button type="button" class="stat-item account-switcher-trigger" onclick="window.parent.openAccountSwitcherRow(this, 'creator')" aria-label="Account options" style="background:transparent;border:0;color:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;"&gt;&lt;i class="fa-solid fa-plus-minus matrix-icon" style="color:#00f0ff;font-size:1.15rem;"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;div class="stat-item" id="workerSupportWrap" style="display:none;align-items:center;justify-content:center;"&gt;&lt;button type="button" id="workerSupportBtn" class="follow-btn" onclick="toggleWorkerSupport(this)" style="padding:6px 12px;border-radius:16px;font-size:0.75rem;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#00ff66,#00f0ff);color:#050508;border:0;"&gt;+ SUPPORT&lt;/button&gt;&lt;/div&gt;
+            
             &lt;/div&gt;
             &lt;/div&gt;
             &lt;/div&gt;
@@ -7517,7 +7584,11 @@
                 } else {
                     p.postMessage('close-worker-profile', '*');
                 }
-                if (target === 'jobs') {
+                if (target === 'hai') {
+                    if (typeof p.openMessageFloaterPage === 'function') p.openMessageFloaterPage();
+                } else if (target === 'post') {
+                    if (typeof p.openPostCreatorModal === 'function') p.openPostCreatorModal();
+                } else if (target === 'jobs') {
                     if (!p.isMarketOpen && typeof p.toggleMarketPage === 'function') p.toggleMarketPage();
                 } else if (target === 'space') {
                     if (!p.isJobsOpen && typeof p.toggleJobsPage === 'function') p.toggleJobsPage();
@@ -7629,6 +7700,44 @@
                 }
             }
 
+            window.syncWorkerFeedFooter = function () {
+                const feedView = document.getElementById('workerFeedView');
+                const infoView = document.getElementById('workerInfoView');
+                const infoFooter = document.getElementById('workerInfoFooter');
+                const feedFooter = document.getElementById('workerFeedFooter');
+                if (!infoFooter &amp;&amp; !feedFooter) return;
+                const isFeedVisible = Boolean(
+                    feedView &amp;&amp;
+                    window.getComputedStyle(feedView).display !== 'none' &amp;&amp;
+                    (!infoView || window.getComputedStyle(infoView).display === 'none')
+                );
+                if (infoFooter) infoFooter.style.setProperty('display', isFeedVisible ? 'none' : 'flex', 'important');
+                if (feedFooter) {
+                    feedFooter.style.setProperty('display', isFeedVisible ? 'flex' : 'none', 'important');
+                    feedFooter.style.setProperty('z-index', '4800', 'important');
+                    feedFooter.style.setProperty('justify-content', 'space-between', 'important');
+                    feedFooter.style.setProperty('padding', '0 22px', 'important');
+                }
+            };
+            (function initWorkerFooterObserver() {
+                const run = () =&gt; { if (typeof window.syncWorkerFeedFooter === 'function') window.syncWorkerFeedFooter(); };
+                const attach = () =&gt; {
+                    run();
+                    const obs = new MutationObserver(run);
+                    ['workerFeedView', 'workerInfoView'].forEach(id =&gt; {
+                        const el = document.getElementById(id);
+                        if (el) obs.observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
+                    });
+                };
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', attach, { once: true });
+                } else {
+                    attach();
+                }
+                setTimeout(run, 150);
+                setTimeout(run, 600);
+            })();
+
             function workerProfileTab(selectedTab) {
             const showFeed = selectedTab.textContent.trim() === 'FEED';
             document.querySelectorAll(".worker-page-category-tab").forEach(tab =&gt; {
@@ -7638,6 +7747,14 @@
             });
             document.getElementById('workerInfoView').style.display = showFeed ? 'none' : 'block';
             document.getElementById('workerFeedView').style.display = showFeed ? 'block' : 'none';
+            if (typeof window.syncWorkerFeedFooter === 'function') {
+                window.syncWorkerFeedFooter();
+            } else {
+                const workerInfoFooter = document.getElementById('workerInfoFooter');
+                const workerFeedFooter = document.getElementById('workerFeedFooter');
+                if (workerInfoFooter) workerInfoFooter.style.display = showFeed ? 'none' : 'flex';
+                if (workerFeedFooter) workerFeedFooter.style.display = showFeed ? 'flex' : 'none';
+            }
             if (showFeed) {
             if (!window.__INFINITY_READONLY_WORKER__ &amp;&amp; typeof window.parent.initializeEditableProfileFeed === 'function') {
                 window.parent.initializeEditableProfileFeed(document.getElementById('workerUserFeed'));
@@ -7917,14 +8034,6 @@
                 <!-- VIEW VACANCIES -->
                 <section id="info-view-vacancies" class="view-section" style="display: none;">
                     <div class="content-grid" id="info-vacancies-list" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
-                        <div class="item-card" data-title="store helper helper" onclick="openAllInfoItemDetails('Store Helper', 'Salary: ₹12,000 / month', 'Eligibility: 10th Pass / Basic Telugu\n\nFull-time store helper needed for shop inventory management and local deliveries.', 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=500&q=80')" style="background: #1e1e24; border-radius: 10px; padding: 12px; border: 1px solid #2e2e38; display: flex; flex-direction: column; position: relative; cursor: pointer;">
-                            <button class="card-edit-btn" onclick="openAllInfoEditCardModal(event, this)" style="position: absolute; top: 18px; right: 18px; background: rgba(0,0,0,0.75); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 5;">
-                                <i class="fa-solid fa-pen-to-square"></i>
-                            </button>
-                            <img src="https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=500&q=80" class="item-card-img" alt="Store Helper" style="width: 100%; height: 130px; object-fit: cover; border-radius: 8px; margin-bottom: 10px;">
-                            <div class="item-title" style="font-weight: bold; font-size: 1rem; color: #fff;">POST NO.1</div>
-                            <div class="item-sub" style="font-size: 0.85rem; color: #25d366; margin-top: 4px; font-weight: 600;">Salary: ₹ / month</div>
-                        </div>
                     </div>
                 </section>
             </main>
@@ -8073,8 +8182,24 @@
     </div>
     <!-- JOIN NETWORK OVERLAY -->
     <div id="joinNetworkOverlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:65px; z-index:905; background:#161717; color:#e9edef; overflow-y:auto;">
-        <div id="jnTopCountBar" style="display:flex; align-items:center; justify-content:flex-end; padding:10px 14px 4px; position:sticky; top:0; z-index:2; background:#161717;">
-            <span id="jnTotalAccountsCount" style="font-size:0.85rem; font-weight:700; color:#25d366; letter-spacing:0.2px;">0 Accounts</span>
+        <div id="jnTopCountBar" style="display:flex; flex-direction:column; gap:6px; padding:10px 10px 6px; position:sticky; top:0; z-index:10; background:#0d0f12; border-bottom:1px solid rgba(255,255,255,0.06);">
+            <div class="header-search-combo" id="joinNetworkSearchCombo" style="width:100%; max-width:100%; margin:0; position:relative;">
+                <i class="fa-solid fa-magnifying-glass header-search-icon"></i>
+                <input type="search" id="joinNetworkSearchInput" name="join_network_search_query" class="header-search-input" placeholder="Search ∞username..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other" oninput="handleJoinNetworkSearch(this.value)" />
+                <button type="button" id="joinNetworkFilterToggle" class="header-dropdown-btn" onclick="toggleJoinNetworkFilterDropdown(event)" title="Filter accounts" aria-label="Filter accounts" style="background: #dc2626 !important; background-color: #dc2626 !important; border: 1px solid #ef4444 !important; color: #ffffff !important;">
+                    <i class="fa-solid fa-chevron-down" style="color: #ffffff;"></i>
+                </button>
+                <div id="joinNetworkFilterDropdown" class="header-filter-dropdown" style="display: none;">
+                    <button type="button" class="header-filter-option active" data-jn-filter="all" onclick="selectJoinNetworkFilterType('all', this)">All</button>
+                    <button type="button" class="header-filter-option" data-jn-filter="personal" onclick="selectJoinNetworkFilterType('personal', this)">Personal</button>
+                    <button type="button" class="header-filter-option" data-jn-filter="student" onclick="selectJoinNetworkFilterType('student', this)">Student</button>
+                    <button type="button" class="header-filter-option" data-jn-filter="business" onclick="selectJoinNetworkFilterType('business', this)">Business</button>
+                    <button type="button" class="header-filter-option" data-jn-filter="creator" onclick="selectJoinNetworkFilterType('creator', this)">Work</button>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:flex-end; padding:0 4px;">
+                <span id="jnTotalAccountsCount" style="font-size:0.85rem; font-weight:700; color:#25d366; letter-spacing:0.2px;">0 Accounts</span>
+            </div>
         </div>
         <div class="jn-chat-list" id="jnChatList"></div>
     </div>
@@ -8255,15 +8380,17 @@
 <button type="button" class="profile-contact-icon-btn" id="apContactPhoneBtn" data-contact-kind="phone" onclick="window.handleProfileContactIconClick('phone', this)" title="Call" aria-label="Call"><i class="fa-solid fa-phone"></i></button>
                             <button type="button" class="profile-contact-icon-btn" id="apContactEmailBtn" data-contact-kind="email" onclick="window.handleProfileContactIconClick('email', this)" title="Mail" aria-label="Mail"><i class="fa-solid fa-envelope"></i></button>
                             <button type="button" class="profile-contact-icon-btn" id="apContactLocationBtn" data-contact-kind="location" onclick="window.handleProfileContactIconClick('location', this)" title="Location" aria-label="Location"><i class="fa-solid fa-location-dot"></i></button>
+                            <button type="button" id="apSupportBtn" class="follow-btn profile-inline-support-btn" onclick="toggleFollow(this)" style="padding:0 14px;height:32px;border-radius:2px;font-size:0.78rem;font-weight:800;letter-spacing:0.05em;cursor:pointer;background:rgba(0,240,255,0.06);border:1px solid #00f0ff;color:#00f0ff;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;">+ SUPPORT</button>
                         </div>
                     </div>
                 </div>
                 <div class="profile-stats-grid">
+                    <div class="stat-item"><span class="stat-value" id="apSupportersCount" data-info-stat="supporters">0</span><span class="stat-label">Supporters</span></div>
                     <div class="stat-item"><span class="stat-value" id="apLikesCount">0</span><span class="stat-label">Likes</span></div>
                     <div class="stat-item"><span class="stat-value" id="apRepostsCount">0</span><span class="stat-label">Reposts</span></div>
                     <div class="stat-item"><span class="stat-value" id="apCommentsCount">0</span><span class="stat-label">Comments</span></div>
-                    <div class="stat-item" style="display:flex;align-items:center;justify-content:center;"><button type="button" id="apSupportBtn" class="follow-btn" onclick="toggleFollow(this)" style="padding:6px 12px;border-radius:16px;font-size:0.75rem;font-weight:700;cursor:pointer;">+ SUPPORT</button></div>
                 </div>
+                
             </div>
             <div class="profile-tabs-header">
                 <button type="button" class="profile-tab-btn active" onclick="filterAuthorProfileTab('all', this)"><i class="fa-solid fa-border-all"></i></button>
