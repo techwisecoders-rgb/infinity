@@ -157,7 +157,9 @@ export async function GET(req: NextRequest) {
     const filtered = combined.filter((u) => {
       if (filter === "personal" && u.account_type !== "personal") return false;
       if (filter === "creator" && u.account_type !== "creator") return false;
+      if (filter === "student" && u.account_type !== "student") return false;
       if (filter === "business" && u.account_type !== "business") return false;
+      if (filter === "government" && u.account_type !== "government") return false;
       if (filter === "has_business" && !u.has_business) return false;
       if (filter === "has_work" && !u.has_work) return false;
       if (filter === "verified" && !u.is_verified) return false;
@@ -207,7 +209,7 @@ export async function POST(req: NextRequest) {
     const rawUsername = String(body.username || "").trim();
     const displayName = String(body.display_name || "").trim();
     const accountTypeRaw = String(body.account_type || "personal").trim();
-    const accountType = ["personal", "creator", "business"].includes(
+    const accountType = ["personal", "student", "creator", "business", "government"].includes(
       accountTypeRaw
     )
       ? accountTypeRaw
