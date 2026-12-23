@@ -211,3 +211,48 @@
   gap: 6px !important;
   text-align: center !important;
 }
+
+/* === GOVERNMENT PORTAL FULL-WIDTH OPTION === */
+.auth-account-option-government {
+  grid-column: 1 / -1;
+  min-height: 50px !important;
+  padding: 10px 16px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  position: relative;
+  border-color: rgba(57, 232, 244, 0.35);
+  background: rgba(12, 24, 38, 0.86);
+}
+.auth-account-option-government.selected {
+  border: 1.5px solid rgba(57, 232, 244, 0.85);
+  background: linear-gradient(90deg, rgba(10, 42, 58, 0.92), rgba(14, 58, 76, 0.82), rgba(10, 42, 58, 0.92));
+  box-shadow: inset 0 0 20px rgba(57, 232, 244, 0.14), 0 0 14px rgba(57, 232, 244, 0.12);
+}
+.auth-account-option-government .auth-account-option-text {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.auth-account-option-government .auth-account-option-text strong {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px !important;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: #f4fbff;
+}
+.auth-account-option-government .auth-account-radio {
+  position: absolute;
+  right: 16px;
+  width: 22px;
+  height: 22px;
+  border-width: 1.5px;
+}
+.auth-field-label-sub {
+  font-size: 0.72em;
+  letter-spacing: 0.6px;
+  color: #d8e4f0;
+  font-weight: 800;
+  text-transform: uppercase;
+}
