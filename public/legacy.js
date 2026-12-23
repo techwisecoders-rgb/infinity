@@ -3456,13 +3456,13 @@
                 if (!sessions[activeType]) sessions[activeType] = activeUserData;
             }
 
-            const roleLabels = { personal: 'User', student: 'Student', creator: 'Work', business: 'Business' };
+            const roleLabels = { personal: 'User', student: 'Student', creator: 'Work', business: 'Business', government: 'Government' };
             const formatUser = (raw) => {
                 const cleaned = String(raw || '').trim().replace(/^(?:♾️|♾|∞|@)+/u, '');
                 return cleaned ? '∞' + cleaned : '';
             };
 
-            const entries = ['personal', 'student', 'creator', 'business']
+            const entries = ['personal', 'student', 'creator', 'business', 'government']
                 .filter(t => sessions[t] && sessions[t].profile)
                 .map(t => {
                     const p = sessions[t].profile;
@@ -3553,7 +3553,7 @@
                     activeType = ud.profile.account_type || 'personal';
                     uid = ud.profile.id || '';
                 } else {
-                    const firstKey = ['personal', 'student', 'creator', 'business'].find(t => sessions[t]?.profile);
+                    const firstKey = ['personal', 'student', 'creator', 'business', 'government'].find(t => sessions[t]?.profile);
                     if (firstKey) {
                         activeType = firstKey;
                         uid = sessions[firstKey].profile.id || '';
@@ -7743,7 +7743,8 @@
                 'User Login': '/login?type=personal',
                 'Student Account': '/login?type=student',
                 'Register Work': '/login?type=creator&register=true',
-                'Register Business': '/login?type=business&register=true'
+                'Register Business': '/login?type=business&register=true',
+                'Government Portal': '/login?type=government'
             };
 
             const destination = routes[actionType];
@@ -9338,6 +9339,9 @@
                 <div class="glow-container btn-container" style="flex: 1; min-height: 80px;" onclick="selectUserMenuOption('Register Business')">
                     <button class="menu-btn">REGISTER YOUR BUSINESS</button>
                 </div>
+                <div class="glow-container btn-container" style="flex: 1; min-height: 80px;" onclick="selectUserMenuOption('Government Portal')">
+                    <button class="menu-btn" style="font-family: Georgia, 'Times New Roman', serif; font-weight: 800; letter-spacing: 0.6px;">GOVERNMENT PORTAL</button>
+                </div>
             `;
         }
     }
@@ -9613,7 +9617,8 @@
             { type: 'personal', label: 'User', icon: 'fa-solid fa-user' },
             { type: 'student', label: 'Student', icon: 'fa-solid fa-graduation-cap' },
             { type: 'creator', label: 'Work', icon: 'fa-solid fa-briefcase' },
-            { type: 'business', label: 'Business', icon: 'fa-solid fa-building' }
+            { type: 'business', label: 'Business', icon: 'fa-solid fa-building' },
+            { type: 'government', label: 'Govt', icon: 'fa-solid fa-landmark' }
         ];
         const otherOptions = allOptions.filter(o => o.type !== currentType);
 
@@ -9623,7 +9628,7 @@
 
         const row = doc.createElement('div');
         row.className = 'account-switcher-dropdown-row';
-        row.style.cssText = 'display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-top:12px; width:100%; box-sizing:border-box;';
+        row.style.cssText = `display:grid; grid-template-columns:repeat(${otherOptions.length + 1}, minmax(0, 1fr)); gap:6px; margin-top:12px; width:100%; box-sizing:border-box;`;
         row.innerHTML = `
             <button type="button" onclick="${parentPrefix}handleAccountSignOutFromRow('${currentType}', this)" style="${signOutStyle}" title="Sign Out">
                 <i class="fa-solid fa-right-from-bracket" style="font-size:1.05rem;"></i>
@@ -9734,7 +9739,7 @@
         const restoreSavedAccountPage = () => {
             try {
                 const savedView = localStorage.getItem('infinityActivePageView');
-                if (savedView === 'personal' || savedView === 'student' || savedView === 'creator' || savedView === 'business') {
+                if (savedView === 'personal' || savedView === 'student' || savedView === 'creator' || savedView === 'business' || savedView === 'government') {
                     openTargetAccountPage(savedView);
                 } else if (savedView === 'company') {
                     try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
@@ -15223,7 +15228,7 @@
                 const avHtml = acc.avatar_url
                     ? `<img src="${escapeHtml(acc.avatar_url)}" alt="" style="width:30px;height:30px;border-radius:50%;object-fit:cover;flex-shrink:0;" />`
                     : `<div style="width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#00f0ff,#ff007f);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.82rem;flex-shrink:0;">${initial}</div>`;
-                const typeLabel = acc.account_type === 'student' ? 'Student' : acc.account_type === 'creator' ? 'Work' : acc.account_type === 'business' ? 'Business' : 'User';
+                const typeLabel = acc.account_type === 'student' ? 'Student' : acc.account_type === 'creator' ? 'Work' : acc.account_type === 'business' ? 'Business' : acc.account_type === 'government' ? 'Government' : 'User';
                 btn.innerHTML = `${avHtml}<div style="flex:1;min-width:0;"><div style="font-size:0.86rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(acc.display_name || acc.raw_username)}</div><div style="font-size:0.75rem;color:#00f0ff;">${escapeHtml(acc.username || ('∞' + acc.raw_username))} · ${escapeHtml(typeLabel)}</div></div>`;
                 btn.onclick = async (e) => {
                     e.preventDefault();
@@ -15502,7 +15507,7 @@
                 const t = String(activeAuthUser.profile.account_type || 'personal').toLowerCase();
                 return {
                     id: String(activeAuthUser.profile.id).trim(),
-                    accountType: ['personal', 'student', 'creator', 'business'].includes(t) ? t : 'personal',
+                    accountType: ['personal', 'student', 'creator', 'business', 'government'].includes(t) ? t : 'personal',
                     username: normalizePlaygroundUsername(activeAuthUser.profile.username || activeAuthUser.username || ''),
                 };
             }
@@ -15511,18 +15516,18 @@
                 const t = String(ud.profile.account_type || 'personal').toLowerCase();
                 return {
                     id: String(ud.profile.id).trim(),
-                    accountType: ['personal', 'student', 'creator', 'business'].includes(t) ? t : 'personal',
+                    accountType: ['personal', 'student', 'creator', 'business', 'government'].includes(t) ? t : 'personal',
                     username: normalizePlaygroundUsername(ud.profile.username || ud.username || ''),
                 };
             }
             const sessions = JSON.parse(localStorage.getItem('infinityAccountSessions') || '{}') || {};
-            for (const key of ['personal', 'student', 'creator', 'business']) {
+            for (const key of ['personal', 'student', 'creator', 'business', 'government']) {
                 const sess = sessions[key];
                 if (sess && sess.profile && sess.profile.id) {
                     const t = String(sess.profile.account_type || key).toLowerCase();
                     return {
                         id: String(sess.profile.id).trim(),
-                        accountType: ['personal', 'student', 'creator', 'business'].includes(t) ? t : 'personal',
+                        accountType: ['personal', 'student', 'creator', 'business', 'government'].includes(t) ? t : 'personal',
                         username: normalizePlaygroundUsername(sess.profile.username || sess.username || ''),
                     };
                 }
