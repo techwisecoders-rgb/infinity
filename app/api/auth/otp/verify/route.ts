@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
+import { ensureGovernmentAccountTypeSchema } from "@/lib/supabase/ensure-government-account-type";
 import { ensureStudentSchema } from "@/lib/supabase/ensure-student-schema";
 import { ensureUsersProfileSchema } from "@/lib/supabase/ensure-users-profile-schema";
 import { ensureUserNetwork } from "@/lib/supabase/ensure-user-network";
@@ -29,7 +30,8 @@ import {
 const verifyOtpSchema = z.object({
   email: z.string().email("Invalid email address").transform((value) => value.trim().toLowerCase()),
   otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
-  account_type: z.enum(["personal", "student", "creator", "business"]).default("personal"),
+  account_type: z.enum(["personal", "student", "creator", "business", "government"]).default("personal"),
+  government_designation: z.string().trim().max(120).optional(),
   mode: z.enum(["login", "register"]).default("login"),
   display_name: z.string().trim().min(2).max(80).optional(),
   username: z
@@ -55,11 +57,12 @@ export async function POST(request: Request) {
       );
     }
 
-    const { email, otp, account_type, mode, display_name, username, password } = parsed.data;
+    const { email, otp, account_type, mode, display_name, username, password, government_designation } = parsed.data;
     // Schema self-healing runs in the background so a slow/unreachable DB
     // can never stall OTP verification (migrations 063-068 already applied these).
     background(async () => {
       if (account_type === "student") await ensureStudentAccountTypeSchema();
+      if (account_type === "government") await ensureGovernmentAccountTypeSchema();
       await ensureAccountEmailUniquenessSchema();
     });
 
@@ -497,6 +500,7 @@ export async function POST(request: Request) {
       if (!existingProfile.display_name) profileUpdates.display_name = requestedDisplayName || emailName;
       if (!existingProfile.email) profileUpdates.email = email;
       if (isNewAccountWithTriggerDefault) profileUpdates.account_type = account_type;
+      if (account_type === "government" && government_designation) profileUpdates.government_designation = government_designation;
 
       if (Object.keys(profileUpdates).length > 1) {
         const { error: updateError } = await adminClient
@@ -532,6 +536,7 @@ export async function POST(request: Request) {
         display_name: requestedDisplayName || emailName,
         account_type,
         email,
+        ...(account_type === "government" && government_designation ? { government_designation } : {}),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       });
