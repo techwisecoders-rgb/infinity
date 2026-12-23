@@ -9,13 +9,14 @@ import {
   Building2,
   Check,
   GraduationCap,
+  Landmark,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
 import { AuthForm } from "@/components/auth/AuthForm";
 import "./login.css";
 
-type AccountType = "personal" | "student" | "creator" | "business";
+type AccountType = "personal" | "student" | "creator" | "business" | "government";
 
 const accountOptions: Array<{
   value: AccountType;
@@ -27,6 +28,7 @@ const accountOptions: Array<{
   { value: "student", label: "Student", description: "", icon: GraduationCap },
   { value: "creator", label: "Work", description: "", icon: BriefcaseBusiness },
   { value: "business", label: "Business", description: "", icon: Building2 },
+  { value: "government", label: "GOVERNMENT PORTAL", description: "", icon: Landmark },
 ];
 
 function safeRedirectPath(value: string | null) {
@@ -42,7 +44,7 @@ interface LoginSuccessData {
 }
 
 function accountTypeFromParam(value: string | null): AccountType {
-  return value === "student" || value === "creator" || value === "business" ? value : "personal";
+  return value === "student" || value === "creator" || value === "business" || value === "government" ? value : "personal";
 }
 
 function LoginPageContent() {
@@ -95,6 +97,7 @@ function LoginPageContent() {
       data?.profile?.account_type === "student" ||
       data?.profile?.account_type === "creator" ||
       data?.profile?.account_type === "business" ||
+      data?.profile?.account_type === "government" ||
       data?.profile?.account_type === "personal"
         ? data.profile.account_type
         : accountType;
@@ -182,11 +185,11 @@ function LoginPageContent() {
                       setAccountType(option.value);
                       updateQuery(option.value, showRegister);
                     }}
-                    className={`auth-account-option${selected ? " selected" : ""}`}
+                    className={`auth-account-option${option.value === "government" ? " auth-account-option-government" : ""}${selected ? " selected" : ""}`}
                   >
-                    <Icon size={19} strokeWidth={1.8} />
-                    <span className="auth-account-option-text"><strong>{option.label}</strong><small>{option.description}</small></span>
-                    <span className="auth-account-radio">{selected && <Check size={11} />}</span>
+                    {option.value !== "government" && <Icon size={19} strokeWidth={1.8} />}
+                    <span className="auth-account-option-text"><strong>{option.label}</strong>{option.description ? <small>{option.description}</small> : null}</span>
+                    <span className="auth-account-radio">{selected && <Check size={option.value === "government" ? 13 : 11} />}</span>
                   </button>
                 );
               })}
