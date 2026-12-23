@@ -3668,6 +3668,7 @@
         window.handlePublishPostAsClick = handlePublishPostAsClick;
 
         function openPostCreatorModal() {
+            if (typeof window.clearScheduledPostTime === 'function') window.clearScheduledPostTime();
             window.populatePostAuthorSelector();
             editingSocialPostCard = null;
             newPostUploadedImageUrls = [];
@@ -4555,6 +4556,7 @@
         })();
 
         function closePostCreatorModal() {
+            if (typeof window.clearScheduledPostTime === 'function') window.clearScheduledPostTime();
             newPostUploadedImageUrls = [];
             newPostImageUploadInProgress = false;
             const imgFile = document.getElementById('newPostImageFile');
@@ -5149,6 +5151,92 @@
         }
 
         // Build and Insert New Social Post Card Dynamically
+        
+        // ── SCHEDULE POST CLOCK & PICKER ──
+        function formatLocalDateTimeInput(dateObj) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return (
+                dateObj.getFullYear() + '-' +
+                pad(dateObj.getMonth() + 1) + '-' +
+                pad(dateObj.getDate()) + 'T' +
+                pad(dateObj.getHours()) + ':' +
+                pad(dateObj.getMinutes())
+            );
+        }
+
+        window.syncSchedulePostUI = function () {
+            const input = document.getElementById('newPostScheduledAt');
+            const summary = document.getElementById('schedulePostSummary');
+            const label = document.getElementById('submitSocialPostBtnLabel');
+            const clockBtn = document.getElementById('schedulePostClockBtn');
+            const raw = input ? String(input.value || '').trim() : '';
+
+            if (raw) {
+                const dt = new Date(raw);
+                const valid = Number.isFinite(dt.getTime()) && dt.getTime() > Date.now();
+                if (label && !editingSocialPostCard) label.textContent = 'Schedule Post As';
+                if (clockBtn) {
+                    clockBtn.style.background = 'rgba(0, 240, 255, 0.2)';
+                    clockBtn.style.borderColor = '#00f0ff';
+                    clockBtn.style.boxShadow = '0 0 12px rgba(0, 240, 255, 0.45)';
+                }
+                if (summary) {
+                    if (Number.isFinite(dt.getTime())) {
+                        const formatted = dt.toLocaleString(undefined, {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit'
+                        });
+                        summary.style.color = valid ? '#00ff9d' : '#ff6b6b';
+                        summary.textContent = valid
+                            ? ('Scheduled for ' + formatted)
+                            : 'Please choose a future date and time.';
+                    } else {
+                        summary.style.color = '#ff6b6b';
+                        summary.textContent = 'Invalid date/time.';
+                    }
+                }
+            } else {
+                if (label && !editingSocialPostCard) label.textContent = 'Publish Post As';
+                if (clockBtn) {
+                    clockBtn.style.background = '#0f1724';
+                    clockBtn.style.borderColor = 'rgba(0, 240, 255, 0.5)';
+                    clockBtn.style.boxShadow = 'none';
+                }
+                if (summary) {
+                    summary.style.color = 'rgba(255,255,255,0.75)';
+                    summary.textContent = 'Choose date & time to schedule this post.';
+                }
+            }
+        };
+
+        window.toggleSchedulePostPicker = function () {
+            const panel = document.getElementById('schedulePostPickerPanel');
+            const input = document.getElementById('newPostScheduledAt');
+            if (!panel || !input) return;
+            const willShow = panel.style.display === 'none' || !panel.style.display;
+            panel.style.display = willShow ? 'block' : 'none';
+            const now = new Date();
+            now.setSeconds(0, 0);
+            input.min = formatLocalDateTimeInput(now);
+            if (willShow && !input.value) {
+                const defaultTime = new Date(now.getTime() + 60 * 60 * 1000);
+                defaultTime.setMinutes(Math.ceil(defaultTime.getMinutes() / 5) * 5, 0, 0);
+                input.value = formatLocalDateTimeInput(defaultTime);
+            }
+            window.syncSchedulePostUI();
+        };
+
+        window.clearScheduledPostTime = function () {
+            const panel = document.getElementById('schedulePostPickerPanel');
+            const input = document.getElementById('newPostScheduledAt');
+            if (input) input.value = '';
+            if (panel) panel.style.display = 'none';
+            window.syncSchedulePostUI();
+        };
+
         function submitNewSocialPost(chosenAvatarTag) {
             if (newPostImageUploadInProgress) return;
             if (!window.requireInfinityAuthForPost()) return;
@@ -5157,6 +5245,19 @@
                     void handlePublishPostAsClick();
                 }
                 return;
+            }
+            let scheduledPostIso = null;
+            if (!editingSocialPostCard) {
+                const _schedInput = document.getElementById('newPostScheduledAt');
+                const _schedRaw = _schedInput ? String(_schedInput.value || '').trim() : '';
+                if (_schedRaw) {
+                    const _schedDate = new Date(_schedRaw);
+                    if (!Number.isFinite(_schedDate.getTime()) || _schedDate.getTime() <= Date.now()) {
+                        alert('Please select a future date and time to schedule your post.');
+                        return;
+                    }
+                    scheduledPostIso = _schedDate.toISOString();
+                }
             }
             const type = document.getElementById('newPostType').value;
             const authorSelect = document.getElementById('newPostAuthorSelect');
@@ -5421,9 +5522,13 @@
                             }
                         }
                     }
-                    feedContainer.prepend(newCard);
-                    if (typeof window.syncOptimisticPostToProfileFeeds === 'function') {
-                        window.syncOptimisticPostToProfileFeeds(newCard);
+                    if (scheduledPostIso) {
+                        newCard.dataset.scheduledAt = scheduledPostIso;
+                    } else {
+                        feedContainer.prepend(newCard);
+                        if (typeof window.syncOptimisticPostToProfileFeeds === 'function') {
+                            window.syncOptimisticPostToProfileFeeds(newCard);
+                        }
                     }
 
                     if (isCatalogPostType) {
@@ -5481,6 +5586,14 @@
                 });
 
                 void Promise.all(savePromises).then(() => {
+                    if (scheduledPostIso) {
+                        const _sdt = new Date(scheduledPostIso);
+                        const _sLabel = Number.isFinite(_sdt.getTime())
+                            ? _sdt.toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+                            : scheduledPostIso;
+                        alert('Post scheduled for ' + _sLabel);
+                        return;
+                    }
                     if (typeof window.renderDbFeedInto === 'function') {
                         void window.renderDbFeedInto('visitorFeed', 'mine');
                         void window.renderDbFeedInto('userFeed', 'mine');
@@ -6895,6 +7008,7 @@
                 workerProfileFrame.srcdoc = workerProfileSource;
             }
             document.getElementById('workerProfileOverlay').style.display = 'block';
+            try { if (workerProfileFrame.contentWindow && typeof workerProfileFrame.contentWindow.syncWorkerFeedFooter === 'function') workerProfileFrame.contentWindow.syncWorkerFeedFooter(); } catch {}
             try { localStorage.setItem('infinityActivePageView', 'creator'); } catch {}
         }
 
@@ -7065,6 +7179,7 @@
                             content: contentText || '',
                             media_url: mediaUrl || null,
                             visibility: 'public',
+                            scheduled_at: card.dataset.scheduledAt || undefined,
                             avatar_tag: card.dataset.avatarTag || undefined,
                             author_id: card.dataset.authorId || undefined,
                             product_initial_price: card.dataset.productInitialPrice ? Number(card.dataset.productInitialPrice) : undefined,
@@ -9480,15 +9595,20 @@
     window.applyLoggedOutState = applyLoggedOutState;
 
     window.openAccountSwitcherRow = function (triggerEl, forcedType) {
-        const grid = triggerEl?.closest('.profile-stats-grid');
-        if (!grid) return;
-        const doc = grid.ownerDocument || document;
-        const currentType = detectAccountTypeForElement(grid, forcedType);
+        const host = triggerEl?.closest('.profile-info-section, #spInfoMainPage, #workerInfoView, #workerFeedView') || triggerEl?.parentElement;
+        if (!host) return;
+        const doc = host.ownerDocument || document;
+        const statsGrid = host.querySelector('.profile-stats-grid');
 
-        if (!grid.dataset.originalStatsHtml) {
-            grid.dataset.originalStatsHtml = grid.innerHTML;
+        // Toggle closed if already open
+        const existingRow = host.querySelector('.account-switcher-dropdown-row');
+        if (existingRow) {
+            existingRow.remove();
+            triggerEl?.classList.remove('active');
+            return;
         }
 
+        const currentType = detectAccountTypeForElement(statsGrid || host, forcedType);
         const allOptions = [
             { type: 'personal', label: 'User', icon: 'fa-solid fa-user' },
             { type: 'student', label: 'Student', icon: 'fa-solid fa-graduation-cap' },
@@ -9498,25 +9618,32 @@
         const otherOptions = allOptions.filter(o => o.type !== currentType);
 
         const parentPrefix = doc !== document ? 'window.parent.' : '';
-        const btnStyle = 'background:rgba(0,240,255,0.08); border:1px solid rgba(0,240,255,0.35); border-radius:10px; padding:8px 4px; color:#fff; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font-size:0.72rem; font-weight:700; text-transform:uppercase;';
-        const signOutStyle = 'background:rgba(244,63,94,0.12); border:1px solid rgba(244,63,94,0.45); border-radius:10px; padding:8px 4px; color:#fda4af; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font-size:0.72rem; font-weight:700; text-transform:uppercase;';
-        const closeStyle = 'background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.25); border-radius:10px; padding:8px 4px; color:#fff; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font-size:0.72rem; font-weight:700;';
+        const btnStyle = 'background:rgba(0,240,255,0.06); border:1px solid rgba(0,240,255,0.35); border-radius:10px; padding:10px 4px; color:#fff; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.3px;';
+        const signOutStyle = 'background:rgba(244,63,94,0.12); border:1px solid rgba(244,63,94,0.45); border-radius:10px; padding:10px 4px; color:#fda4af; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.3px;';
 
-        grid.innerHTML = `
+        const row = doc.createElement('div');
+        row.className = 'account-switcher-dropdown-row';
+        row.style.cssText = 'display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-top:12px; width:100%; box-sizing:border-box;';
+        row.innerHTML = `
             <button type="button" onclick="${parentPrefix}handleAccountSignOutFromRow('${currentType}', this)" style="${signOutStyle}" title="Sign Out">
-                <i class="fa-solid fa-right-from-bracket" style="font-size:1rem;"></i>
+                <i class="fa-solid fa-right-from-bracket" style="font-size:1.05rem;"></i>
                 <span>Sign Out</span>
             </button>
             ${otherOptions.map(opt => `
             <button type="button" onclick="${parentPrefix}handleAccountSwitchOrSignIn('${opt.type}', this)" style="${btnStyle}" title="Sign in as ${opt.label}">
-                <i class="${opt.icon}" style="font-size:1rem; color:#00f0ff;"></i>
+                <i class="${opt.icon}" style="font-size:1.05rem; color:#00f0ff;"></i>
                 <span>${opt.label}</span>
             </button>`).join('')}
-            <button type="button" onclick="${parentPrefix}closeAccountSwitcherRow(this)" style="${closeStyle}" aria-label="Close" title="Close">
-                <i class="fa-solid fa-xmark" style="font-size:1.05rem;"></i>
-            </button>
         `;
+
+        if (statsGrid && statsGrid.parentElement) {
+            statsGrid.parentElement.insertBefore(row, statsGrid);
+        } else {
+            host.appendChild(row);
+        }
+        triggerEl?.classList.add('active');
     };
+
 
     window.openMyProfileFromMenu = function () {
         if (typeof closeUserMenuOverlay === 'function') closeUserMenuOverlay();
@@ -12023,6 +12150,94 @@
             if (overlay) overlay.style.display = 'none';
         };
 
+        
+        // ── JOIN NETWORK SEARCH BAR & FILTER ──
+        let joinNetworkSearchQuery = '';
+        let joinNetworkFilterType = 'all';
+
+        window.applyJoinNetworkFilters = function () {
+            const listEl = document.getElementById('jnChatList');
+            const countEl = document.getElementById('jnTotalAccountsCount');
+            if (!listEl) return;
+
+            const q = String(joinNetworkSearchQuery || '')
+                .replace(/^(?:♾️|♾|∞|@)+/u, '')
+                .trim()
+                .toLowerCase();
+            const fType = String(joinNetworkFilterType || 'all').toLowerCase();
+
+            const items = Array.from(listEl.querySelectorAll('.jn-chat-item'));
+            let visibleCount = 0;
+
+            items.forEach(item => {
+                const name = String(item.dataset.jnName || '').toLowerCase();
+                const handle = String(item.dataset.jnHandle || '').toLowerCase();
+                const accType = String(item.dataset.jnAccountType || 'personal').toLowerCase();
+
+                const matchesType =
+                    fType === 'all' ||
+                    accType === fType ||
+                    (fType === 'creator' && (accType === 'worker' || accType === 'work' || accType === 'creator')) ||
+                    (fType === 'personal' && (accType === 'user' || accType === 'personal' || accType === 'general'));
+
+                const matchesQuery = !q || name.includes(q) || handle.includes(q);
+                const show = matchesType && matchesQuery;
+                item.style.display = show ? '' : 'none';
+                if (show) visibleCount += 1;
+            });
+
+            let emptyEl = document.getElementById('jnSearchEmptyState');
+            if (items.length > 0 && visibleCount === 0) {
+                if (!emptyEl) {
+                    emptyEl = document.createElement('div');
+                    emptyEl.id = 'jnSearchEmptyState';
+                    emptyEl.className = 'jn-empty-state';
+                    emptyEl.textContent = 'No matching accounts.';
+                    listEl.appendChild(emptyEl);
+                }
+                emptyEl.style.display = '';
+            } else if (emptyEl) {
+                emptyEl.style.display = 'none';
+            }
+
+            if (countEl && items.length > 0) {
+                const isFiltered = Boolean(q || fType !== 'all');
+                countEl.textContent = isFiltered
+                    ? (visibleCount + ' / ' + items.length + ' Accounts')
+                    : (items.length + ' Accounts');
+            }
+        };
+
+        window.handleJoinNetworkSearch = function (val) {
+            joinNetworkSearchQuery = String(val || '');
+            window.applyJoinNetworkFilters();
+        };
+
+        window.toggleJoinNetworkFilterDropdown = function (ev) {
+            if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+            const dd = document.getElementById('joinNetworkFilterDropdown');
+            if (!dd) return;
+            dd.style.display = (dd.style.display === 'none' || !dd.style.display) ? 'flex' : 'none';
+        };
+
+        window.selectJoinNetworkFilterType = function (type, btn) {
+            joinNetworkFilterType = String(type || 'all').toLowerCase();
+            document.querySelectorAll('#joinNetworkFilterDropdown .header-filter-option').forEach(opt => {
+                opt.classList.toggle('active', opt === btn);
+            });
+            const dd = document.getElementById('joinNetworkFilterDropdown');
+            if (dd) dd.style.display = 'none';
+            window.applyJoinNetworkFilters();
+        };
+
+        document.addEventListener('click', function (ev) {
+            const dd = document.getElementById('joinNetworkFilterDropdown');
+            if (!dd || dd.style.display === 'none') return;
+            if (!ev.target || !ev.target.closest || !ev.target.closest('#joinNetworkSearchCombo')) {
+                dd.style.display = 'none';
+            }
+        });
+
         window.openJoinNetworkPage = async function () {
             const overlay = document.getElementById('joinNetworkOverlay');
             const listEl = document.getElementById('jnChatList');
@@ -12036,6 +12251,15 @@
             const _jnCntInit = document.getElementById('jnTotalAccountsCount');
             if (_jnCntInit) _jnCntInit.textContent = '...';
             listEl.innerHTML = '<div class="jn-empty-state">Loading networks...</div>';
+            joinNetworkSearchQuery = '';
+            joinNetworkFilterType = 'all';
+            const _jnSearchEl = document.getElementById('joinNetworkSearchInput');
+            if (_jnSearchEl) _jnSearchEl.value = '';
+            const _jnDd = document.getElementById('joinNetworkFilterDropdown');
+            if (_jnDd) {
+                _jnDd.style.display = 'none';
+                _jnDd.querySelectorAll('.header-filter-option').forEach(opt => opt.classList.toggle('active', opt.dataset.jnFilter === 'all'));
+            }
 
             const activeIdentity = getActiveAccountIdentity();
             let networks = [];
@@ -12087,6 +12311,11 @@
             networks.forEach(network => {
                 const item = document.createElement('div');
                 item.className = 'jn-chat-item';
+                const _jnRawName = String(network.name || String(network.description || '').replace(/^Official channel for\s+/i, '').trim() || network.username || 'Network').trim();
+                const _jnRawHandle = String(network.username || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
+                item.dataset.jnName = _jnRawName;
+                item.dataset.jnHandle = _jnRawHandle;
+                item.dataset.jnAccountType = String(network.account_type || 'personal').toLowerCase();
                 item.addEventListener('click', () => {
                     window.openNetworkChatPage(network, { fromJoinNetwork: true });
                 });
@@ -16240,4 +16469,140 @@
                 }
             }
         } catch {}
+    };
+
+    
+    // ── ACCOUNT FEEDS 3-ICON FOOTER SYNC (ALL ACCOUNTS: OWNER + VIEWING OTHERS; INFO PAGES UNTOUCHED) ──
+    window.syncAccountFeedFooter = function () {
+        const accountFooter = document.getElementById('accountFeedFooter');
+        const mainFooter = document.querySelector('.fixed-footer:not(#accountFeedFooter)');
+        if (!accountFooter) return;
+
+        const isShown = (el) => {
+            if (!el) return false;
+            const cs = window.getComputedStyle(el);
+            return cs.display !== 'none' && cs.visibility !== 'hidden';
+        };
+
+        const userPage = document.getElementById('userProfilePage');
+        const userFeed = document.getElementById('userFeedSection');
+        const infoHub = document.getElementById('allInfoHubOverlay');
+        const studentPage = document.getElementById('studentProfilePage');
+        const studentFeed = document.getElementById('spFeedSection');
+        const authorOverlay = document.getElementById('authorProfileOverlay');
+        const authorFeed = document.getElementById('apFeedSection');
+        const visitorFeed = document.getElementById('visitorFeedPage');
+
+        const isInfoHubOpen = isShown(infoHub);
+        const isUserFeedInsideInfoHub = Boolean(isInfoHubOpen && userFeed && infoHub.contains(userFeed) && isShown(userFeed));
+        const showAccountFeedFooter = isInfoHubOpen
+            ? isUserFeedInsideInfoHub
+            : (
+                (isShown(userPage) && isShown(userFeed)) ||
+                (isShown(studentPage) && isShown(studentFeed)) ||
+                (isShown(authorOverlay) && isShown(authorFeed)) ||
+                isShown(visitorFeed)
+            );
+
+        const pinnedCard = document.getElementById('homePinnedWelcomeCard');
+        if (pinnedCard) {
+            const anyAccountOrOverlayOpen =
+                isShown(userPage) ||
+                isShown(infoHub) ||
+                isShown(studentPage) ||
+                isShown(authorOverlay) ||
+                isShown(visitorFeed) ||
+                isShown(document.getElementById('workerProfileOverlay')) ||
+                isShown(document.getElementById('marketMatrixPage')) ||
+                isShown(document.getElementById('jobsMatrixPage')) ||
+                isShown(document.getElementById('homeJobsHubPage'));
+            pinnedCard.style.setProperty('display', anyAccountOrOverlayOpen ? 'none' : 'flex', 'important');
+        }
+
+        if (showAccountFeedFooter) {
+            accountFooter.style.setProperty('display', 'flex', 'important');
+            accountFooter.style.setProperty('z-index', '4800', 'important');
+            accountFooter.style.setProperty('justify-content', 'space-between', 'important');
+            accountFooter.style.setProperty('padding', '0 22px', 'important');
+            if (mainFooter) mainFooter.style.setProperty('display', 'none', 'important');
+        } else {
+            accountFooter.style.setProperty('display', 'none', 'important');
+            const userInfo = document.getElementById('userInfoSection');
+            const isBusinessInfoOpen = (isShown(userPage) && isShown(userInfo)) || isInfoHubOpen;
+            if (isBusinessInfoOpen) {
+                // Keep Business INFO's own Home | Staff | Products | Services | Vacancies footer visible
+                if (mainFooter) mainFooter.style.setProperty('display', 'none', 'important');
+            } else if (mainFooter && !document.body.classList.contains('viewing-other-profile')) {
+                mainFooter.style.removeProperty('display');
+            }
+        }
+    };
+
+    (function initAccountFeedFooterObserver() {
+        let scheduled = false;
+        const scheduleSync = () => {
+            if (scheduled) return;
+            scheduled = true;
+            requestAnimationFrame(() => {
+                scheduled = false;
+                if (typeof window.syncAccountFeedFooter === 'function') {
+                    window.syncAccountFeedFooter();
+                }
+            });
+        };
+        const idsToWatch = [
+            'userProfilePage',
+            'userFeedSection',
+            'userInfoSection',
+            'allInfoHubOverlay',
+            'studentProfilePage',
+            'spFeedSection',
+            'spInfoSection',
+            'authorProfileOverlay',
+            'apFeedSection',
+            'apInfoSection',
+            'visitorFeedPage',
+            'socialMediaPage',
+            'workerProfileOverlay'
+        ];
+        const attach = () => {
+            scheduleSync();
+            const obs = new MutationObserver(scheduleSync);
+            if (document.body) {
+                obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+            }
+            idsToWatch.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) obs.observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
+            });
+            // Watch DOM moves of #userFeedSection inside #allInfoHubOverlay .main-container
+            const hubMain = document.querySelector('#allInfoHubOverlay .main-container');
+            if (hubMain) obs.observe(hubMain, { childList: true });
+        };
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', attach, { once: true });
+        } else {
+            attach();
+        }
+        window.addEventListener('load', scheduleSync, { once: true });
+    })();
+
+    window.navigateToHomeFromAccountFeed = function () {
+        if (typeof closeAllAppOverlaysForFooter === 'function') {
+            closeAllAppOverlaysForFooter();
+        }
+        ['userProfilePage', 'studentProfilePage', 'visitorFeedPage', 'marketMatrixPage', 'jobsMatrixPage', 'workerProfileOverlay', 'authorProfileOverlay', 'allInfoHubOverlay'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+        });
+        document.body.classList.remove('viewing-other-profile');
+        const mainHeader = document.getElementById('mainHeader');
+        if (mainHeader) mainHeader.classList.remove('hidden');
+        const socialPage = document.getElementById('socialMediaPage');
+        if (socialPage) socialPage.style.display = 'flex';
+        if (typeof filterFeed === 'function') {
+            const homeBtn = document.querySelector('.fixed-footer:not(#accountFeedFooter) .footer-item:nth-child(3)');
+            filterFeed('all', homeBtn || null);
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
