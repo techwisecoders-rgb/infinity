@@ -4,7 +4,7 @@ import { FormEvent, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { INFINITY_USERNAME_PREFIX, isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
 
-type AccountType = "personal" | "student" | "creator" | "business";
+type AccountType = "personal" | "student" | "creator" | "business" | "government";
 type FormMode = "login" | "register";
 
 /** Payload returned by /api/auth/otp/verify on success. */
@@ -75,13 +75,14 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
+  const [governmentDesignation, setGovernmentDesignation] = useState("");
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState<"details" | "otp">("details");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const isRegister = mode === "register";
-  const accountLabel = accountType === "personal" ? "user" : accountType === "student" ? "student" : accountType === "creator" ? "work" : "business";
+  const accountLabel = accountType === "personal" ? "user" : accountType === "student" ? "student" : accountType === "creator" ? "work" : accountType === "government" ? "government" : "business";
   const nameLabel = accountType === "business" ? "Business name" : "Your full name";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -102,6 +103,10 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
         setError(`Username must be ${INFINITY_USERNAME_PREFIX} followed by 3–30 letters, numbers, or underscores.`);
         return;
       }
+      if (accountType === "government" && governmentDesignation.trim().length < 2) {
+        setError("Enter your government designation.");
+        return;
+      }
       if (password.length < 8) {
         setError("Password must be at least 8 characters.");
         return;
@@ -118,7 +123,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
         email: normalizedEmail,
         password,
         account_type: accountType,
-        ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername } : {}),
+        ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername, ...(accountType === "government" && governmentDesignation.trim() ? { government_designation: governmentDesignation.trim() } : {}) } : {}),
       });
 
       if (!response.ok || !result.success) {
@@ -162,6 +167,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
               display_name: displayName.trim(),
               username: formattedUsername,
               password,
+              ...(accountType === "government" && governmentDesignation.trim() ? { government_designation: governmentDesignation.trim() } : {}),
             }
           : {}),
       });
@@ -298,7 +304,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
               />
             </div>
             <div className="auth-field">
-              <label htmlFor="auth-username">Username</label>
+              <label htmlFor="auth-username">{accountType === "government" ? <>Username / <span className="auth-field-label-sub">GOVT. ID</span></> : "Username"}</label>
               <div className="auth-input-with-prefix">
                 <span aria-hidden="true">{INFINITY_USERNAME_PREFIX}</span>
                 <input
@@ -315,6 +321,21 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
               </div>
               <span className="auth-field-hint">Saved as {INFINITY_USERNAME_PREFIX}{username || "idl link"} · 3–30 letters, numbers and underscores</span>
             </div>
+            {accountType === "government" && (
+              <div className="auth-field">
+                <label htmlFor="auth-government-designation" style={{ textTransform: "uppercase", letterSpacing: "0.4px", fontSize: "12px" }}>Government Designation</label>
+                <input
+                  id="auth-government-designation"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  value={governmentDesignation}
+                  onChange={(event) => setGovernmentDesignation(event.target.value)}
+                  placeholder="e.g. District Collector / Officer"
+                />
+              </div>
+            )}
           </>
         )}
 
