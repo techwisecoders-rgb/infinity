@@ -83,7 +83,7 @@ export async function GET(request: Request) {
       (existingProfile?.account_type as string | null | undefined) ||
       (data.user.user_metadata?.account_type as string | undefined) ||
       "personal";
-    const validTypes = ["personal", "student", "creator", "business"];
+    const validTypes = ["personal", "student", "creator", "business", "government"];
     const target =
       next && next !== "/"
         ? next
