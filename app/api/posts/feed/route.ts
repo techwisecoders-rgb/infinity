@@ -126,6 +126,7 @@ export async function GET(request: Request) {
         ${productCols}
         ${serviceCols}
         created_at,
+        scheduled_at,
         author:profiles!posts_author_id_fkey(${authorCols})
       `)
       .is("deleted_at", null)
@@ -351,7 +352,14 @@ export async function GET(request: Request) {
     }
   }
 
-  const repostIds = Array.from(new Set((posts || []).map((p: any) => p.reposted_post_id).filter(Boolean)));
+  const _nowMs = Date.now();
+  const visiblePosts = (posts || []).filter((p: any) => {
+    if (!p?.scheduled_at) return true;
+    const schedMs = Date.parse(String(p.scheduled_at));
+    return !Number.isFinite(schedMs) || schedMs <= _nowMs;
+  });
+
+  const repostIds = Array.from(new Set(visiblePosts.map((p: any) => p.reposted_post_id).filter(Boolean)));
   const repostMap = new Map<string, any>();
   if (repostIds.length > 0) {
     const { data: origPosts } = await admin
@@ -411,7 +419,7 @@ export async function GET(request: Request) {
   const allAuthorIds = Array.from(
     new Set(
       [
-        ...(posts || []).map((p: any) => p?.author?.id),
+        ...visiblePosts.map((p: any) => p?.author?.id),
         ...Array.from(repostMap.values()).map((rp: any) => rp?.author?.id),
       ]
         .filter(Boolean)
@@ -484,7 +492,7 @@ export async function GET(request: Request) {
     }
   }
 
-  const enriched = (posts || []).map((p: any) => ({
+  const enriched = visiblePosts.map((p: any) => ({
     ...p,
     comment_count: hasLiveCommentCounts ? (commentCountMap.get(String(p.id)) ?? 0) : Number(p.comment_count || 0),
     repost_count: hasLiveRepostCounts ? (repostUsersByPost.get(String(p.id))?.size ?? 0) : Number(p.repost_count || 0),
