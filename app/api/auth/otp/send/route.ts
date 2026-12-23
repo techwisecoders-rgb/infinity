@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureStudentAccountTypeSchema } from "@/lib/supabase/ensure-student-account-type";
+import { ensureGovernmentAccountTypeSchema } from "@/lib/supabase/ensure-government-account-type";
 import { ensureStudentSchema } from "@/lib/supabase/ensure-student-schema";
 import { ensureAccountEmailUniquenessSchema } from "@/lib/supabase/ensure-account-email-uniqueness";
 import { findProfileByEmailAndType, findProfilesByEmail, getAccountTypeLabel } from "@/lib/auth/account-lookup";
@@ -13,9 +14,10 @@ import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-lim
 
 const sendOtpSchema = z.object({
   email: z.string().email("Enter a valid email address.").transform((value) => value.trim().toLowerCase()),
-  account_type: z.enum(["personal", "student", "creator", "business"]).default("personal"),
+  account_type: z.enum(["personal", "student", "creator", "business", "government"]).default("personal"),
   mode: z.enum(["login", "register"]).default("login"),
   display_name: z.string().trim().min(2).max(80).optional(),
+  government_designation: z.string().trim().max(120).optional(),
   username: z
     .string()
     .trim()
@@ -45,6 +47,9 @@ export async function POST(request: Request) {
       if (account_type === "student") {
         await ensureStudentAccountTypeSchema();
         await withTimeout(ensureStudentSchema(), 8000, false);
+      }
+      if (account_type === "government") {
+        await ensureGovernmentAccountTypeSchema();
       }
       await ensureAccountEmailUniquenessSchema();
     });
