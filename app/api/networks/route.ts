@@ -34,7 +34,7 @@ function normalizeNetworkUsername(value: unknown): string {
 
 function normalizeAccountType(value: unknown): string {
   const v = String(value ?? "").trim().toLowerCase();
-  return ["personal", "student", "creator", "business", "government"].includes(v) ? v : "";
+  return ["personal", "student", "creator", "business", "government", "company"].includes(v) ? v : "";
 }
 
 export async function GET(request: Request) {
@@ -209,7 +209,10 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json({ success: true, data: enriched });
+    const filtered = accountTypeFilter
+      ? enriched.filter((n: any) => String(n.account_type || "").trim().toLowerCase() === accountTypeFilter)
+      : enriched;
+    return NextResponse.json({ success: true, data: filtered });
   }
 
   if (authError || !user) {
