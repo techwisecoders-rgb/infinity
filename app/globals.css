@@ -5412,3 +5412,13 @@ body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:n
     color: #8c8c94;
     box-sizing: border-box;
 }
+
+/* === DEFAULT YELLOW COVER & WHITE PROFILE PIC FOR BUSINESS ACCOUNTS === */
+#userInfoSection .business-profile-img-container {
+  background: #f5d538 !important;
+  min-height: 170px;
+}
+#userInfoSection .profile-feed-avatar-wrap,
+#userFeedSection .profile-feed-avatar-wrap {
+  background: #ffffff !important;
+}
