@@ -15,7 +15,7 @@ import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-lim
 const sendOtpSchema = z.object({
   email: z.string().email("Enter a valid email address.").transform((value) => value.trim().toLowerCase()),
   account_type: z.enum(["personal", "student", "creator", "business", "government"]).default("personal"),
-  mode: z.enum(["login", "register"]).default("login"),
+  mode: z.enum(["login", "register", "reset"]).default("login"),
   display_name: z.string().trim().min(2).max(80).optional(),
   government_designation: z.string().trim().max(120).optional(),
   username: z
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
       let expiresInSeconds = 600;
       let otpSent = true;
       try {
-        const res = await sendEmailOtp(email, mode);
+        const res = await sendEmailOtp(email, mode === "register" ? "register" : "login");
         expiresInSeconds = res.expiresInSeconds;
       } catch (smtpErr) {
         otpSent = false;
@@ -172,7 +172,7 @@ export async function POST(request: Request) {
     if (error) {
       console.error("Supabase OTP send error:", error.message);
       const normalizedMessage = error.message.toLowerCase();
-      const isMissingLoginAccount = mode === "login" && (
+      const isMissingLoginAccount = (mode === "login" || mode === "reset") && (
         normalizedMessage.includes("user not found") ||
         normalizedMessage.includes("no user") ||
         normalizedMessage.includes("not registered")
