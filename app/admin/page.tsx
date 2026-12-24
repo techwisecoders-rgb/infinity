@@ -1145,6 +1145,8 @@ export default function AdminDashboardPage() {
                           <option value="creator">creator</option>
                           <option value="business">business</option>
                           <option value="government">government</option>
+                  <option value="company">company</option>
+                          <option value="company">company</option>
                         </select>
                       </div>
 
