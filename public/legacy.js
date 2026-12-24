@@ -9414,7 +9414,11 @@
             ? 'Work'
             : profile.account_type === 'business'
                 ? 'Business'
-                : 'User';
+                : profile.account_type === 'student'
+                    ? 'Student'
+                    : profile.account_type === 'government'
+                        ? 'Government'
+                        : 'User';
 
         // Replace the generic cyan user silhouette icon with the logged-in user's profile badge/avatar
         document.querySelectorAll('.header-profile-trigger').forEach(trigger => {
@@ -9522,7 +9526,13 @@
         if (targetType === 'creator') {
             if (typeof openWorkerProfilePage === 'function') openWorkerProfilePage();
         } else if (targetType === 'student') {
-            if (typeof window.openStudentProfilePage === 'function') window.openStudentProfilePage();
+            if (typeof window.openStudentProfilePage === 'function') {
+                window.openStudentProfilePage();
+            } else {
+                setTimeout(() => {
+                    if (typeof window.openStudentProfilePage === 'function') window.openStudentProfilePage();
+                }, 0);
+            }
         } else if (targetType === 'business') {
             if (sm) sm.style.display = 'flex';
             if (typeof toggleUserPage === 'function') {
@@ -9553,6 +9563,7 @@
             try {
                 localStorage.setItem('userData', JSON.stringify(sessions[targetType]));
                 localStorage.setItem('infinityActiveAccountType', targetType);
+                localStorage.setItem('infinityActivePageView', targetType);
             } catch {}
             applyLoggedInState(sessions[targetType]);
             openTargetAccountPage(targetType);
@@ -9575,6 +9586,7 @@
             try {
                 localStorage.setItem('userData', JSON.stringify(sessions[prevType]));
                 localStorage.setItem('infinityActiveAccountType', prevType);
+                localStorage.setItem('infinityActivePageView', prevType);
             } catch {}
             applyLoggedInState(sessions[prevType]);
             openTargetAccountPage(prevType);
@@ -9732,21 +9744,60 @@
         } catch {}
 
         let isFreshLogin = false;
+        let freshLoginType = '';
+        let openedFreshProfile = false;
         try {
             const params = new URLSearchParams(window.location.search);
             isFreshLogin = params.get('openProfile') === '1';
+            const rawType = params.get('accountType') || '';
+            if (['personal', 'student', 'creator', 'business', 'government'].includes(rawType)) {
+                freshLoginType = rawType;
+            }
         } catch {}
+
+        const openFreshProfilePage = (type) => {
+            const targetType = ['personal', 'student', 'creator', 'business', 'government'].includes(type)
+                ? type
+                : (freshLoginType || 'personal');
+            try { localStorage.setItem('infinityActivePageView', targetType); } catch {}
+            if (typeof openTargetAccountPage === 'function') {
+                openTargetAccountPage(targetType);
+            } else if (typeof window.openMyProfileFromMenu === 'function') {
+                window.openMyProfileFromMenu();
+            }
+            openedFreshProfile = true;
+        };
+
+        const isAccountView = (v) =>
+            v === 'personal' || v === 'student' || v === 'creator' || v === 'business' || v === 'government';
 
         const restoreSavedAccountPage = () => {
             try {
-                const savedView = localStorage.getItem('infinityActivePageView');
-                if (savedView === 'personal' || savedView === 'student' || savedView === 'creator' || savedView === 'business' || savedView === 'government') {
+                const savedView = localStorage.getItem('infinityActivePageView') || '';
+                if (isAccountView(savedView)) {
                     openTargetAccountPage(savedView);
-                } else if (savedView === 'company') {
-                    try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
+                    return true;
                 }
             } catch {}
+            return false;
         };
+
+        // Immediately reopen the saved/fresh account page from localStorage before
+        // the network call completes so reloading never flashes the Home page.
+        if (cachedUser && cachedUser.profile) {
+            const cachedType = cachedUser.profile.account_type || freshLoginType || 'personal';
+            if (isFreshLogin) {
+                openFreshProfilePage(freshLoginType || cachedType);
+            } else {
+                let savedView = '';
+                try { savedView = localStorage.getItem('infinityActivePageView') || ''; } catch {}
+                if (isAccountView(savedView)) {
+                    openFreshProfilePage(savedView);
+                } else if (!savedView) {
+                    openFreshProfilePage(cachedType);
+                }
+            }
+        }
 
         try {
             const res = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
@@ -9754,40 +9805,39 @@
                 const json = await res.json();
                 if (json && json.success && json.data && json.data.profile) {
                     const serverType = json.data.profile.account_type || 'personal';
-                    const sameAccount = Boolean(
-                        cachedUser &&
-                        cachedUser.profile &&
-                        cachedUser.profile.id === json.data.profile.id &&
-                        (cachedUser.profile.account_type || 'personal') === serverType
-                    );
 
-                    if (isFreshLogin || !cachedUser || !cachedUser.profile || sameAccount) {
-                        try {
-                            localStorage.setItem('userData', JSON.stringify(json.data));
-                            localStorage.setItem('infinityActiveAccountType', serverType);
-                        } catch {}
-                        applyLoggedInState(json.data);
-                    } else {
-                        const sessions = getAccountSessions();
-                        if (sessions[serverType]) {
-                            sessions[serverType] = json.data;
-                            saveAccountSessions(sessions);
-                        }
-                    }
+                    // Keep local state aligned with the live database session from /api/auth/me
+                    // so the active account persists consistently across the whole website
+                    // until the user explicitly signs out or switches accounts.
+                    try {
+                        localStorage.setItem('userData', JSON.stringify(json.data));
+                        localStorage.setItem('infinityActiveAccountType', serverType);
+                    } catch {}
+                    applyLoggedInState(json.data);
 
                     if (isFreshLogin) {
                         try {
                             const params = new URLSearchParams(window.location.search);
                             params.delete('openProfile');
+                            params.delete('accountType');
                             const cleanQuery = params.toString();
                             const cleanUrl = window.location.pathname + (cleanQuery ? '?' + cleanQuery : '') + window.location.hash;
                             window.history.replaceState(window.history.state || {}, '', cleanUrl);
                         } catch {}
-                        if (typeof window.openMyProfileFromMenu === 'function') {
-                            window.openMyProfileFromMenu();
+                        if (!openedFreshProfile || serverType !== (freshLoginType || serverType)) {
+                            openFreshProfilePage(serverType);
+                        } else {
+                            try { localStorage.setItem('infinityActivePageView', serverType); } catch {}
                         }
                     } else {
-                        try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
+                        let savedView = '';
+                        try { savedView = localStorage.getItem('infinityActivePageView') || ''; } catch {}
+                        if (savedView !== 'home') {
+                            try { localStorage.setItem('infinityActivePageView', serverType); } catch {}
+                            if (!openedFreshProfile || savedView !== serverType) {
+                                openTargetAccountPage(serverType);
+                            }
+                        }
                     }
                     return;
                 }
@@ -9802,14 +9852,21 @@
             }
         } catch (err) {
             console.warn('Could not sync auth profile:', err);
-            try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
+            if (isFreshLogin && !openedFreshProfile) {
+                openFreshProfilePage(freshLoginType || (cachedUser && cachedUser.profile && cachedUser.profile.account_type) || 'personal');
+            } else if (!isFreshLogin && !openedFreshProfile) {
+                restoreSavedAccountPage();
+            }
         }
     }
 
+    // Defer until the rest of legacy.js has finished executing so every account
+    // page opener (including window.openStudentProfilePage defined further down)
+    // is registered before syncAuthProfile runs.
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', syncAuthProfile);
+        document.addEventListener('DOMContentLoaded', () => setTimeout(syncAuthProfile, 0));
     } else {
-        syncAuthProfile();
+        setTimeout(syncAuthProfile, 0);
     }
 })();
 
