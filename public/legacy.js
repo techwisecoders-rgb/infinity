@@ -9342,6 +9342,7 @@
                 <div class="glow-container btn-container" style="flex: 1; min-height: 80px;" onclick="selectUserMenuOption('Government Portal')">
                     <button class="menu-btn" style="font-family: Georgia, 'Times New Roman', serif; font-weight: 800; letter-spacing: 0.6px;">GOVERNMENT PORTAL</button>
                 </div>
+                <button type="button" onclick="window.location.assign('/company-seeds')" aria-label="Company Seeds" title="Company Seeds" style="position: fixed; left: 10px; bottom: 10px; width: 32px; height: 32px; border-radius: 50%; background: #ffe600; color: #05070f; border: none; font-family: Arial, sans-serif; font-size: 19px; font-weight: 900; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 6010; box-shadow: 0 2px 10px rgba(255, 230, 0, 0.35);">i</button>
             `;
         }
     }
