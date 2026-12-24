@@ -21,7 +21,7 @@ function normalizeHandle(raw: unknown): string {
 
 function normalizeAccountType(raw: unknown): string {
   const v = String(raw ?? "").trim().toLowerCase();
-  return ["personal", "student", "creator", "business", "government"].includes(v) ? v : "personal";
+  return ["personal", "student", "creator", "business", "government", "company"].includes(v) ? v : "personal";
 }
 
 export async function ensureUserNetwork(admin: SupabaseClient, profile: NetworkProfileInput) {
