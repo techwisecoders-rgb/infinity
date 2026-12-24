@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-export type AccountType = "personal" | "student" | "creator" | "business" | "government";
+export type AccountType = "personal" | "student" | "creator" | "business" | "government" | "company";
 
 export interface ProfileRecord {
   id: string;
@@ -24,6 +24,8 @@ export function getAccountTypeLabel(accountType: string): string {
       return "Business";
     case "government":
       return "Government";
+    case "company":
+      return "Company";
     default:
       return accountType;
   }
