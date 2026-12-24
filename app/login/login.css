@@ -256,3 +256,55 @@
   font-weight: 800;
   text-transform: uppercase;
 }
+
+/* === FORGOT PASSWORD === */
+.auth-forgot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+.auth-forgot-button {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 0.18s;
+}
+.auth-forgot-button:hover {
+  color: var(--auth-cyan);
+  text-decoration: underline;
+}
+.auth-forgot-heading {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+.auth-forgot-back {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--auth-cyan);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.auth-forgot-back:hover {
+  color: #ffffff;
+  text-decoration: underline;
+}
+.auth-recreate-label {
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  font-size: 12px;
+}
