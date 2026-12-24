@@ -83,8 +83,18 @@ function LoginPageContent() {
       delete safeData.refresh_token;
       localStorage.setItem("userData", JSON.stringify(safeData));
       if (data?.profile?.account_type) {
-        localStorage.setItem("infinityActiveAccountType", data.profile.account_type);
-        localStorage.setItem("infinityActivePageView", data.profile.account_type);
+        const typeKey = data.profile.account_type;
+        localStorage.setItem("infinityActiveAccountType", typeKey);
+        localStorage.setItem("infinityActivePageView", typeKey);
+        try {
+          const sessions = JSON.parse(localStorage.getItem("infinityAccountSessions") || "{}") || {};
+          sessions[typeKey] = safeData;
+          localStorage.setItem("infinityAccountSessions", JSON.stringify(sessions));
+          const stack = JSON.parse(localStorage.getItem("infinityAccountStack") || "[]");
+          const nextStack = Array.isArray(stack) ? stack.filter((t: string) => t !== typeKey) : [];
+          nextStack.push(typeKey);
+          localStorage.setItem("infinityAccountStack", JSON.stringify(nextStack));
+        } catch {}
       }
     } catch (storageError) {
       console.warn("Could not cache the signed-in user in this browser.", storageError);
