@@ -50,10 +50,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const verified = await verifyEmailOtp(ALLOWED_EMAIL, otp);
-    if (!verified) {
+    const verified = await verifyEmailOtp(ALLOWED_EMAIL, otp, "login");
+    if (!verified.valid) {
       return NextResponse.json(
-        { success: false, error: { code: "INVALID_OTP", message: "Invalid or expired 6-digit verification code. Please try again." } },
+        { success: false, error: { code: "INVALID_OTP", message: verified.message || "Invalid or expired 6-digit verification code. Please try again." } },
         { status: 401 },
       );
     }
