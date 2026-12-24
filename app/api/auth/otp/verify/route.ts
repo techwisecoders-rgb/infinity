@@ -32,7 +32,7 @@ const verifyOtpSchema = z.object({
   otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
   account_type: z.enum(["personal", "student", "creator", "business", "government"]).default("personal"),
   government_designation: z.string().trim().max(120).optional(),
-  mode: z.enum(["login", "register"]).default("login"),
+  mode: z.enum(["login", "register", "reset"]).default("login"),
   display_name: z.string().trim().min(2).max(80).optional(),
   username: z
     .string()
@@ -73,6 +73,13 @@ export async function POST(request: Request) {
       );
     }
 
+    if (mode === "reset" && !password) {
+      return NextResponse.json(
+        { success: false, error: { code: "PASSWORD_REQUIRED", message: "Enter your new password (at least 8 characters)." } },
+        { status: 400 },
+      );
+    }
+
     const supabase = await createClient();
     const adminClient = createAdminClient();
 
@@ -103,7 +110,7 @@ export async function POST(request: Request) {
     let targetAuthEmail = email;
 
     if (isSmtpConfigured()) {
-      const otpCheck = await verifyEmailOtp(email, otp, mode);
+      const otpCheck = await verifyEmailOtp(email, otp, mode === "register" ? "register" : "login");
       if (!otpCheck.valid) {
         return NextResponse.json(
           { success: false, error: { code: "INVALID_OTP", message: otpCheck.message || "Invalid or expired 6-digit verification code." } },
@@ -226,6 +233,32 @@ export async function POST(request: Request) {
           );
         }
         targetAuthEmail = authUserRes.user.email;
+
+        // IMPORTANT: On password reset, update Supabase Auth password and bcrypt hash
+        // BEFORE minting the magiclink session below. Calling admin.updateUserById({ password })
+        // after verifyOtp can revoke/invalidate the freshly issued session, causing /api/auth/me
+        // to return 401 on the very next page load or refresh.
+        if (mode === "reset" && password) {
+          const { error: authUpdateError } = await adminClient.auth.admin.updateUserById(matchedProfile.id, {
+            password,
+          });
+          if (authUpdateError) {
+            console.error("Reset password auth update error:", authUpdateError.message);
+            return NextResponse.json(
+              { success: false, error: { code: "PASSWORD_RESET_FAILED", message: "Could not update your password. Please try again." } },
+              { status: 500 },
+            );
+          }
+
+          const { error: credError } = await saveUserPasswordHash(adminClient, matchedProfile.id, password);
+          if (credError) {
+            console.error("Reset password bcrypt save error:", credError);
+            return NextResponse.json(
+              { success: false, error: { code: "CREDENTIAL_SAVE_FAILED", message: "Could not save your new encrypted password. Please try again." } },
+              { status: 503 },
+            );
+          }
+        }
       }
 
       // Issue a real cookie-backed Supabase session without sending a Supabase email.
@@ -371,8 +404,32 @@ export async function POST(request: Request) {
           );
         }
 
-        if (matchedProfile.id !== authData.user.id) {
+        if (mode === "reset" && password) {
           await supabase.auth.signOut();
+          const { error: authUpdateError } = await adminClient.auth.admin.updateUserById(matchedProfile.id, {
+            password,
+          });
+          if (authUpdateError) {
+            console.error("Reset password auth update error:", authUpdateError.message);
+            return NextResponse.json(
+              { success: false, error: { code: "PASSWORD_RESET_FAILED", message: "Could not update your password. Please try again." } },
+              { status: 500 },
+            );
+          }
+          const { error: credError } = await saveUserPasswordHash(adminClient, matchedProfile.id, password);
+          if (credError) {
+            console.error("Reset password bcrypt save error:", credError);
+            return NextResponse.json(
+              { success: false, error: { code: "CREDENTIAL_SAVE_FAILED", message: "Could not save your new encrypted password. Please try again." } },
+              { status: 503 },
+            );
+          }
+        }
+
+        if (matchedProfile.id !== authData.user.id || (mode === "reset" && password)) {
+          if (!(mode === "reset" && password)) {
+            await supabase.auth.signOut();
+          }
           const { data: targetAuthUser } = await adminClient.auth.admin.getUserById(matchedProfile.id);
           const targetEmail = targetAuthUser?.user?.email;
           if (!targetEmail) {
@@ -412,6 +469,7 @@ export async function POST(request: Request) {
     }
 
     // On registration, persist the bcrypt password hash in user_credentials via pgcrypto.
+    // (For mode === "reset", password and bcrypt hash are already saved before session creation.)
     if (mode === "register" && password) {
       const { error: credError } = await saveUserPasswordHash(adminClient, user.id, password);
       if (credError) {
@@ -674,7 +732,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: mode === "register" ? "Account created successfully" : "Login successful",
+      message: mode === "register" ? "Account created successfully" : mode === "reset" ? "Password reset successful" : "Login successful",
       data: {
         user: {
           id: user.id,
