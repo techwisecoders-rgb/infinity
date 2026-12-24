@@ -5,7 +5,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
 import { verifyEmailOtp } from "@/lib/auth/otp-mailer";
 import { checkRateLimit, getClientIp, rateLimitedResponse } from "@/lib/rate-limit";
-import { toClientSession } from "@/lib/client-session";
 
 const ALLOWED_EMAIL = "universalcompanyteam@gmail.com";
 
@@ -50,10 +49,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const verified = await verifyEmailOtp(ALLOWED_EMAIL, otp, "login");
-    if (!verified.valid) {
+    const otpCheck = await verifyEmailOtp(ALLOWED_EMAIL, otp, "login");
+    if (!otpCheck.valid) {
       return NextResponse.json(
-        { success: false, error: { code: "INVALID_OTP", message: verified.message || "Invalid or expired 6-digit verification code. Please try again." } },
+        { success: false, error: { code: "INVALID_OTP", message: otpCheck.message || "Invalid or expired 6-digit verification code. Please try again." } },
         { status: 401 },
       );
     }
@@ -120,7 +119,14 @@ export async function POST(request: Request) {
       message: "Signed in successfully.",
       data: {
         profile,
-        session: toClientSession(sessionData.session),
+        session: sessionData.session
+          ? {
+              expires_at: sessionData.session.expires_at,
+              expires_in: sessionData.session.expires_in,
+              token_type: sessionData.session.token_type,
+              user: sessionData.session.user,
+            }
+          : null,
       },
     });
   } catch (err) {
