@@ -753,6 +753,30 @@ export default function CompanyPage() {
               padding: "0 44px",
             }}
           >
+            <button
+              type="button"
+              onClick={() => window.location.assign("/company-networks")}
+              aria-label="Company Networks"
+              title="Company Networks"
+              style={{
+                position: "absolute",
+                left: "10px",
+                top: "50%",
+                transform: "translateY(-50%)",
+                background: "transparent",
+                border: "none",
+                padding: "2px",
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: "1.55rem",
+                lineHeight: 1,
+                filter: "drop-shadow(0 0 6px rgba(255, 214, 70, 0.55))",
+              }}
+            >
+              <span aria-hidden="true">💫</span>
+            </button>
             <h2
               style={{
                 fontFamily: "Aldrich, 'Orbitron', sans-serif",
