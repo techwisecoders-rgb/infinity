@@ -77,11 +77,14 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
   const [username, setUsername] = useState("");
   const [governmentDesignation, setGovernmentDesignation] = useState("");
   const [otp, setOtp] = useState("");
+  const [forgotPassword, setForgotPassword] = useState(false);
   const [step, setStep] = useState<"details" | "otp">("details");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const isRegister = mode === "register";
+  const isForgot = !isRegister && forgotPassword;
+  const effectiveMode: "login" | "register" | "reset" = isRegister ? "register" : isForgot ? "reset" : "login";
   const accountLabel = accountType === "personal" ? "user" : accountType === "student" ? "student" : accountType === "creator" ? "work" : accountType === "government" ? "government" : "business";
   const nameLabel = accountType === "business" ? "Business name" : "Your full name";
 
@@ -107,6 +110,9 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
         setError("Enter your government designation.");
         return;
       }
+    }
+
+    if (isRegister || isForgot) {
       if (password.length < 8) {
         setError("Password must be at least 8 characters.");
         return;
@@ -119,15 +125,23 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
 
     setLoading(true);
     try {
-      const { response, result } = await authJsonPost(isRegister ? "/api/auth/password/register" : "/api/auth/password/login", {
+      const endpoint = isRegister
+        ? "/api/auth/password/register"
+        : isForgot
+          ? "/api/auth/password/forgot"
+          : "/api/auth/password/login";
+      const { response, result } = await authJsonPost(endpoint, {
         email: normalizedEmail,
-        password,
         account_type: accountType,
+        ...(!isForgot ? { password } : {}),
         ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername, ...(accountType === "government" && governmentDesignation.trim() ? { government_designation: governmentDesignation.trim() } : {}) } : {}),
       });
 
       if (!response.ok || !result.success) {
-        throw new Error(result.error?.message || (isRegister ? "Could not create your account." : "Could not sign in."));
+        throw new Error(
+          result.error?.message ||
+            (isRegister ? "Could not create your account." : isForgot ? "Could not start password reset." : "Could not sign in."),
+        );
       }
 
       setEmail(normalizedEmail);
@@ -161,7 +175,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
         email: normalizedEmail,
         otp: normalizedOtp,
         account_type: accountType,
-        mode,
+        mode: effectiveMode,
         ...(isRegister
           ? {
               display_name: displayName.trim(),
@@ -169,7 +183,9 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
               password,
               ...(accountType === "government" && governmentDesignation.trim() ? { government_designation: governmentDesignation.trim() } : {}),
             }
-          : {}),
+          : isForgot
+            ? { password }
+            : {}),
       });
 
       if (!response.ok || !result.success || !result.data) {
@@ -194,7 +210,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
       const { response, result } = await authJsonPost("/api/auth/otp/resend", {
         email: normalizedEmail,
         account_type: accountType,
-        mode,
+        mode: effectiveMode,
         ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername } : {}),
       });
       if (!response.ok || !result.success) {
@@ -214,7 +230,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
         <div className="auth-form-heading">
           <span className="auth-step-label">STEP 02 · 6-DIGIT OTP VERIFICATION</span>
           <h3>Check your inbox</h3>
-          <p>Enter the 6-digit code we sent to <strong>{email}</strong> to {isRegister ? "finish creating your account" : "complete sign in"}.</p>
+          <p>Enter the 6-digit code we sent to <strong>{email}</strong> to {isRegister ? "finish creating your account" : isForgot ? "reset your password and sign in" : "complete sign in"}.</p>
         </div>
 
         {error && <div role="alert" className="auth-alert auth-alert-error">{error}</div>}
@@ -240,7 +256,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
           </div>
 
           <button type="submit" disabled={loading || otp.length !== 6} className="auth-primary-button">
-            <span>{loading ? "Verifying…" : isRegister ? "Verify 6-digit OTP & create account" : "Verify 6-digit OTP & sign in"}</span>
+            <span>{loading ? "Verifying…" : isRegister ? "Verify 6-digit OTP & create account" : isForgot ? "Verify 6-digit OTP & reset password" : "Verify 6-digit OTP & sign in"}</span>
             <span className="auth-button-arrow" aria-hidden="true">↗</span>
           </button>
         </form>
@@ -352,19 +368,40 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
           />
         </div>
 
+        {isForgot && (
+          <div className="auth-forgot-row">
+            <span className="auth-forgot-heading">FORGOT PASSWORD:</span>
+            <button
+              type="button"
+              className="auth-forgot-back"
+              onClick={() => {
+                setForgotPassword(false);
+                setPassword("");
+                setConfirmPassword("");
+                setError("");
+                setMessage("");
+              }}
+            >
+              Back to sign in
+            </button>
+          </div>
+        )}
+
         <div className="auth-field">
-          <label htmlFor="auth-password">Password</label>
+          <label htmlFor="auth-password" className={isForgot ? "auth-recreate-label" : undefined}>
+            {isForgot ? "RE-CREATE PASSWORD" : "Password"}
+          </label>
           <div style={{ display: "flex", alignItems: "center", position: "relative", width: "100%" }}>
             <input
               id="auth-password"
               type={showPassword ? "text" : "password"}
-              autoComplete={isRegister ? "new-password" : "current-password"}
+              autoComplete={isRegister || isForgot ? "new-password" : "current-password"}
               required
-              minLength={isRegister ? 8 : 1}
+              minLength={isRegister || isForgot ? 8 : 1}
               maxLength={72}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder={isRegister ? "Create a password (8+ characters)" : "Enter your password"}
+              placeholder={isRegister || isForgot ? "Create a password (8+ characters)" : "Enter your password"}
               style={{ width: "100%", paddingRight: "42px" }}
             />
             <button
@@ -387,10 +424,28 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
-          {isRegister && <span className="auth-field-hint">Use at least 8 characters.</span>}
+          {(isRegister || isForgot) && <span className="auth-field-hint">Use at least 8 characters.</span>}
         </div>
 
-        {isRegister && (
+        {!isRegister && !isForgot && (
+          <div className="auth-forgot-row">
+            <button
+              type="button"
+              className="auth-forgot-button"
+              onClick={() => {
+                setForgotPassword(true);
+                setPassword("");
+                setConfirmPassword("");
+                setError("");
+                setMessage("");
+              }}
+            >
+              FORGOT PASSWORD:
+            </button>
+          </div>
+        )}
+
+        {(isRegister || isForgot) && (
           <div className="auth-field">
             <label htmlFor="auth-confirm-password">Confirm password</label>
             <div style={{ display: "flex", alignItems: "center", position: "relative", width: "100%" }}>
@@ -430,14 +485,20 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
         )}
 
         <button type="submit" disabled={loading} className="auth-primary-button">
-          <span>{loading ? "Sending 6-digit OTP…" : isRegister ? "Continue & send 6-digit OTP" : "Verify password & send 6-digit OTP"}</span>
+          <span>{loading ? "Sending 6-digit OTP…" : isRegister || isForgot ? "Continue & send 6-digit OTP" : "Verify password & send 6-digit OTP"}</span>
           <span className="auth-button-arrow" aria-hidden="true">↗</span>
         </button>
       </form>
 
       <div className="auth-security-note">
         <span className="auth-security-icon" aria-hidden="true">✦</span>
-        <span>{isRegister ? "Passwords are encrypted with bcrypt and verified with a 6-digit email OTP." : "Two-step protection: password check plus a 6-digit email OTP."}</span>
+        <span>
+          {isRegister
+            ? "Passwords are encrypted with bcrypt and verified with a 6-digit email OTP."
+            : isForgot
+              ? "We’ll verify your new password with a 6-digit email OTP."
+              : "Two-step protection: password check plus a 6-digit email OTP."}
+        </span>
       </div>
     </div>
   );
