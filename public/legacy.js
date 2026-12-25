@@ -16669,3 +16669,117 @@
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
+
+
+// Copy/share clean Infinity profile link from contact icon row
+window.copyInfinityProfileLink = async function (btnEl) {
+    try {
+        var doc = (btnEl && btnEl.ownerDocument) || document;
+        var scope = btnEl && btnEl.closest
+            ? (btnEl.closest('#userInfoSection, #userFeedSection, #spInfoMainPage, #apFeedSection, .profile-header-info, .profile-card-info, .worker-profile-info, .profile-info-section, .profile-details, [data-readonly="true"]') || doc)
+            : doc;
+        var handleEl = scope.querySelector ? scope.querySelector('.profile-handle') : null;
+        if (!handleEl && btnEl && btnEl.parentElement) {
+            var p = btnEl.parentElement;
+            for (var i = 0; i < 4 && p && !handleEl; i++) {
+                handleEl = p.querySelector ? p.querySelector('.profile-handle') : null;
+                p = p.parentElement;
+            }
+        }
+        if (!handleEl) {
+            handleEl = doc.getElementById('display-prof-username')
+                || doc.getElementById('spHandle')
+                || doc.getElementById('workerInfoHandle')
+                || doc.getElementById('workerFeedHandle')
+                || doc.getElementById('apAuthorHandle');
+        }
+        var raw = (handleEl && handleEl.textContent) ? handleEl.textContent.trim() : '';
+        var clean = raw.replace(/^[∞@\s]+/, '').replace(/\s+/g, '');
+        if (!clean || clean === 'username' || clean === 'student' || clean === 'worker') {
+            var savedUser = '';
+            try {
+                savedUser = (window.currentUser && window.currentUser.username)
+                    || (window.sessionUser && window.sessionUser.username)
+                    || '';
+            } catch (_) {}
+            if (savedUser) {
+                clean = String(savedUser).trim().replace(/^[∞@\s]+/, '').replace(/\s+/g, '');
+            }
+        }
+        if (!clean) {
+            if (window.showToast) window.showToast('Profile link not ready yet');
+            return;
+        }
+        var url = window.location.origin + '/' + encodeURIComponent(clean);
+
+        var showFeedback = function (msg) {
+            try {
+                var icon = btnEl && btnEl.querySelector ? btnEl.querySelector('i') : null;
+                if (icon) {
+                    var prev = icon.className;
+                    icon.className = 'fa-solid fa-check';
+                    btnEl.style.color = '#00ff9d';
+                    btnEl.style.borderColor = '#00ff9d';
+                    setTimeout(function () {
+                        icon.className = prev;
+                        btnEl.style.color = '';
+                        btnEl.style.borderColor = '';
+                    }, 1600);
+                }
+            } catch (_) {}
+            try {
+                var existing = document.getElementById('infinityLinkCopyToast');
+                if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+                var toast = document.createElement('div');
+                toast.id = 'infinityLinkCopyToast';
+                toast.textContent = msg;
+                toast.style.cssText = 'position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:999999;background:rgba(6,24,30,0.96);color:#00f0ff;border:1px solid #00f0ff;border-radius:999px;padding:9px 18px;font-size:13px;font-weight:700;letter-spacing:0.02em;box-shadow:0 6px 24px rgba(0,240,255,0.25);pointer-events:none;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis;';
+                document.body.appendChild(toast);
+                setTimeout(function () {
+                    if (toast && toast.parentNode) toast.parentNode.removeChild(toast);
+                }, 2200);
+            } catch (_) {}
+        };
+
+        var copyToClipboard = async function (text) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            var ok = false;
+            try { ok = document.execCommand('copy'); } catch (_) {}
+            document.body.removeChild(ta);
+            return ok;
+        };
+
+        if (navigator.share) {
+            try {
+                await navigator.share({
+                    title: 'Infinity Profile - ∞' + clean,
+                    text: 'Check out ∞' + clean + ' on Infinity',
+                    url: url
+                });
+                showFeedback('Shared ' + url.replace(/^https?:\/\//, ''));
+                return;
+            } catch (shareErr) {
+                if (shareErr && shareErr.name === 'AbortError') return;
+            }
+        }
+
+        try {
+            await copyToClipboard(url);
+            showFeedback('Link copied: ' + url.replace(/^https?:\/\//, ''));
+        } catch (_) {
+            window.prompt('Copy Infinity Link:', url);
+        }
+    } catch (err) {
+        console.error('copyInfinityProfileLink error:', err);
+    }
+};
