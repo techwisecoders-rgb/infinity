@@ -9,7 +9,6 @@ export const dynamic = "force-dynamic";
 interface PageProps {
   params: Promise<{ username: string }>;
 }
-
 interface PublicProfile {
   id: string;
   username: string | null;
