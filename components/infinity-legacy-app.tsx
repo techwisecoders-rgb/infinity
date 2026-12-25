@@ -4,12 +4,32 @@ import { useEffect, useRef } from "react";
 import { LEGACY_MARKUP } from "@/components/legacy-markup";
 import WordEditorOverlay from "@/components/word-editor-overlay";
 
+export interface InitialProfileEntity {
+  id: string;
+  owner_id?: string;
+  username: string;
+  display_name: string;
+  account_type: string;
+  avatar_url?: string | null;
+  bio?: string | null;
+}
+
+interface InfinityLegacyAppProps {
+  initialProfile?: InitialProfileEntity | null;
+  initialPostId?: string | null;
+}
+
 /**
  * Mounts the original single-page Infinity interface after hydration.
- * The legacy application uses inline onclick attributes and direct DOM updates,
- * so it is intentionally mounted as one isolated legacy DOM subtree.
+ * - When `initialProfile` is provided (via /<username>), immediately opens that
+ *   account in the native read-only profile viewer without a splash screen.
+ * - When `initialPostId` is provided (via /<post_id>), immediately opens that
+ *   post directly in the native Comments page overlay without a splash screen.
  */
-export default function InfinityLegacyApp() {
+export default function InfinityLegacyApp({
+  initialProfile = null,
+  initialPostId = null,
+}: InfinityLegacyAppProps) {
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -35,12 +55,118 @@ export default function InfinityLegacyApp() {
       };
       document.body.appendChild(script);
     }
+  }, []);
+
+  useEffect(() => {
+    const w = window as unknown as Record<string, unknown>;
+
+    // A) Direct Post Comments link (/<post_id>)
+    if (initialPostId) {
+      w.__INFINITY_INITIAL_POST_ID__ = initialPostId;
+      w.__INFINITY_INITIAL_POST_OPENING__ = true;
+
+      let cancelled = false;
+      let attempts = 0;
+      const maxAttempts = 750; // ~12s at 16ms
+
+      const tryOpenPost = () => {
+        if (cancelled) return;
+        attempts += 1;
+
+        const openPostById = w.openPostCommentsById as
+          | ((id: string) => Promise<void> | void)
+          | undefined;
+
+        if (typeof openPostById === "function") {
+          if (w.__INFINITY_INITIAL_POST_OPENED__ !== initialPostId) {
+            w.__INFINITY_INITIAL_POST_OPENED__ = initialPostId;
+            Promise.resolve()
+              .then(() => openPostById(initialPostId))
+              .catch((err) => {
+                console.error("Failed to open Infinity post link:", err);
+              })
+              .finally(() => {
+                window.setTimeout(() => {
+                  w.__INFINITY_INITIAL_POST_OPENING__ = false;
+                }, 0);
+              });
+          } else {
+            w.__INFINITY_INITIAL_POST_OPENING__ = false;
+          }
+          return;
+        }
+
+        if (attempts < maxAttempts) {
+          window.setTimeout(tryOpenPost, 16);
+        } else {
+          w.__INFINITY_INITIAL_POST_OPENING__ = false;
+        }
+      };
+
+      tryOpenPost();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    // B) Direct Profile link (/<username>)
+    if (!initialProfile || !initialProfile.id) {
+      return;
+    }
+
+    w.__INFINITY_INITIAL_PROFILE__ = initialProfile;
+    w.__INFINITY_INITIAL_PROFILE_OPENING__ = true;
+
+    let cancelled = false;
+    let attempts = 0;
+    const maxAttempts = 750; // ~12s at 16ms
+
+    const tryOpenProfile = () => {
+      if (cancelled) return;
+      attempts += 1;
+
+      const openEntity = w.openProfileFromAccountEntity as
+        | ((entity: InitialProfileEntity) => void)
+        | undefined;
+      const accountType = String(initialProfile.account_type || "personal").toLowerCase();
+      const targetReady =
+        accountType === "creator"
+          ? typeof w.openReadOnlyWorkerProfile === "function"
+          : accountType === "student"
+          ? typeof w.openReadOnlyStudentProfile === "function"
+          : typeof w.openAuthorProfileFromPost === "function";
+
+      if (typeof openEntity === "function" && targetReady) {
+        if (w.__INFINITY_INITIAL_PROFILE_OPENED__ !== initialProfile.id) {
+          w.__INFINITY_INITIAL_PROFILE_OPENED__ = initialProfile.id;
+          try {
+            openEntity(initialProfile);
+          } catch (err) {
+            console.error("Failed to open Infinity link profile:", err);
+          } finally {
+            window.setTimeout(() => {
+              w.__INFINITY_INITIAL_PROFILE_OPENING__ = false;
+            }, 0);
+          }
+        } else {
+          w.__INFINITY_INITIAL_PROFILE_OPENING__ = false;
+        }
+        return;
+      }
+
+      if (attempts < maxAttempts) {
+        window.setTimeout(tryOpenProfile, 16);
+      } else {
+        w.__INFINITY_INITIAL_PROFILE_OPENING__ = false;
+      }
+    };
+
+    tryOpenProfile();
 
     return () => {
-      // Keep the injected legacy DOM and script alive across React Strict Mode's
-      // development effect cleanup/re-run. The page is a single-page legacy app.
+      cancelled = true;
     };
-  }, []);
+  }, [initialProfile, initialPostId]);
 
   return (
     <>
