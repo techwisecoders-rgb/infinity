@@ -156,8 +156,9 @@
             return false;
         }
 
-        async function openPostComments(post, commentButton = null) {
-            if (!requireRegistrationForPostAction()) return;
+        async function openPostComments(post, commentButton = null, options = null) {
+            const isPublicLinkView = Boolean(options && options.publicView);
+            if (!isPublicLinkView && !requireRegistrationForPostAction()) return;
             if (!post || !post.classList.contains('social-post-card')) return;
 
             activeCommentPost = post;
@@ -235,12 +236,27 @@
             overlay.style.display = 'block';
             overlay.scrollTop = 0;
             document.getElementById('postCommentsInput').value = '';
+            if (postId && UUID_REGEX.test(postId)) {
+                window.__activeCommentPostId = postId;
+                overlay.dataset.activePostId = postId;
+                if (typeof window.setInfinityPostUrl === 'function') {
+                    window.setInfinityPostUrl(postId);
+                }
+            }
         }
 
         function closePostComments() {
-            document.getElementById('postCommentsOverlay').style.display = 'none';
+            const overlay = document.getElementById('postCommentsOverlay');
+            if (overlay) {
+                overlay.style.display = 'none';
+                delete overlay.dataset.activePostId;
+            }
+            window.__activeCommentPostId = '';
             activeCommentPost = null;
             activeCommentButton = null;
+            if (typeof window.resetInfinityUrlToHome === 'function') {
+                window.resetInfinityUrlToHome(false);
+            }
         }
 
         function togglePostCommentSort() {
@@ -7016,6 +7032,7 @@
             document.getElementById('workerProfileOverlay').style.display = 'none';
             document.body.classList.remove('viewing-other-profile'); const _ff = document.querySelector('.fixed-footer'); if (_ff) _ff.style.display = 'flex';
             try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
+            if (typeof window.resetInfinityUrlToHome === 'function') window.resetInfinityUrlToHome();
         }
 
 
@@ -9899,6 +9916,7 @@
         return `<div class="post-media-container"><img src="${url}" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
     }
 
+    window.buildDbPostCard = buildDbPostCard;
     function buildDbPostCard(post) {
         const card = document.createElement('div');
         const _typeColTokens = String(post.type || '').toLowerCase().split(',').map(t => t.trim()).filter(Boolean);
@@ -12446,6 +12464,7 @@
             const ownerId = String(entity.owner_id || entity.user_id || entity.id || '').trim();
             const rawUsername = String(entity.username || '').replace(/^(?:♾️|♾|∞|@)+/gu, '').trim();
             const displayName = String(entity.display_name || entity.name || rawUsername || 'User').trim();
+            if (rawUsername && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(rawUsername);
             const avatarUrl = String(entity.avatar_url || entity.image_url || entity.image || '').trim();
             const accountType = String(entity.account_type || 'personal').toLowerCase().trim();
 
@@ -12453,8 +12472,8 @@
                 window.openReadOnlyWorkerProfile(ownerId, { displayName, username: rawUsername, avatarUrl });
                 return;
             }
-            if (accountType === 'student' && ownerId && typeof window.openStudentProfileReadOnly === 'function') {
-                window.openStudentProfileReadOnly(ownerId, {
+            if (accountType === 'student' && ownerId && typeof window.openReadOnlyStudentProfile === 'function') {
+                window.openReadOnlyStudentProfile(ownerId, {
                     displayName,
                     handleLabel: rawUsername ? ('∞' + rawUsername) : '∞student',
                     avatarUrl
@@ -13517,6 +13536,7 @@
         };
 
         window.openReadOnlyWorkerProfile = function (authorId, prefill) {
+            try { var _wHandle = (prefill && (prefill.username || prefill.handle)) || window.__lastReadonlyWorkerUsername || ''; if (_wHandle && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(_wHandle); } catch (_) {}
             const workerProfileFrame = document.getElementById('workerProfileFrame');
             const srcEl = document.getElementById('workerProfileDocumentSource');
             const overlay = document.getElementById('workerProfileOverlay');
@@ -13629,6 +13649,7 @@
             const authorId = String(postCard.dataset.authorId || postCard.dataset.userId || '').trim();
             const authorHandle = normalizeAuthorToken(postCard.dataset.authorUsername || spanHandle || displayName);
             const authorAccountType = String(postCard.dataset.authorAccountType || 'personal').toLowerCase();
+            if (authorHandle && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(authorHandle);
             const handleLabel = spanHandle ? spanHandle.trim() : (authorHandle ? '∞' + authorHandle : '∞user');
 
             // 1. WORK ACCOUNT (creator) -> open exact Work Profile in read-only mode
@@ -13983,6 +14004,7 @@
         window.closeAuthorProfilePage = function () {
             const overlay = document.getElementById('authorProfileOverlay');
             if (overlay) overlay.style.display = 'none';
+            if (typeof window.resetInfinityUrlToHome === 'function') window.resetInfinityUrlToHome();
             document.body.classList.remove('viewing-other-profile'); const _ff = document.querySelector('.fixed-footer'); if (_ff) _ff.style.display = 'flex';
             const homeBtn = document.querySelectorAll('.fixed-footer .footer-item')[2];
             if (homeBtn && homeBtn.classList.contains('active')) {
@@ -14186,7 +14208,7 @@
                 postCard?.querySelector('.post-media-container audio')?.src ||
                 postCard?.querySelector('.post-media-container a[href]')?.href || '';
 
-            const shareMessage = ['Shared post from ' + author, text, mediaSrc].filter(Boolean).join('\n');
+            const sharePostId = postCard?.dataset?.postId || ''; const sharePostUrl = sharePostId && UUID_REGEX.test(sharePostId) ? (window.location.origin + '/' + encodeURIComponent(sharePostId)) : ''; const shareMessage = ['Shared post from ' + author, text, sharePostUrl, mediaSrc].filter(Boolean).join('\n');
 
             try {
                 await Promise.all(
@@ -14682,6 +14704,7 @@
     window.closeReadOnlyStudentProfile = function () {
         const sp = document.getElementById('studentProfilePage');
         if (sp) sp.style.display = 'none';
+        if (typeof window.resetInfinityUrlToHome === 'function') window.resetInfinityUrlToHome();
         window.setStudentProfileReadOnly(false);
         const homeFeed = document.getElementById('socialFeed');
         const socialPage = document.getElementById('socialMediaPage');
@@ -14696,6 +14719,7 @@
     };
 
     window.openReadOnlyStudentProfile = async function (authorId, fallbackInfo) {
+        try { var _sHandle = (fallbackInfo && (fallbackInfo.username || fallbackInfo.handleLabel)) || ''; if (_sHandle && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(_sHandle); } catch (_) {}
         if (!authorId) return;
         if (typeof closeUserMenuOverlay === 'function') closeUserMenuOverlay();
         if (typeof closeAllInfoHub === 'function') closeAllInfoHub();
@@ -15048,7 +15072,7 @@
         spSaveTimers.describe_yourself = setTimeout(() => {
             delete spPendingFlushFns.describe_yourself;
             window.saveStudentInlineBio(el);
-        }, 250);
+        }, 100);
     };
 
     window.saveStudentInlineBio = async function (el, options) {
@@ -15159,7 +15183,7 @@
         spSaveTimers[key] = setTimeout(() => {
             delete spPendingFlushFns[key];
             window.saveStudentSectionText(el);
-        }, 250);
+        }, 100);
     };
 
     window.saveStudentSectionText = async function (el, options) {
@@ -16694,7 +16718,7 @@ window.copyInfinityProfileLink = async function (btnEl) {
                 || doc.getElementById('apAuthorHandle');
         }
         var raw = (handleEl && handleEl.textContent) ? handleEl.textContent.trim() : '';
-        var clean = raw.replace(/^[∞@\s]+/, '').replace(/\s+/g, '');
+        var clean = raw.replace(/^(?:♾️|♾|∞|@|\s)+/u, '').replace(/\s+/g, '');
         if (!clean || clean === 'username' || clean === 'student' || clean === 'worker') {
             var savedUser = '';
             try {
@@ -16703,7 +16727,7 @@ window.copyInfinityProfileLink = async function (btnEl) {
                     || '';
             } catch (_) {}
             if (savedUser) {
-                clean = String(savedUser).trim().replace(/^[∞@\s]+/, '').replace(/\s+/g, '');
+                clean = String(savedUser).trim().replace(/^(?:♾️|♾|∞|@|\s)+/u, '').replace(/\s+/g, '');
             }
         }
         if (!clean) {
@@ -16783,3 +16807,313 @@ window.copyInfinityProfileLink = async function (btnEl) {
         console.error('copyInfinityProfileLink error:', err);
     }
 };
+
+
+// Copy / share direct post link: https://<origin>/<post_id>
+window.copyActivePostShareLink = async function (btnEl) {
+    try {
+        var postCard = activeShareButton && activeShareButton.closest ? activeShareButton.closest('.social-post-card') : null;
+        var postId = (postCard && postCard.dataset && postCard.dataset.postId) ? String(postCard.dataset.postId).trim() : '';
+        if (!postId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(postId)) {
+            if (window.showToast) window.showToast('Post link not available yet');
+            return;
+        }
+        var url = window.location.origin + '/' + encodeURIComponent(postId);
+        var author = (postCard.querySelector('.post-author-info h4')?.textContent || 'Infinity').trim();
+
+        var showFeedback = function (msg) {
+            try {
+                if (btnEl) {
+                    var prev = btnEl.innerHTML;
+                    btnEl.innerHTML = '<i class="fa-solid fa-check"></i> LINK COPIED!';
+                    setTimeout(function () { btnEl.innerHTML = prev; }, 1600);
+                }
+            } catch (_) {}
+            try {
+                var existing = document.getElementById('infinityLinkCopyToast');
+                if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+                var toast = document.createElement('div');
+                toast.id = 'infinityLinkCopyToast';
+                toast.textContent = msg;
+                toast.style.cssText = 'position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:999999;background:rgba(6,24,30,0.96);color:#00f0ff;border:1px solid #00f0ff;border-radius:999px;padding:9px 18px;font-size:13px;font-weight:700;letter-spacing:0.02em;box-shadow:0 6px 24px rgba(0,240,255,0.25);pointer-events:none;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis;';
+                document.body.appendChild(toast);
+                setTimeout(function () {
+                    if (toast && toast.parentNode) toast.parentNode.removeChild(toast);
+                }, 2200);
+            } catch (_) {}
+        };
+
+        var copyToClipboard = async function (text) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+            document.body.appendChild(ta);
+            ta.select();
+            ta.setSelectionRange(0, text.length);
+            var ok = false;
+            try { ok = document.execCommand('copy'); } catch (_) {}
+            document.body.removeChild(ta);
+            return ok;
+        };
+
+        if (navigator.share) {
+            try {
+                await navigator.share({
+                    title: author + ' on Infinity',
+                    text: 'View this post on Infinity',
+                    url: url
+                });
+                showFeedback('Shared post link');
+                return;
+            } catch (shareErr) {
+                if (shareErr && shareErr.name === 'AbortError') return;
+            }
+        }
+
+        try {
+            await copyToClipboard(url);
+            showFeedback('Post link copied: ' + url.replace(/^https?:\/\//, ''));
+        } catch (_) {
+            window.prompt('Copy Post Link:', url);
+        }
+    } catch (err) {
+        console.error('copyActivePostShareLink error:', err);
+    }
+};
+
+// Open a post directly in the native Comments page overlay by UUID
+window.openPostCommentsById = async function (postId) {
+    var cleanId = String(postId || '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId)) return;
+
+    var card = document.querySelector('.social-post-card[data-post-id="' + cleanId + '"]');
+    if (!card) {
+        try {
+            var res = await fetch('/api/posts/' + encodeURIComponent(cleanId), { credentials: 'include', cache: 'no-store' });
+            if (res.ok) {
+                var json = await res.json();
+                if (json && json.success && json.data && typeof window.buildDbPostCard === 'function') {
+                    card = window.buildDbPostCard(json.data);
+                }
+            }
+        } catch (err) {
+            console.error('openPostCommentsById fetch error:', err);
+        }
+    }
+    if (card && typeof openPostComments === 'function') {
+        await openPostComments(card, null, { publicView: true });
+    }
+};
+
+// Bidirectional URL sync:
+// - Opening a post's Comments page updates URL to /<post_id>
+// - Opening ANY profile (from home, search, networks, comments, anywhere) updates URL to /<username>
+// - Leaving/closing back to home resets URL to /
+(function () {
+    var UUID_PATH_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    var RESERVED_SLUGS = {
+        login: 1,
+        admin: 1,
+        api: 1,
+        auth: 1,
+        company: 1,
+        'company-networks': 1,
+        'company-seeds': 1,
+        'build-network': 1,
+        'favicon.ico': 1,
+        'robots.txt': 1,
+        'sitemap.xml': 1
+    };
+
+    var PLACEHOLDER_HANDLES = {
+        username: 1,
+        student: 1,
+        worker: 1,
+        user: 1,
+        loading: 1
+    };
+
+    function cleanSlug(raw) {
+        var clean = String(raw || '')
+            .trim()
+            .replace(/^(?:♾️|♾|∞|@|\s)+/gu, '')
+            .replace(/\s+/g, '');
+        if (!clean || clean.length > 64) return '';
+        var lower = clean.toLowerCase();
+        if (PLACEHOLDER_HANDLES[lower] || RESERVED_SLUGS[lower]) return '';
+        return clean;
+    }
+
+    function isReservedRoute(pathname) {
+        if (!pathname) return false;
+        var lower = pathname.toLowerCase();
+        return (
+            lower.startsWith('/login') ||
+            lower.startsWith('/admin') ||
+            lower.startsWith('/api/') ||
+            lower.startsWith('/auth/') ||
+            lower.startsWith('/company') ||
+            lower.startsWith('/build-network')
+        );
+    }
+
+    function isProfileSlugPath(pathname) {
+        if (!pathname || pathname === '/') return false;
+        if (isReservedRoute(pathname)) return false;
+        return /^\/[^/]+\/?$/.test(pathname);
+    }
+
+    function isElementVisible(el) {
+        if (!el) return false;
+        try {
+            if (el.style && el.style.display === 'none') return false;
+            var cs = window.getComputedStyle(el);
+            return cs.display !== 'none' && cs.visibility !== 'hidden';
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function getActiveCommentPostId() {
+        var ov = document.getElementById('postCommentsOverlay');
+        if (!isElementVisible(ov)) return '';
+        var id = String((ov && ov.dataset && ov.dataset.activePostId) || window.__activeCommentPostId || '').trim();
+        return UUID_PATH_RE.test(id) ? id : '';
+    }
+
+    function getActiveOverlayHandle() {
+        var ap = document.getElementById('authorProfileOverlay');
+        if (isElementVisible(ap)) {
+            var apEl = document.getElementById('apAuthorHandle') || document.getElementById('apInfoHandle');
+            return cleanSlug(apEl ? apEl.textContent : '');
+        }
+        var sp = document.getElementById('studentProfilePage');
+        if (isElementVisible(sp)) {
+            var spEl = document.getElementById('spHandle');
+            return cleanSlug(spEl ? spEl.textContent : '');
+        }
+        var wp = document.getElementById('workerProfileOverlay');
+        if (isElementVisible(wp)) {
+            try {
+                var frame = document.getElementById('workerProfileFrame');
+                var fdoc = frame && (frame.contentDocument || (frame.contentWindow && frame.contentWindow.document));
+                if (fdoc) {
+                    var wh = fdoc.getElementById('workerInfoHandle') || fdoc.getElementById('workerFeedHandle');
+                    var wClean = cleanSlug(wh ? wh.textContent : '');
+                    if (wClean) return wClean;
+                }
+            } catch (_) {}
+            return cleanSlug(window.__lastReadonlyWorkerUsername || '');
+        }
+        return null;
+    }
+
+    function isAnyProfileOverlayOpen() {
+        return (
+            isElementVisible(document.getElementById('authorProfileOverlay')) ||
+            isElementVisible(document.getElementById('workerProfileOverlay')) ||
+            isElementVisible(document.getElementById('studentProfilePage'))
+        );
+    }
+
+    window.setInfinityPostUrl = function (postId) {
+        try {
+            var path = window.location.pathname || '/';
+            if (isReservedRoute(path)) return;
+            var clean = String(postId || '').trim();
+            if (!UUID_PATH_RE.test(clean)) return;
+            var nextPath = '/' + encodeURIComponent(clean);
+            if (window.location.pathname !== nextPath) {
+                window.history.replaceState(null, '', nextPath);
+            }
+        } catch (_) {}
+    };
+
+    window.setInfinityProfileUrl = function (rawUsername) {
+        try {
+            var path = window.location.pathname || '/';
+            if (isReservedRoute(path)) return;
+            var clean = cleanSlug(rawUsername);
+            if (!clean) return;
+            var nextPath = '/' + encodeURIComponent(clean);
+            if (window.location.pathname !== nextPath) {
+                window.history.replaceState(null, '', nextPath);
+            }
+        } catch (_) {}
+    };
+
+    window.resetInfinityUrlToHome = function (force) {
+        try {
+            var path = window.location.pathname || '/';
+            if (!isProfileSlugPath(path)) return;
+            if (!force && (window.__INFINITY_INITIAL_PROFILE_OPENING__ || window.__INFINITY_INITIAL_POST_OPENING__)) return;
+            if (!force && (getActiveCommentPostId() || isAnyProfileOverlayOpen())) return;
+            window.history.replaceState(null, '', '/');
+        } catch (_) {}
+    };
+
+    if (window.__infinityUrlSyncTimer) {
+        try { clearInterval(window.__infinityUrlSyncTimer); } catch (_) {}
+    }
+    window.__infinityUrlSyncTimer = setInterval(function () {
+        try {
+            var path = window.location.pathname || '/';
+            if (isReservedRoute(path)) return;
+            if (window.__INFINITY_INITIAL_PROFILE_OPENING__ || window.__INFINITY_INITIAL_POST_OPENING__) return;
+
+            // Priority 1: Comments page open -> /<post_id>
+            var activePostId = getActiveCommentPostId();
+            if (activePostId) {
+                var postTarget = '/' + encodeURIComponent(activePostId);
+                if (path !== postTarget) {
+                    window.history.replaceState(null, '', postTarget);
+                }
+                return;
+            }
+
+            // Priority 2: Profile overlay open -> /<username>
+            if (isAnyProfileOverlayOpen()) {
+                var activeHandle = getActiveOverlayHandle();
+                if (activeHandle) {
+                    var targetPath = '/' + encodeURIComponent(activeHandle);
+                    if (path !== targetPath) {
+                        window.history.replaceState(null, '', targetPath);
+                    }
+                }
+                return;
+            }
+
+            // Priority 3: Neither open -> reset back to /
+            if (isProfileSlugPath(path)) {
+                window.history.replaceState(null, '', '/');
+            }
+        } catch (_) {}
+    }, 100);
+
+    if (!window.__infinityUrlSyncListenersBound) {
+        window.__infinityUrlSyncListenersBound = true;
+        window.addEventListener('popstate', function () {
+            window.setTimeout(function () {
+                if (typeof window.resetInfinityUrlToHome === 'function') {
+                    window.resetInfinityUrlToHome(false);
+                }
+            }, 0);
+        });
+        document.addEventListener('click', function (ev) {
+            var target = ev && ev.target;
+            if (!target || !target.closest) return;
+            if (target.closest('.fixed-footer .footer-item, .back-btn, .profile-back-btn, .sp-back-btn, .ap-back-btn, #mainHeader .logo')) {
+                window.setTimeout(function () {
+                    if (typeof window.resetInfinityUrlToHome === 'function') {
+                        window.resetInfinityUrlToHome(false);
+                    }
+                }, 0);
+            }
+        }, true);
+    }
+})();
