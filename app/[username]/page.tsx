@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { InfinityLinkActions } from "@/components/infinity-link-actions";
+import InfinityLegacyApp from "@/components/infinity-legacy-app";
 
 export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ username: string }>;
 }
+
 interface PublicProfile {
   id: string;
   username: string | null;
@@ -18,14 +18,32 @@ interface PublicProfile {
   bio: string | null;
 }
 
-interface PublicPost {
+interface PublicPostMeta {
   id: string;
   content: string | null;
-  media_url?: string | null;
-  media_urls?: string[] | null;
-  likes_count?: number | null;
-  created_at?: string | null;
+  media_url: string | null;
+  author?: {
+    display_name?: string | null;
+    username?: string | null;
+    avatar_url?: string | null;
+  } | null;
 }
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const RESERVED_TOP_ROUTES = new Set([
+  "api",
+  "auth",
+  "admin",
+  "login",
+  "company",
+  "company-networks",
+  "company-seeds",
+  "build-network",
+  "favicon.ico",
+  "robots.txt",
+  "sitemap.xml",
+]);
 
 function cleanHandle(raw: string): string {
   try {
@@ -38,54 +56,185 @@ function cleanHandle(raw: string): string {
   }
 }
 
-function accountTypeBadge(accountType?: string | null): string {
-  switch (String(accountType || "").toLowerCase()) {
-    case "student":
-      return "STUDENT";
-    case "creator":
-      return "WORK";
-    case "business":
-      return "BUSINESS";
-    case "government":
-      return "GOVERNMENT";
-    case "company":
-      return "COMPANY";
-    default:
-      return "USER";
+function buildUsernameCandidates(handle: string): string[] {
+  const forms = Array.from(new Set([handle, handle.toLowerCase(), handle.toUpperCase()]));
+  const prefixes = ["", "∞", "♾️", "♾"];
+  const out = new Set<string>();
+  for (const form of forms) {
+    for (const prefix of prefixes) {
+      out.add(`${prefix}${form}`);
+    }
+  }
+  return Array.from(out);
+}
+
+async function fetchPublicPostById(rawParam: string): Promise<PublicPostMeta | null> {
+  const id = cleanHandle(rawParam);
+  if (!UUID_REGEX.test(id)) return null;
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("posts")
+      .select(`
+        id,
+        content,
+        media_url,
+        author:profiles!posts_author_id_fkey(display_name, username, avatar_url)
+      `)
+      .eq("id", id)
+      .is("deleted_at", null)
+      .limit(1)
+      .maybeSingle();
+    if (error || !data?.id) return null;
+    return data as unknown as PublicPostMeta;
+  } catch {
+    return null;
   }
 }
 
 async function fetchPublicProfileByUsername(rawParam: string): Promise<PublicProfile | null> {
   const handle = cleanHandle(rawParam);
   if (!handle || handle.length > 64 || handle.includes(".")) return null;
+  if (RESERVED_TOP_ROUTES.has(handle.toLowerCase())) return null;
 
   const admin = createAdminClient();
-  const candidates = [handle, `∞${handle}`, handle.toLowerCase(), `∞${handle.toLowerCase()}`];
+  const selectCols = "id, username, display_name, account_type, avatar_url, bio";
+  const candidates = buildUsernameCandidates(handle);
 
-  const { data: exact } = await admin
-    .from("profiles")
-    .select("id, username, display_name, account_type, avatar_url, bio")
-    .in("username", candidates)
-    .limit(1)
-    .maybeSingle();
+  // 1. Exact match across case variants and all Infinity prefixes (∞, ♾️, ♾, none)
+  try {
+    const { data: exact, error: exactErr } = await admin
+      .from("profiles")
+      .select(selectCols)
+      .in("username", candidates)
+      .limit(1)
+      .maybeSingle();
+    if (exactErr) {
+      console.error("[infinity-link] profiles.in lookup error:", exactErr.message);
+    }
+    if (exact?.id) return exact as PublicProfile;
+  } catch (err) {
+    console.error("[infinity-link] profiles.in exception:", err);
+  }
 
-  if (exact?.id) return exact as PublicProfile;
+  // 2. Individual case-insensitive matches (avoids PostgREST .or() failures with CITEXT/Unicode)
+  for (const pattern of [handle, `∞${handle}`, `♾️${handle}`, `♾${handle}`, `%${handle}`]) {
+    try {
+      const { data: row, error } = await admin
+        .from("profiles")
+        .select(selectCols)
+        .ilike("username", pattern)
+        .limit(1)
+        .maybeSingle();
+      if (error) {
+        console.error("[infinity-link] profiles.ilike lookup error:", error.message);
+        continue;
+      }
+      if (row?.id) {
+        if (pattern.startsWith("%")) {
+          if (cleanHandle(String(row.username || "")).toLowerCase() !== handle.toLowerCase()) {
+            continue;
+          }
+        }
+        return row as PublicProfile;
+      }
+    } catch {
+      // continue to next pattern
+    }
+  }
 
-  const { data: ilikeMatch } = await admin
-    .from("profiles")
-    .select("id, username, display_name, account_type, avatar_url, bio")
-    .or(`username.ilike.${handle},username.ilike.∞${handle}`)
-    .limit(1)
-    .maybeSingle();
+  // 3. Fallback: match against networks.username and load owner profile
+  try {
+    const { data: netRow } = await admin
+      .from("networks")
+      .select("owner_id, username")
+      .in("username", candidates)
+      .limit(1)
+      .maybeSingle();
+    if (netRow?.owner_id) {
+      const { data: owner } = await admin
+        .from("profiles")
+        .select(selectCols)
+        .eq("id", netRow.owner_id)
+        .limit(1)
+        .maybeSingle();
+      if (owner?.id) return owner as PublicProfile;
+    }
+  } catch {
+    // non-fatal
+  }
 
-  return (ilikeMatch as PublicProfile) || null;
+  // 4. Fallback: case-insensitive networks.username lookup
+  try {
+    const { data: netIlike } = await admin
+      .from("networks")
+      .select("owner_id, username")
+      .ilike("username", handle)
+      .limit(1)
+      .maybeSingle();
+    if (netIlike?.owner_id) {
+      const { data: owner } = await admin
+        .from("profiles")
+        .select(selectCols)
+        .eq("id", netIlike.owner_id)
+        .limit(1)
+        .maybeSingle();
+      if (owner?.id) return owner as PublicProfile;
+    }
+  } catch {
+    // non-fatal
+  }
+
+  // 5. Fallback: case-insensitive display_name match
+  try {
+    const { data: byName } = await admin
+      .from("profiles")
+      .select(selectCols)
+      .ilike("display_name", handle)
+      .limit(1)
+      .maybeSingle();
+    if (byName?.id) return byName as PublicProfile;
+  } catch {
+    // non-fatal
+  }
+
+  return null;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { username } = await params;
+
+  const post = await fetchPublicPostById(username);
+  if (post) {
+    const authorName = post.author?.display_name || cleanHandle(post.author?.username || "Infinity");
+    const plainContent = String(post.content || "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    const description = plainContent
+      ? plainContent.slice(0, 160)
+      : `View post by ${authorName} on Infinity.`;
+    const previewImg = post.media_url || post.author?.avatar_url || undefined;
+    return {
+      title: `${authorName} on Infinity`,
+      description,
+      openGraph: {
+        title: `${authorName} on Infinity`,
+        description,
+        images: previewImg ? [previewImg] : undefined,
+      },
+      twitter: {
+        card: post.media_url ? "summary_large_image" : "summary",
+        title: `${authorName} on Infinity`,
+        description,
+        images: previewImg ? [previewImg] : undefined,
+      },
+    };
+  }
+
   const profile = await fetchPublicProfileByUsername(username);
   if (!profile) {
-    return { title: "Profile not found · Infinity" };
+    return { title: "Not found · Infinity" };
   }
   const clean = cleanHandle(profile.username || username);
   const name = profile.display_name || clean;
@@ -107,274 +256,34 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function InfinityProfileLinkPage({ params }: PageProps) {
+export default async function InfinityLinkPage({ params }: PageProps) {
   const { username } = await params;
+
+  // 1. Check if the URL is a post UUID link -> open exact Comments page
+  const post = await fetchPublicPostById(username);
+  if (post) {
+    return <InfinityLegacyApp initialPostId={post.id} />;
+  }
+
+  // 2. Otherwise resolve as an account profile link -> open exact Profile page
   const profile = await fetchPublicProfileByUsername(username);
   if (!profile) notFound();
 
-  const admin = createAdminClient();
   const clean = cleanHandle(profile.username || username);
   const displayName = String(profile.display_name || clean).trim();
-  const badge = accountTypeBadge(profile.account_type);
-  const isWorkOrBiz = badge === "WORK" || badge === "BUSINESS";
-
-  let supportersCount = 0;
-  try {
-    const { data: netRow } = await admin
-      .from("networks")
-      .select("supporters_count")
-      .eq("owner_id", profile.id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (netRow && typeof netRow.supporters_count === "number") {
-      supportersCount = netRow.supporters_count;
-    }
-  } catch {
-    // non-fatal
-  }
-
-  let posts: PublicPost[] = [];
-  let totalLikes = 0;
-  try {
-    const { data: postRows } = await admin
-      .from("posts")
-      .select("id, content, media_url, media_urls, likes_count, created_at")
-      .eq("author_id", profile.id)
-      .or("visibility.eq.public,visibility.is.null")
-      .order("created_at", { ascending: false })
-      .limit(12);
-    if (Array.isArray(postRows)) {
-      posts = postRows as PublicPost[];
-      totalLikes = posts.reduce((sum, p) => sum + Number(p.likes_count || 0), 0);
-    }
-  } catch {
-    // non-fatal
-  }
+  const accountType = String(profile.account_type || "personal").toLowerCase().trim();
 
   return (
-    <div
-      style={{
-        minHeight: "100svh",
-        width: "100%",
-        background: "#000000",
-        display: "flex",
-        justifyContent: "center",
+    <InfinityLegacyApp
+      initialProfile={{
+        id: profile.id,
+        owner_id: profile.id,
+        username: clean,
+        display_name: displayName,
+        account_type: accountType,
+        avatar_url: profile.avatar_url || null,
+        bio: profile.bio || null,
       }}
-    >
-      <main
-        style={{
-          minHeight: "100svh",
-          width: "min(430px, 100%)",
-          background: "#05070a",
-          color: "#f8fafc",
-          fontFamily: "'Segoe UI', Roboto, sans-serif",
-          display: "flex",
-          flexDirection: "column",
-          boxShadow: "0 0 28px rgba(0, 0, 0, 0.75)",
-        }}
-      >
-        {/* TOP COVER / HEADER */}
-        <div
-          style={{
-            height: "148px",
-            background: isWorkOrBiz
-              ? "#f5d538"
-              : "linear-gradient(135deg, #071929 0%, #0b2e44 50%, #0e1c2f 100%)",
-            position: "relative",
-            borderBottom: "1px solid rgba(0, 240, 255, 0.25)",
-          }}
-        >
-          <Link
-            href="/"
-            style={{
-              position: "absolute",
-              top: "12px",
-              left: "12px",
-              padding: "6px 12px",
-              borderRadius: "999px",
-              background: "rgba(5, 7, 15, 0.78)",
-              border: "1px solid rgba(0, 240, 255, 0.45)",
-              color: "#e2faff",
-              fontSize: "0.78rem",
-              fontWeight: 800,
-              textDecoration: "none",
-              letterSpacing: "0.5px",
-            }}
-          >
-            ∞ INFINITY
-          </Link>
-        </div>
-
-        {/* PROFILE CARD */}
-        <section style={{ padding: "0 16px 16px", display: "flex", flexDirection: "column", gap: "12px" }}>
-          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginTop: "-44px", gap: "12px" }}>
-            <div
-              style={{
-                width: "88px",
-                height: "88px",
-                borderRadius: "50%",
-                overflow: "hidden",
-                border: "3px solid #00f0ff",
-                background: isWorkOrBiz ? "#ffffff" : "#111827",
-                boxShadow: "0 0 18px rgba(0, 240, 255, 0.3)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: isWorkOrBiz ? "#0f172a" : "#e2faff",
-                fontSize: "2rem",
-                fontWeight: 900,
-                flexShrink: 0,
-              }}
-            >
-              {profile.avatar_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={profile.avatar_url}
-                  alt={displayName}
-                  style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                />
-              ) : (
-                displayName.charAt(0).toUpperCase() || "I"
-              )}
-            </div>
-
-            <span
-              style={{
-                padding: "4px 10px",
-                borderRadius: "999px",
-                border: "1px solid rgba(0, 240, 255, 0.45)",
-                background: "rgba(0, 240, 255, 0.1)",
-                color: "#67e8f9",
-                fontSize: "0.7rem",
-                fontWeight: 800,
-                letterSpacing: "0.7px",
-                marginBottom: "6px",
-              }}
-            >
-              {badge}
-            </span>
-          </div>
-
-          <div>
-            <h1 style={{ margin: 0, fontSize: "1.35rem", fontWeight: 900, color: "#f8fafc", lineHeight: 1.2 }}>
-              {displayName}
-            </h1>
-            <div style={{ fontSize: "0.92rem", color: "#94a3b8", fontWeight: 600, marginTop: "2px" }}>
-              ∞{clean}
-            </div>
-            {profile.bio ? (
-              <p style={{ margin: "8px 0 0", fontSize: "0.9rem", color: "#cbd5e1", lineHeight: 1.45, whiteSpace: "pre-wrap" }}>
-                {profile.bio}
-              </p>
-            ) : null}
-          </div>
-
-          {/* STATS ROW */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(3, 1fr)",
-              padding: "10px 6px",
-              borderTop: "1px solid rgba(255, 255, 255, 0.08)",
-              borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-              textAlign: "center",
-            }}
-          >
-            <div>
-              <div style={{ fontSize: "1.05rem", fontWeight: 900, color: "#00f0ff" }}>{supportersCount}</div>
-              <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "#94a3b8", letterSpacing: "0.6px" }}>SUPPORTERS</div>
-            </div>
-            <div>
-              <div style={{ fontSize: "1.05rem", fontWeight: 900, color: "#00f0ff" }}>{totalLikes}</div>
-              <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "#94a3b8", letterSpacing: "0.6px" }}>LIKES</div>
-            </div>
-            <div>
-              <div style={{ fontSize: "1.05rem", fontWeight: 900, color: "#00f0ff" }}>{posts.length}</div>
-              <div style={{ fontSize: "0.68rem", fontWeight: 700, color: "#94a3b8", letterSpacing: "0.6px" }}>POSTS</div>
-            </div>
-          </div>
-
-          {/* COPY & SHARE INFINITY LINK */}
-          <InfinityLinkActions username={clean} displayName={displayName} />
-
-          <Link
-            href="/"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              minHeight: "42px",
-              borderRadius: "8px",
-              background: "linear-gradient(100deg, #19cada 0%, #318cff 67%, #5a7dff 100%)",
-              color: "#03111b",
-              fontWeight: 800,
-              fontSize: "0.9rem",
-              textDecoration: "none",
-              letterSpacing: "0.3px",
-            }}
-          >
-            Open in Infinity ↗
-          </Link>
-        </section>
-
-        {/* RECENT PUBLIC POSTS */}
-        <section style={{ padding: "8px 16px 32px", flex: 1 }}>
-          <h2 style={{ margin: "0 0 10px", fontSize: "0.78rem", fontWeight: 800, letterSpacing: "1px", color: "#67e8f9", textTransform: "uppercase" }}>
-            Public Posts
-          </h2>
-
-          {posts.length === 0 ? (
-            <div
-              style={{
-                padding: "32px 12px",
-                textAlign: "center",
-                border: "1px dashed rgba(255, 255, 255, 0.12)",
-                borderRadius: "10px",
-                color: "#8c8c94",
-                fontFamily: "Georgia, 'Times New Roman', serif",
-                fontSize: "1.1rem",
-                letterSpacing: "0.8px",
-              }}
-            >
-              NOT YET ADDED
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-              {posts.map((post) => {
-                const img =
-                  post.media_url ||
-                  (Array.isArray(post.media_urls) && post.media_urls.length > 0 ? post.media_urls[0] : null);
-                return (
-                  <article
-                    key={post.id}
-                    style={{
-                      background: "#0f141c",
-                      border: "1px solid rgba(255, 255, 255, 0.08)",
-                      borderRadius: "10px",
-                      overflow: "hidden",
-                    }}
-                  >
-                    {img ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={img}
-                        alt=""
-                        style={{ width: "100%", maxHeight: "320px", objectFit: "cover", display: "block" }}
-                      />
-                    ) : null}
-                    {post.content ? (
-                      <p style={{ margin: 0, padding: "10px 12px", fontSize: "0.9rem", color: "#e2e8f0", lineHeight: 1.45, whiteSpace: "pre-wrap" }}>
-                        {post.content}
-                      </p>
-                    ) : null}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </main>
-    </div>
+    />
   );
 }
