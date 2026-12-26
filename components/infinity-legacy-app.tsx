@@ -114,6 +114,19 @@ export default function InfinityLegacyApp({
       return;
     }
 
+    // If the user explicitly refreshed/reloaded /<username>, return to Home feed (/)
+    try {
+      const navEntries = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+      const isReload = navEntries?.[0]?.type === "reload";
+      if (isReload) {
+        w.__INFINITY_INITIAL_PROFILE_OPENING__ = false;
+        w.__INFINITY_INITIAL_PROFILE__ = null;
+        try { localStorage.setItem("infinityActivePageView", "home"); } catch {}
+        window.history.replaceState(null, "", "/");
+        return;
+      }
+    } catch {}
+
     w.__INFINITY_INITIAL_PROFILE__ = initialProfile;
     w.__INFINITY_INITIAL_PROFILE_OPENING__ = true;
 
