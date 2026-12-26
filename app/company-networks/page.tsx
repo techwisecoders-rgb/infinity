@@ -1,5 +1,5 @@
 "use client";
-import MobileFooter from "@/components/mobile-footer";
+
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
