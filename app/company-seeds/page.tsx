@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Eye, EyeOff } from "lucide-react";
 import { INFINITY_USERNAME_PREFIX, isValidUsernameBody, normalizeInfinityUsername, stripUsernamePrefix } from "@/lib/auth/username";
 import "../login/login.css";
+import MobileFooter from "@/components/mobile-footer";
 
 interface ApiResponse {
   success?: boolean;
@@ -21,6 +22,7 @@ export default function CompanySeedsPage() {
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("universalcompanyteam@gmail.com");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -127,12 +129,14 @@ export default function CompanySeedsPage() {
             display_name: displayName.trim(),
             username: normalizeInfinityUsername(username),
             email: email.trim().toLowerCase(),
+          ...(isRegister && phone.trim() ? { phone: phone.trim() } : {}),
             password,
             otp: normalizedOtp,
           }
         : {
             username: normalizeInfinityUsername(username),
             email: email.trim().toLowerCase(),
+          ...(isRegister && phone.trim() ? { phone: phone.trim() } : {}),
             password,
             otp: normalizedOtp,
           };
@@ -257,6 +261,22 @@ export default function CompanySeedsPage() {
                       placeholder="universalcompanyteam@gmail.com"
                     />
                   </div>
+
+                  {isRegister && (
+                    <div className="auth-field">
+                      <label htmlFor="seed-phone">Phone number</label>
+                      <input
+                        id="seed-phone"
+                        type="tel"
+                        autoComplete="tel"
+                        inputMode="tel"
+                        required
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="e.g. +91 9876543210"
+                      />
+                    </div>
+                  )}
 
                   <div className="auth-field">
                     <label htmlFor="seed-password">Password</label>
@@ -408,6 +428,7 @@ export default function CompanySeedsPage() {
           </div>
         </section>
       </div>
+      <MobileFooter />
     </main>
   );
 }
