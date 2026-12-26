@@ -14,7 +14,6 @@
             overflow-y: auto;
         }
 
-
         /* Close Button Container */
         .user-menu-close-container {
             display: flex;
@@ -5160,11 +5159,11 @@ body:has(#studentProfilePage[style*="display: flex"] #spInfoSection:not([style*=
     padding-bottom: 75px;
 }
 /* Hide 5-icon footer when ANY account FEED view is visible (owner OR viewing another account) */
-body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter),
-body:has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#spFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter),
-body:has(#authorProfileOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#apFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter),
-body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter),
-body:has(#visitorFeedPage:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter) {
+body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter),
+body:has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#spFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter),
+body:has(#authorProfileOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#apFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter),
+body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter),
+body:has(#visitorFeedPage:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter) {
     display: none !important;
 }
 /* Show 3-icon account feed footer when ANY account FEED view is visible (owner OR viewing another account) */
@@ -5431,4 +5430,43 @@ body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:n
 #userInfoSection .profile-feed-avatar-wrap,
 #userFeedSection .profile-feed-avatar-wrap {
   background: #ffffff !important;
+}
+
+
+/* Strictly scope floating request bell buttons to ONLY their own active account profile */
+#businessFloatingBellBtn,
+#studentFloatingBellBtn {
+  display: none !important;
+}
+
+body:not(.viewing-other-profile):has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])):not(:has(#accountRequestsOverlay:not([style*="display: none"]):not([style*="display:none"]))) #businessFloatingBellBtn {
+  display: flex !important;
+}
+
+body:not(.viewing-other-profile):has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])):not(:has(#accountRequestsOverlay:not([style*="display: none"]):not([style*="display:none"]))) #studentFloatingBellBtn {
+  display: flex !important;
+}
+
+/* Never show any request bell icon when viewing someone else's account */
+body.viewing-other-profile .profile-requests-bell-btn,
+body.viewing-other-profile #businessFloatingBellBtn,
+body.viewing-other-profile #studentFloatingBellBtn,
+[data-readonly="true"] .profile-requests-bell-btn,
+#authorProfileOverlay .profile-requests-bell-btn {
+  display: none !important;
+}
+
+/* Always hide home search results dropdown when any profile or requests overlay is open */
+body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#workerProfileOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#visitorFeedPage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#authorProfileOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#accountRequestsOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults {
+  display: none !important;
+}
+
+/* Keep Student floating bell above carousel bar (98px) on INFO, and at 78px on FEED */
+body:not(.viewing-other-profile):has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#spFeedSection:not([style*="display: none"]):not([style*="display:none"])) #studentFloatingBellBtn {
+    bottom: 78px !important;
 }
