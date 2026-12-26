@@ -21,7 +21,7 @@ export async function GET(request: Request) {
       { status: 401 }
     );
   }
-
+  
   const admin = createAdminClient();
   const box = (url.searchParams.get("box") || "received").toLowerCase();
   const requestedType = String(url.searchParams.get("account_type") || "").trim().toLowerCase();
