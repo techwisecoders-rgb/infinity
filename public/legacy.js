@@ -8,7 +8,6 @@
         const SOCIAL_STORAGE_KEY = 'infinity_social_state_v1';
         const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-
         function getCurrentAuthorInfo() {
             try {
                 const raw = localStorage.getItem('userData');
@@ -1719,17 +1718,20 @@
                             : '';
                         row.innerHTML = `${avatarHtml}<div style="min-width:0;flex:1;"><div style="color:#fff;font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</div><div style="color:rgba(0,240,255,0.85);font-size:0.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">∞${escapeHtml(username)}</div><div style="color:#facc15;font-weight:700;font-size:0.78rem;display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span>${escapeHtml(avatarTag)}</span>${plusHtml}</div>${extraAvatarsHtml}${regionHtml}</div>`;
                         row.addEventListener('click', () => {
-                            if (String(u.account_type || '').toLowerCase() === 'creator' && u.id && typeof window.openReadOnlyWorkerProfile === 'function') {
-                                window.openReadOnlyWorkerProfile(u.id, { displayName, username, avatarUrl: u.avatar_url || '' });
-                                return;
+                            const resultsDropdown = document.getElementById('homeHeaderUserResults');
+                            if (resultsDropdown) {
+                                resultsDropdown.style.display = 'none';
+                                resultsDropdown.innerHTML = '';
                             }
-                            if (typeof window.openAuthorProfileFromPost === 'function') {
-                                const synth = document.createElement('div');
-                                synth.dataset.authorId = String(u.id || '');
-                                synth.dataset.authorUsername = username.toLowerCase();
-                                synth.dataset.authorAccountType = String(u.account_type || 'personal').toLowerCase();
-                                synth.innerHTML = `<div class="post-author-info"><h4>${escapeHtml(displayName)} <span>∞${escapeHtml(username)}</span></h4></div>`;
-                                window.openAuthorProfileFromPost(synth);
+                            if (typeof window.openProfileFromAccountEntity === 'function') {
+                                window.openProfileFromAccountEntity({
+                                    id: String(u.id || ''),
+                                    owner_id: String(u.id || ''),
+                                    username: username,
+                                    display_name: displayName,
+                                    avatar_url: u.avatar_url || '',
+                                    account_type: String(u.account_type || 'personal').toLowerCase(),
+                                });
                             }
                         });
                         resultsEl.appendChild(row);
@@ -9657,6 +9659,7 @@
 
     window.handleAccountSwitchOrSignIn = function (targetType, btnEl) {
         if (btnEl) window.closeAccountSwitcherRow(btnEl);
+        if (typeof window.closeFloatingUserProfileHeader === 'function') window.closeFloatingUserProfileHeader();
         const sessions = getAccountSessions();
         if (sessions[targetType] && sessions[targetType].profile) {
             try {
@@ -9673,6 +9676,7 @@
 
     window.handleAccountSignOutFromRow = async function (currentType, btnEl) {
         if (btnEl) window.closeAccountSwitcherRow(btnEl);
+        if (typeof window.closeFloatingUserProfileHeader === 'function') window.closeFloatingUserProfileHeader();
         const sessions = getAccountSessions();
         delete sessions[currentType];
         saveAccountSessions(sessions);
@@ -9762,17 +9766,26 @@
     };
 
 
+    window.getSignedInOwnProfile = function () {
+        let cached = {};
+        try { cached = JSON.parse(localStorage.getItem('userData') || '{}') || {}; } catch {}
+        const prof = (typeof activeAuthUser !== 'undefined' && activeAuthUser && activeAuthUser.profile) || cached.profile || window.currentAuthProfile || {};
+        const activeId = (typeof getActiveAccountIdentity === 'function' && getActiveAccountIdentity()?.id) || (typeof getCurrentViewerUserId === 'function' && getCurrentViewerUserId()) || '';
+        const id = String(prof.id || cached.user?.id || activeId || '').trim();
+        const rawUn = String(prof.username || cached.profile?.username || cached.user?.username || '').replace(/^(?:♾️|♾|∞|@)+/gu, '').trim();
+        const account_type = String(prof.account_type || localStorage.getItem('infinityActiveAccountType') || 'personal').toLowerCase().trim();
+        return { id, username: rawUn, account_type };
+    };
+
     window.openMyProfileFromMenu = function () {
+        const sr = document.getElementById('homeHeaderUserResults');
+        if (sr) { sr.style.display = 'none'; sr.innerHTML = ''; }
         if (typeof closeUserMenuOverlay === 'function') closeUserMenuOverlay();
-        const accountType = activeAuthUser?.profile?.account_type
-            || (() => {
-                try {
-                    return JSON.parse(localStorage.getItem('userData') || '{}')?.profile?.account_type;
-                } catch {
-                    return 'personal';
-                }
-            })()
-            || 'personal';
+        const own = window.getSignedInOwnProfile();
+        const accountType = own.account_type || 'personal';
+        if (own.username && typeof window.setInfinityProfileUrl === 'function') {
+            window.setInfinityProfileUrl(own.username);
+        }
 
         if (accountType === 'creator') {
             if (typeof openWorkerProfilePage === 'function') {
@@ -9899,14 +9912,29 @@
                 if (json && json.success && json.data && json.data.profile) {
                     const serverType = json.data.profile.account_type || 'personal';
 
-                    // Keep local state aligned with the live database session from /api/auth/me
-                    // so the active account persists consistently across the whole website
-                    // until the user explicitly signs out or switches accounts.
-                    try {
-                        localStorage.setItem('userData', JSON.stringify(json.data));
-                        localStorage.setItem('infinityActiveAccountType', serverType);
-                    } catch {}
-                    applyLoggedInState(json.data);
+                    // Preserve an explicitly shifted account session across refresh/reload
+                    // (e.g. switched Business -> Work), while still landing on the Home feed.
+                    const _savedActiveType = (() => {
+                        try { return localStorage.getItem('infinityActiveAccountType') || ''; } catch { return ''; }
+                    })();
+                    const _savedSessions = (typeof getAccountSessions === 'function') ? getAccountSessions() : {};
+                    const _shiftedSession = (!isFreshLogin && _savedActiveType && _savedSessions[_savedActiveType] && _savedSessions[_savedActiveType].profile)
+                        ? _savedSessions[_savedActiveType]
+                        : null;
+
+                    if (_shiftedSession && _savedActiveType !== serverType) {
+                        try {
+                            localStorage.setItem('userData', JSON.stringify(_shiftedSession));
+                            localStorage.setItem('infinityActiveAccountType', _savedActiveType);
+                        } catch {}
+                        applyLoggedInState(_shiftedSession);
+                    } else {
+                        try {
+                            localStorage.setItem('userData', JSON.stringify(json.data));
+                            localStorage.setItem('infinityActiveAccountType', serverType);
+                        } catch {}
+                        applyLoggedInState(json.data);
+                    }
 
                     if (isFreshLogin) {
                         try {
@@ -12550,11 +12578,80 @@
             });
         };
 
-        window.openProfileFromAccountEntity = function (entity) {
+        window.__pendingOwnAccountEntity = null;
+        window.__pendingOwnAccountViewFn = null;
+        window.__skipOwnAccountPromptOnce = false;
+
+        window.__isSameSignedInAccount = function (ownerId, rawUsername) {
+            const ownProf = (typeof window.getSignedInOwnProfile === 'function') ? window.getSignedInOwnProfile() : {};
+            const viewerId = String(ownProf.id || '').trim();
+            const viewerUsername = String(ownProf.username || '').replace(/^(?:♾️|♾|∞|@)+/gu, '').trim().toLowerCase();
+            const targetId = String(ownerId || '').trim();
+            const targetUsername = String(rawUsername || '').replace(/^(?:♾️|♾|∞|@)+/gu, '').trim().toLowerCase();
+            return Boolean(
+                (viewerId && targetId && viewerId === targetId) ||
+                (viewerUsername && targetUsername && viewerUsername === targetUsername)
+            );
+        };
+
+        window.__maybePromptOwnAccount = function (ownerId, rawUsername, viewFn) {
+            if (window.__skipOwnAccountPromptOnce) {
+                return false;
+            }
+            if (!window.__isSameSignedInAccount(ownerId, rawUsername)) {
+                return false;
+            }
+            const modal = document.getElementById('ownAccountActionModal');
+            if (!modal) return false;
+            window.__pendingOwnAccountViewFn = (typeof viewFn === 'function') ? viewFn : null;
+            modal.style.display = 'flex';
+            return true;
+        };
+
+        window.closeOwnAccountActionModal = function () {
+            const modal = document.getElementById('ownAccountActionModal');
+            if (modal) modal.style.display = 'none';
+            window.__pendingOwnAccountEntity = null;
+            window.__pendingOwnAccountViewFn = null;
+        };
+        window.confirmOwnAccountView = function () {
+            const fn = window.__pendingOwnAccountViewFn;
+            const entity = window.__pendingOwnAccountEntity;
+            window.closeOwnAccountActionModal();
+            window.__skipOwnAccountPromptOnce = true;
+            try {
+                if (typeof fn === 'function') {
+                    fn();
+                } else if (entity) {
+                    window.openProfileFromAccountEntity(entity, { forceView: true });
+                }
+            } finally {
+                window.__skipOwnAccountPromptOnce = false;
+            }
+        };
+        window.confirmOwnAccountEdit = function () {
+            window.closeOwnAccountActionModal();
+            if (typeof window.openMyProfileFromMenu === 'function') {
+                window.openMyProfileFromMenu();
+            } else if (typeof openUserMenuOverlay === 'function') {
+                openUserMenuOverlay();
+            } else if (typeof toggleUserPage === 'function') {
+                toggleUserPage();
+            }
+        };
+
+        window.openProfileFromAccountEntity = function (entity, options) {
             if (!entity) return;
             const ownerId = String(entity.owner_id || entity.user_id || entity.id || '').trim();
             const rawUsername = String(entity.username || '').replace(/^(?:♾️|♾|∞|@)+/gu, '').trim();
             const displayName = String(entity.display_name || entity.name || rawUsername || 'User').trim();
+            const forceView = Boolean(options && options.forceView);
+
+            // Check if the tapped account is the currently signed-in account
+            if (!forceView && window.__maybePromptOwnAccount(ownerId, rawUsername, () => window.openProfileFromAccountEntity(entity, { forceView: true }))) {
+                return;
+            }
+
             if (rawUsername && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(rawUsername);
             const avatarUrl = String(entity.avatar_url || entity.image_url || entity.image || '').trim();
             const accountType = String(entity.account_type || 'personal').toLowerCase().trim();
@@ -13627,7 +13724,11 @@
         };
 
         window.openReadOnlyWorkerProfile = function (authorId, prefill) {
-            try { var _wHandle = (prefill && (prefill.username || prefill.handle)) || window.__lastReadonlyWorkerUsername || ''; if (_wHandle && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(_wHandle); } catch (_) {}
+            var _wHandle = (prefill && (prefill.username || prefill.handle)) || window.__lastReadonlyWorkerUsername || '';
+            if (typeof window.__maybePromptOwnAccount === 'function' && window.__maybePromptOwnAccount(authorId, _wHandle, () => window.openReadOnlyWorkerProfile(authorId, prefill))) {
+                return;
+            }
+            try { if (_wHandle && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(_wHandle); } catch (_) {}
             const workerProfileFrame = document.getElementById('workerProfileFrame');
             const srcEl = document.getElementById('workerProfileDocumentSource');
             const overlay = document.getElementById('workerProfileOverlay');
@@ -13731,7 +13832,6 @@
 
         window.openAuthorProfileFromPost = function (postCard) {
             if (!postCard) return;
-            setHomeFeedFloatingActionsVisible(false);
 
             const h4El = postCard.querySelector('.post-author-info h4');
             const spanHandle = h4El?.querySelector('span')?.textContent || '';
@@ -13740,6 +13840,11 @@
             const authorId = String(postCard.dataset.authorId || postCard.dataset.userId || '').trim();
             const authorHandle = normalizeAuthorToken(postCard.dataset.authorUsername || spanHandle || displayName);
             const authorAccountType = String(postCard.dataset.authorAccountType || 'personal').toLowerCase();
+
+            if (typeof window.__maybePromptOwnAccount === 'function' && window.__maybePromptOwnAccount(authorId, authorHandle, () => window.openAuthorProfileFromPost(postCard))) {
+                return;
+            }
+            setHomeFeedFloatingActionsVisible(false);
             if (authorHandle && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(authorHandle);
             const handleLabel = spanHandle ? spanHandle.trim() : (authorHandle ? '∞' + authorHandle : '∞user');
 
@@ -14810,7 +14915,11 @@
     };
 
     window.openReadOnlyStudentProfile = async function (authorId, fallbackInfo) {
-        try { var _sHandle = (fallbackInfo && (fallbackInfo.username || fallbackInfo.handleLabel)) || ''; if (_sHandle && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(_sHandle); } catch (_) {}
+        var _sHandle = (fallbackInfo && (fallbackInfo.username || fallbackInfo.handleLabel)) || '';
+        if (typeof window.__maybePromptOwnAccount === 'function' && window.__maybePromptOwnAccount(authorId, _sHandle, () => window.openReadOnlyStudentProfile(authorId, fallbackInfo))) {
+            return;
+        }
+        try { if (_sHandle && typeof window.setInfinityProfileUrl === 'function') window.setInfinityProfileUrl(_sHandle); } catch (_) {}
         if (!authorId) return;
         if (typeof closeUserMenuOverlay === 'function') closeUserMenuOverlay();
         if (typeof closeAllInfoHub === 'function') closeAllInfoHub();
@@ -15979,6 +16088,20 @@
         if (voiPage) voiPage.style.display = 'none';
         const pgPage = document.getElementById('playgroundTeamPage');
         if (pgPage) pgPage.style.display = 'none';
+        const srOverlay = document.getElementById('sendRequestPageOverlay');
+        if (srOverlay) srOverlay.style.display = 'none';
+        const arOverlay = document.getElementById('accountRequestsOverlay');
+        if (arOverlay) arOverlay.style.display = 'none';
+        const wpOverlay = document.getElementById('workerProfileOverlay');
+        if (wpOverlay) wpOverlay.style.display = 'none';
+        const spOverlay = document.getElementById('studentProfilePage');
+        if (spOverlay) spOverlay.style.display = 'none';
+        const upOverlay = document.getElementById('userProfilePage');
+        if (upOverlay) upOverlay.style.display = 'none';
+        const vfOverlay = document.getElementById('visitorFeedPage');
+        if (vfOverlay) vfOverlay.style.display = 'none';
+        const apOverlay = document.getElementById('authorProfileOverlay');
+        if (apOverlay) apOverlay.style.display = 'none';
 
         if (target === 'menu') {
             if (typeof isMarketOpen !== 'undefined' && !isMarketOpen && typeof toggleMarketPage === 'function') {
@@ -17181,10 +17304,27 @@ window.openPostCommentsById = async function (postId) {
                 if (fdoc) {
                     var wh = fdoc.getElementById('workerInfoHandle') || fdoc.getElementById('workerFeedHandle');
                     var wClean = cleanSlug(wh ? wh.textContent : '');
-                    if (wClean) return wClean;
+                    if (wClean && wClean !== 'worker') return wClean;
                 }
             } catch (_) {}
-            return cleanSlug(window.__lastReadonlyWorkerUsername || '');
+            var ownW = (typeof window.getSignedInOwnProfile === 'function') ? window.getSignedInOwnProfile() : {};
+            return cleanSlug(window.__lastReadonlyWorkerUsername || ownW.username || '');
+        }
+        var up = document.getElementById('userProfilePage');
+        if (isElementVisible(up)) {
+            var upEl = document.getElementById('display-prof-username') || up.querySelector('.profile-handle');
+            var upClean = cleanSlug(upEl ? upEl.textContent : '');
+            if (upClean && upClean !== 'username') return upClean;
+            var ownU = (typeof window.getSignedInOwnProfile === 'function') ? window.getSignedInOwnProfile() : {};
+            return cleanSlug(ownU.username || '');
+        }
+        var vp = document.getElementById('visitorFeedPage');
+        if (isElementVisible(vp)) {
+            var vpEl = vp.querySelector('.profile-handle');
+            var vpClean = cleanSlug(vpEl ? vpEl.textContent : '');
+            if (vpClean && vpClean !== 'username') return vpClean;
+            var ownV = (typeof window.getSignedInOwnProfile === 'function') ? window.getSignedInOwnProfile() : {};
+            return cleanSlug(ownV.username || '');
         }
         return null;
     }
@@ -17193,7 +17333,9 @@ window.openPostCommentsById = async function (postId) {
         return (
             isElementVisible(document.getElementById('authorProfileOverlay')) ||
             isElementVisible(document.getElementById('workerProfileOverlay')) ||
-            isElementVisible(document.getElementById('studentProfilePage'))
+            isElementVisible(document.getElementById('studentProfilePage')) ||
+            isElementVisible(document.getElementById('userProfilePage')) ||
+            isElementVisible(document.getElementById('visitorFeedPage'))
         );
     }
 
@@ -17291,4 +17433,493 @@ window.openPostCommentsById = async function (postId) {
             }
         }, true);
     }
+})();
+
+
+/* =====================================================================
+ * UNIFIED ACCOUNT REQUESTS SYSTEM (Business / Student / Work / User / Gov)
+ *   - Any user submits a request under "Send Requests" -> Admin > Received Requests
+ *   - Admin allots/forwards from "Send Requests" -> Target account > Received Requests
+ *   - Completed / Declined / Cancelled -> "Past Requests"
+ * ===================================================================== */
+(function () {
+    let arActiveAccountType = 'personal';
+    let arActiveAccountId = '';
+    let arActiveTab = 'received';
+
+    function arGetActiveAccount() {
+        const own = (typeof window.getSignedInOwnProfile === 'function')
+            ? (window.getSignedInOwnProfile() || {})
+            : {};
+        const id = String(own.id || arActiveAccountId || '').trim();
+        const type = String(arActiveAccountType || own.account_type || 'personal').trim().toLowerCase() || 'personal';
+        return { id, account_type: type };
+    }
+
+    function arResetOverlayUI() {
+        const cr = document.getElementById('acctReqCountReceived');
+        const cs = document.getElementById('acctReqCountSent');
+        const cp = document.getElementById('acctReqCountPast');
+        if (cr) cr.textContent = '0';
+        if (cs) cs.textContent = '0';
+        if (cp) cp.textContent = '0';
+        const listEl = document.getElementById('acctReqListContainer');
+        if (listEl) listEl.innerHTML = '';
+        const msgEl = document.getElementById('acctReqStatusMsg');
+        if (msgEl) { msgEl.style.display = 'none'; msgEl.textContent = ''; }
+    }
+
+    function arEscape(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function arFormatDate(iso) {
+        if (!iso) return '';
+        try {
+            return new Date(iso).toLocaleString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+            });
+        } catch {
+            return String(iso);
+        }
+    }
+
+    function arLabelForType(type) {
+        const t = String(type || 'personal').toLowerCase();
+        if (t === 'business') return 'BUSINESS REQUESTS';
+        if (t === 'student') return 'STUDENT REQUESTS';
+        if (t === 'creator' || t === 'work') return 'WORK REQUESTS';
+        if (t === 'government') return 'GOVERNMENT REQUESTS';
+        if (t === 'company') return 'COMPANY REQUESTS';
+        return 'USER REQUESTS';
+    }
+
+    function arStatusMeta(status) {
+        const s = String(status || '').toLowerCase();
+        if (s === 'pending_admin') return { label: 'Pending Admin', bg: 'rgba(245,158,11,0.18)', fg: '#fbbf24' };
+        if (s === 'allotted') return { label: 'Active / Allotted', bg: 'rgba(59,130,246,0.18)', fg: '#60a5fa' };
+        if (s === 'completed') return { label: 'Completed', bg: 'rgba(16,185,129,0.18)', fg: '#34d399' };
+        if (s === 'declined') return { label: 'Declined', bg: 'rgba(239,68,68,0.18)', fg: '#f87171' };
+        if (s === 'cancelled') return { label: 'Cancelled', bg: 'rgba(148,163,184,0.18)', fg: '#cbd5e1' };
+        return { label: s || 'Pending', bg: 'rgba(148,163,184,0.18)', fg: '#cbd5e1' };
+    }
+
+    function arPaintTabs() {
+        const map = {
+            received: document.getElementById('acctReqTabReceived'),
+            sent: document.getElementById('acctReqTabSent'),
+            past: document.getElementById('acctReqTabPast'),
+        };
+        Object.keys(map).forEach(k => {
+            const btn = map[k];
+            if (!btn) return;
+            const active = (k === arActiveTab);
+            btn.style.borderColor = active ? 'rgba(0,240,255,0.55)' : 'rgba(255,255,255,0.12)';
+            btn.style.background = active ? '#172233' : '#0f1622';
+            btn.style.color = active ? '#ffffff' : '#94a3b8';
+        });
+        const sendFab = document.getElementById('acctReqFloatingSendBtn');
+        if (sendFab) sendFab.style.display = arActiveTab === 'sent' ? 'inline-flex' : 'none';
+    }
+
+    window.openMyAccountRequests = function (fallbackType) {
+        const own = (typeof window.getSignedInOwnProfile === 'function')
+            ? (window.getSignedInOwnProfile() || {})
+            : {};
+        const profileType =
+            own.account_type ||
+            (window.currentAuthProfile && window.currentAuthProfile.account_type) ||
+            (typeof currentAuthUser !== 'undefined' && currentAuthUser && currentAuthUser.account_type) ||
+            fallbackType ||
+            'personal';
+        const normType = String(profileType || 'personal').trim().toLowerCase();
+        window.openAccountRequestsPage(normType, arLabelForType(normType));
+    };
+
+    window.openAccountRequestsPage = function (accountType, title) {
+        const own = (typeof window.getSignedInOwnProfile === 'function')
+            ? (window.getSignedInOwnProfile() || {})
+            : {};
+        arActiveAccountId = String(own.id || '').trim();
+        arActiveAccountType = String(accountType || own.account_type || 'personal').trim().toLowerCase() || 'personal';
+        arActiveTab = 'received';
+        const overlay = document.getElementById('accountRequestsOverlay');
+        const titleEl = document.getElementById('acctReqOverlayTitle');
+        if (titleEl) titleEl.textContent = String(title || arLabelForType(arActiveAccountType)).toUpperCase();
+        arResetOverlayUI();
+        arSyncFooter();
+        if (overlay) overlay.style.display = 'flex';
+        arPaintTabs();
+        void window.loadAccountRequests();
+    };
+
+    function arSyncFooter() {
+        const isBusiness = String(arActiveAccountType || '').toLowerCase() === 'business';
+        const stdFooter = document.getElementById('acctReqStandardFooter');
+        const bizFooter = document.getElementById('acctReqBusinessFooter');
+        if (stdFooter) stdFooter.style.display = isBusiness ? 'none' : 'flex';
+        if (bizFooter) bizFooter.style.display = isBusiness ? 'flex' : 'none';
+    }
+
+    window.navigateFromAccountRequestsBusinessFooter = function (action) {
+        if (typeof window.closeAccountRequestsPage === 'function') {
+            window.closeAccountRequestsPage();
+        }
+        if (action === 'home') {
+            if (typeof switchBusinessTab === 'function') {
+                switchBusinessTab('home', document.getElementById('btn-business-home'));
+            }
+        } else if (action === 'staff') {
+            if (typeof switchBusinessTab === 'function') {
+                switchBusinessTab('staff', document.getElementById('btn-business-staff'));
+            }
+        } else if (action === 'products') {
+            if (typeof openAllInfoHub === 'function') {
+                openAllInfoHub({ initialTab: 'info-view-all' });
+            }
+        } else if (action === 'services') {
+            if (typeof openAllInfoHub === 'function') {
+                openAllInfoHub({ initialTab: 'info-view-services' });
+            }
+        } else if (action === 'vacancies') {
+            if (typeof openAllInfoHub === 'function') {
+                openAllInfoHub({ initialTab: 'info-view-vacancies' });
+            }
+        }
+    };
+
+    window.closeAccountRequestsPage = function () {
+        const sendOverlay = document.getElementById('sendRequestPageOverlay');
+        if (sendOverlay) sendOverlay.style.display = 'none';
+        const overlay = document.getElementById('accountRequestsOverlay');
+        if (overlay) overlay.style.display = 'none';
+    };
+
+    window.openSendRequestPage = function () {
+        const sendOverlay = document.getElementById('sendRequestPageOverlay');
+        if (sendOverlay) sendOverlay.style.display = 'flex';
+        const errEl = document.getElementById('srFormErrorMsg');
+        if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+        window.selectSendRequestType(document.getElementById('acctReqTypeInput')?.value || 'product');
+    };
+
+    window.closeSendRequestPage = function () {
+        const sendOverlay = document.getElementById('sendRequestPageOverlay');
+        if (sendOverlay) sendOverlay.style.display = 'none';
+    };
+
+    window.selectSendRequestType = function (type) {
+        const norm = String(type || 'product').toLowerCase() === 'service' ? 'service' : 'product';
+        const input = document.getElementById('acctReqTypeInput');
+        if (input) input.value = norm;
+        const pBtn = document.getElementById('srTypeProductBtn');
+        const sBtn = document.getElementById('srTypeServiceBtn');
+        if (pBtn) {
+            pBtn.style.borderColor = norm === 'product' ? '#00f0ff' : 'rgba(255,255,255,0.14)';
+            pBtn.style.background = norm === 'product' ? 'rgba(0,240,255,0.12)' : '#0f1622';
+        }
+        if (sBtn) {
+            sBtn.style.borderColor = norm === 'service' ? '#00f0ff' : 'rgba(255,255,255,0.14)';
+            sBtn.style.background = norm === 'service' ? 'rgba(0,240,255,0.12)' : '#0f1622';
+        }
+    };
+
+    window.switchAccountRequestsTab = function (tab) {
+        arActiveTab = (tab === 'sent' || tab === 'past') ? tab : 'received';
+        arPaintTabs();
+        void window.loadAccountRequests();
+    };
+
+    window.loadAccountRequests = async function () {
+        const listEl = document.getElementById('acctReqListContainer');
+        if (!listEl) return;
+        listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#94a3b8;font-size:0.86rem;">Loading requests…</div>';
+        try {
+            const active = arGetActiveAccount();
+            arActiveAccountId = active.id;
+            const query = 'box=' + encodeURIComponent(arActiveTab) +
+                '&account_type=' + encodeURIComponent(active.account_type) +
+                (active.id ? '&account_id=' + encodeURIComponent(active.id) : '');
+            const res = await fetch('/api/requests?' + query, {
+                credentials: 'include',
+                cache: 'no-store',
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#f87171;font-size:0.86rem;border:1px dashed rgba(248,113,113,0.35);border-radius:10px;">' +
+                    arEscape(json?.error?.message || 'Please sign in to view your requests.') + '</div>';
+                return;
+            }
+            const counts = json.counts || { received: 0, sent: 0, past: 0 };
+            const cr = document.getElementById('acctReqCountReceived');
+            const cs = document.getElementById('acctReqCountSent');
+            const cp = document.getElementById('acctReqCountPast');
+            if (cr) cr.textContent = String(counts.received ?? 0);
+            if (cs) cs.textContent = String(counts.sent ?? 0);
+            if (cp) cp.textContent = String(counts.past ?? 0);
+
+            const rows = Array.isArray(json.data) ? json.data : [];
+            if (rows.length === 0) {
+                const emptyTitle = arActiveTab === 'received'
+                    ? 'No Received Requests'
+                    : arActiveTab === 'sent'
+                    ? 'No Active Sent Requests'
+                    : 'No Past Requests';
+                const emptySub = arActiveTab === 'received'
+                    ? 'Requests allotted to your account by Admin will appear here.'
+                    : arActiveTab === 'sent'
+                    ? 'Tap Send Requests below to submit a new request to Admin.'
+                    : 'Completed, declined, or cancelled requests appear here.';
+                listEl.innerHTML =
+                    '<div style="padding:36px 16px;text-align:center;border:1px dashed rgba(255,255,255,0.16);border-radius:12px;background:#0e141f;">' +
+                        '<div style="font-size:1.8rem;margin-bottom:8px;">🔍</div>' +
+                        '<div style="font-weight:800;font-size:0.96rem;color:#fff;margin-bottom:4px;">' + emptyTitle + '</div>' +
+                        '<div style="font-size:0.82rem;color:#94a3b8;">' + emptySub + '</div>' +
+                    '</div>';
+                return;
+            }
+
+            listEl.innerHTML = rows.map(r => {
+                const st = arStatusMeta(r.status);
+                const urgentBadge = r.urgency === 'urgent'
+                    ? '<span style="font-size:0.68rem;padding:2px 7px;border-radius:999px;background:rgba(239,68,68,0.22);color:#fca5a5;font-weight:700;">URGENT</span>'
+                    : '';
+                const metaLine = arActiveTab === 'received'
+                    ? 'From: ' + arEscape(r.sender_display_name || 'Infinity Admin') + (r.sender_username ? ' (@' + arEscape(r.sender_username) + ')' : '')
+                    : arActiveTab === 'sent'
+                    ? 'Sent to Admin • ' + arEscape(arFormatDate(r.created_at))
+                    : arEscape(arFormatDate(r.resolved_at || r.updated_at || r.created_at));
+                const adminNoteHtml = r.admin_note
+                    ? '<div style="margin-top:8px;padding:7px 9px;border-radius:7px;background:rgba(0,240,255,0.08);border-left:3px solid #00f0ff;font-size:0.8rem;color:#cbd5e1;"><strong>Note:</strong> ' + arEscape(r.admin_note) + '</div>'
+                    : '';
+
+                const metaAtts = Array.isArray(r.metadata?.attachments) ? r.metadata.attachments : [];
+                let attachmentsHtml = '';
+                if (metaAtts.length > 0) {
+                    const attItems = metaAtts.map(att => {
+                        const attUrl = String(att?.url || '').trim();
+                        if (!attUrl) return '';
+                        const attName = String(att?.name || 'Attachment').trim();
+                        const attType = String(att?.type || '').toLowerCase();
+                        const isImg = attType.startsWith('image/') || /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif|ico|jfif|tiff?)(\?|#|$)/i.test(attUrl) || /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif|ico|jfif|tiff?)$/i.test(attName);
+                        if (isImg) {
+                            return '<a href="' + arEscape(attUrl) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;border-radius:8px;overflow:hidden;border:1px solid rgba(0,240,255,0.28);background:#0b111d;">' +
+                                '<img src="' + arEscape(attUrl) + '" alt="' + arEscape(attName) + '" style="width:72px;height:72px;object-fit:cover;display:block;" />' +
+                            '</a>';
+                        }
+                        return '<a href="' + arEscape(attUrl) + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#67e8f9;font-size:0.75rem;text-decoration:none;word-break:break-all;">📎 ' + arEscape(attName) + '</a>';
+                    }).filter(Boolean).join('');
+                    if (attItems) {
+                        attachmentsHtml = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">' + attItems + '</div>';
+                    }
+                }
+
+                let actionsHtml = '';
+                if (arActiveTab === 'received' && r.status === 'allotted') {
+                    actionsHtml =
+                        '<div style="display:flex;gap:8px;margin-top:10px;">' +
+                            '<button type="button" onclick="window.updateAccountRequestStatus(\'' + arEscape(r.id) + '\', \'completed\')" style="flex:1;padding:7px 10px;border:none;border-radius:7px;background:#059669;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">✓ Mark Completed</button>' +
+                            '<button type="button" onclick="window.updateAccountRequestStatus(\'' + arEscape(r.id) + '\', \'declined\')" style="flex:1;padding:7px 10px;border:none;border-radius:7px;background:#dc2626;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">✕ Decline</button>' +
+                        '</div>';
+                } else if (arActiveTab === 'sent' && r.status === 'pending_admin') {
+                    actionsHtml =
+                        '<div style="display:flex;justify-content:flex-end;margin-top:8px;">' +
+                            '<button type="button" onclick="window.updateAccountRequestStatus(\'' + arEscape(r.id) + '\', \'cancelled\')" style="padding:5px 10px;border:1px solid #475569;border-radius:6px;background:transparent;color:#cbd5e1;font-size:0.75rem;font-weight:700;cursor:pointer;">Cancel Request</button>' +
+                        '</div>';
+                }
+
+                return (
+                    '<div style="background:#111827;border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:12px;">' +
+                        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+                            '<strong style="font-size:0.94rem;color:#00f0ff;">' + arEscape(r.title) + '</strong>' +
+                            '<div style="display:flex;gap:5px;align-items:center;">' +
+                                urgentBadge +
+                                '<span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:' + st.bg + ';color:' + st.fg + ';font-weight:700;">' + st.label + '</span>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div style="font-size:0.75rem;color:#94a3b8;margin-top:4px;">' + metaLine + '</div>' +
+                        (r.description ? '<p style="margin:8px 0 0;font-size:0.84rem;color:#e2e8f0;white-space:pre-wrap;line-height:1.45;">' + arEscape(r.description).replace(/^(Type|Overview|Quantity|Budget|Specifications|Delivery Location|Message|Attachments):/gm, '<span style="color:#00f0ff;font-weight:700;">$1:</span>') + '</p>' : '') +
+                        attachmentsHtml +
+                        adminNoteHtml +
+                        actionsHtml +
+                    '</div>'
+                );
+            }).join('');
+        } catch {
+            listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#f87171;font-size:0.86rem;">Network error loading requests.</div>';
+        }
+    };
+
+    window.submitAccountRequest = async function (event) {
+        event.preventDefault();
+        const typeEl = document.getElementById('acctReqTypeInput');
+        const titleEl = document.getElementById('acctReqTitleInput');
+        const overviewEl = document.getElementById('acctReqOverviewInput');
+        const qtyEl = document.getElementById('acctReqQtyInput');
+        const bMinEl = document.getElementById('acctReqBudgetMinInput');
+        const bMaxEl = document.getElementById('acctReqBudgetMaxInput');
+        const descEl = document.getElementById('acctReqDescInput');
+        const locEl = document.getElementById('acctReqLocationInput');
+        const msgInputEl = document.getElementById('acctReqMessageInput');
+        const filesEl = document.getElementById('acctReqFilesInput');
+        const btn = document.getElementById('acctReqSubmitBtn');
+        const errEl = document.getElementById('srFormErrorMsg');
+        const statusEl = document.getElementById('acctReqStatusMsg');
+
+        const reqType = String(typeEl?.value || 'product').toLowerCase() === 'service' ? 'service' : 'product';
+        const title = (titleEl?.value || '').trim();
+        if (!title) return;
+
+        const overview = (overviewEl?.value || '').trim();
+        const quantity = (qtyEl?.value || '').trim();
+        const budgetMin = (bMinEl?.value || '').trim();
+        const budgetMax = (bMaxEl?.value || '').trim();
+        const specs = (descEl?.value || '').trim();
+        const location = (locEl?.value || '').trim();
+        const extraMsg = (msgInputEl?.value || '').trim();
+        const rawFiles = filesEl && filesEl.files ? Array.from(filesEl.files) : [];
+        const fileNames = rawFiles.map(f => f.name).filter(Boolean);
+
+        if (btn) { btn.disabled = true; btn.textContent = rawFiles.length ? 'UPLOADING 1/' + rawFiles.length + '…' : 'SENDING…'; }
+        if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+
+        try {
+            const active = arGetActiveAccount();
+            const uploadedAttachments = [];
+            for (let i = 0; i < rawFiles.length; i++) {
+                const file = rawFiles[i];
+                if (btn) btn.textContent = 'UPLOADING ' + (i + 1) + '/' + rawFiles.length + '…';
+                const fd = new FormData();
+                fd.append('file', file);
+                fd.append('folder', 'requests');
+                if (active.id) fd.append('user_id', active.id);
+                const upRes = await fetch('/api/worker/upload', {
+                    method: 'POST',
+                    credentials: 'include',
+                    body: fd,
+                });
+                const upJson = await upRes.json().catch(() => ({}));
+                if (!upRes.ok || !upJson?.success || !upJson?.data?.url) {
+                    if (errEl) {
+                        errEl.style.display = 'block';
+                        errEl.textContent = upJson?.error?.message || ('Failed to upload ' + (file.name || 'attachment') + '.');
+                    }
+                    return;
+                }
+                uploadedAttachments.push({
+                    name: file.name || ('attachment-' + (i + 1)),
+                    url: upJson.data.url,
+                    type: file.type || '',
+                    provider: upJson.data.provider || 'imgbb',
+                });
+            }
+
+            if (btn) btn.textContent = 'SENDING…';
+            const attachmentUrls = uploadedAttachments.map(a => a.url);
+            const lines = [];
+            lines.push('Type: ' + reqType.toUpperCase());
+            if (overview) lines.push('Overview: ' + overview);
+            if (quantity) lines.push('Quantity: ' + quantity);
+            if (budgetMin || budgetMax) lines.push('Budget: ₹' + (budgetMin || '0') + ' - ₹' + (budgetMax || '0'));
+            if (specs) lines.push('Specifications: ' + specs);
+            if (location) lines.push('Delivery Location: ' + location);
+            if (extraMsg) lines.push('Message: ' + extraMsg);
+            if (uploadedAttachments.length) {
+                lines.push('Attachments: ' + uploadedAttachments.map(a => a.name + ' (' + a.url + ')').join(', '));
+            }
+            const description = lines.join('\n');
+
+            const res = await fetch('/api/requests', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sender_user_id: active.id || undefined,
+                    sender_account_type: active.account_type,
+                    title,
+                    category: reqType,
+                    urgency: 'normal',
+                    description,
+                    metadata: {
+                        request_type: reqType,
+                        overview,
+                        quantity,
+                        budget_min: budgetMin,
+                        budget_max: budgetMax,
+                        specifications: specs,
+                        delivery_location: location,
+                        additional_message: extraMsg,
+                        attachment_names: fileNames,
+                        attachment_urls: attachmentUrls,
+                        attachments: uploadedAttachments,
+                    },
+                }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                if (errEl) {
+                    errEl.style.display = 'block';
+                    errEl.textContent = json?.error?.message || 'Failed to send request.';
+                }
+                return;
+            }
+            if (titleEl) titleEl.value = '';
+            if (overviewEl) overviewEl.value = '';
+            if (qtyEl) qtyEl.value = '';
+            if (bMinEl) bMinEl.value = '';
+            if (bMaxEl) bMaxEl.value = '';
+            if (descEl) descEl.value = '';
+            if (locEl) locEl.value = '';
+            if (msgInputEl) msgInputEl.value = '';
+            if (filesEl) filesEl.value = '';
+
+            window.closeSendRequestPage();
+            arActiveTab = 'sent';
+            arPaintTabs();
+            if (statusEl) {
+                statusEl.style.display = 'block';
+                statusEl.style.color = '#34d399';
+                statusEl.textContent = 'Request sent to Admin! Track it below.';
+            }
+            await window.loadAccountRequests();
+        } catch {
+            if (errEl) {
+                errEl.style.display = 'block';
+                errEl.textContent = 'Network error sending request.';
+            }
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'SEND REQUEST ↗'; }
+        }
+    };
+
+    window.updateAccountRequestStatus = async function (id, nextStatus) {
+        if (!id) return;
+        try {
+            const res = await fetch('/api/requests/' + encodeURIComponent(id), {
+                method: 'PATCH',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: nextStatus,
+                    account_id: arGetActiveAccount().id || undefined,
+                }),
+            });
+            if (!res.ok) {
+                const j = await res.json().catch(() => ({}));
+                alert(j?.error?.message || 'Could not update request status.');
+                return;
+            }
+            await window.loadAccountRequests();
+        } catch {
+            alert('Network error updating request.');
+        }
+    };
 })();
