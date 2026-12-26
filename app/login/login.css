@@ -308,3 +308,31 @@
   letter-spacing: 0.4px;
   font-size: 12px;
 }
+
+/* Consistent mobile-view centered shell on all screens (prevents wide desktop jump) */
+.auth-page {
+  width: 100%;
+  min-height: 100svh;
+  overflow-x: hidden;
+}
+.auth-topbar,
+.auth-layout,
+.auth-page-footer {
+  width: min(430px, 100%) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+.auth-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0 !important;
+  padding: 12px 12px 28px !important;
+  align-items: start !important;
+}
+.auth-showcase {
+  display: none !important;
+}
+.auth-loading {
+  width: min(430px, 100%);
+  margin: 0 auto;
+  min-height: 100svh;
+}
