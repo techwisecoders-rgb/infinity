@@ -31,6 +31,7 @@ const verifyOtpSchema = z.object({
   email: z.string().email("Invalid email address").transform((value) => value.trim().toLowerCase()),
   otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
   account_type: z.enum(["personal", "student", "creator", "business", "government"]).default("personal"),
+  phone: z.string().trim().max(32).optional(),
   government_designation: z.string().trim().max(120).optional(),
   mode: z.enum(["login", "register", "reset"]).default("login"),
   display_name: z.string().trim().min(2).max(80).optional(),
@@ -57,7 +58,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const { email, otp, account_type, mode, display_name, username, password, government_designation } = parsed.data;
+    const { email, otp, account_type, mode, display_name, username, password, phone, government_designation } = parsed.data;
+    const cleanPhone = (phone || "").trim();
     // Schema self-healing runs in the background so a slow/unreachable DB
     // can never stall OTP verification (migrations 063-068 already applied these).
     background(async () => {
@@ -558,6 +560,7 @@ export async function POST(request: Request) {
       if (!existingProfile.display_name) profileUpdates.display_name = requestedDisplayName || emailName;
       if (!existingProfile.email) profileUpdates.email = email;
       if (isNewAccountWithTriggerDefault) profileUpdates.account_type = account_type;
+      if (cleanPhone) profileUpdates.contact_phone = cleanPhone;
       if (account_type === "government" && government_designation) profileUpdates.government_designation = government_designation;
 
       if (Object.keys(profileUpdates).length > 1) {
@@ -594,6 +597,7 @@ export async function POST(request: Request) {
         display_name: requestedDisplayName || emailName,
         account_type,
         email,
+        ...(cleanPhone ? { contact_phone: cleanPhone } : {}),
         ...(account_type === "government" && government_designation ? { government_designation } : {}),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
