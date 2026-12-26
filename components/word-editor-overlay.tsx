@@ -13,6 +13,7 @@ declare global {
   }
 }
 
+
 export default function WordEditorOverlay() {
   const [isOpen, setIsOpen] = useState(false);
   const [effectsOpen, setEffectsOpen] = useState(false);
