@@ -8,6 +8,7 @@ type AccountType = "personal" | "student" | "creator" | "business" | "government
 type FormMode = "login" | "register";
 
 /** Payload returned by /api/auth/otp/verify on success. */
+
 export interface LoginSuccessData {
   profile?: { account_type?: string | null } | null;
   session?: Record<string, unknown> | null;
