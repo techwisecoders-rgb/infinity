@@ -20,6 +20,7 @@ const verifySeedSchema = z.object({
     .refine(isValidUsernameBody, "UNIQUE IDL must be 3–30 characters using only letters, numbers, or underscores.")
     .transform(normalizeInfinityUsername),
   email: z.string().trim().email("Enter a valid email address.").transform((v) => v.toLowerCase()),
+  phone: z.string().trim().max(32).optional(),
   password: z.string().min(1, "Enter the access password."),
   otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits."),
 });
@@ -43,7 +44,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const { display_name, username, email, password, otp } = parsed.data;
+    const { display_name, username, email, phone, password, otp } = parsed.data;
+    const cleanPhone = (phone || "").trim();
 
     if (email !== ALLOWED_EMAIL) {
       return NextResponse.json(
@@ -95,6 +97,7 @@ export async function POST(request: Request) {
       email_confirm: true,
       user_metadata: {
         account_type: "company",
+        ...(cleanPhone ? { contact_phone: cleanPhone } : {}),
         display_name,
         username,
         company_seed: true,
@@ -119,6 +122,7 @@ export async function POST(request: Request) {
         username,
         display_name,
         account_type: "company",
+        ...(cleanPhone ? { contact_phone: cleanPhone } : {}),
         email: scopedAuthEmail,
         updated_at: nowIso,
       },
