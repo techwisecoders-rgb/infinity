@@ -6,6 +6,7 @@ interface LoginPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
+
 function firstParam(val: string | string[] | undefined): string | null {
   if (typeof val === "string") return val;
   if (Array.isArray(val) && typeof val[0] === "string") return val[0];
