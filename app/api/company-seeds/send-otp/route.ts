@@ -15,6 +15,7 @@ const sendSeedOtpSchema = z.object({
     .refine(isValidUsernameBody, "UNIQUE IDL must be 3–30 characters using only letters, numbers, or underscores.")
     .transform(normalizeInfinityUsername),
   email: z.string().trim().email("Enter a valid email address.").transform((v) => v.toLowerCase()),
+  phone: z.string().trim().max(32).optional(),
   password: z.string().min(1, "Enter the access password."),
   confirm_password: z.string().min(1, "Confirm the access password."),
 });
