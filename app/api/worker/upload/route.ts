@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from "uuid";
 const BUCKET_NAME = "worker-media";
 const MAX_FILE_SIZE = 32 * 1024 * 1024; // 32MB (ImgBB free limit)
 const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB for direct video uploads
-const ALLOWED_FOLDERS = new Set(["profile", "cover", "resume", "works", "banner"]);
+const ALLOWED_FOLDERS = new Set(["profile", "cover", "resume", "works", "banner", "requests"]);
 
 function isValidUuid(val: unknown): val is string {
   return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
