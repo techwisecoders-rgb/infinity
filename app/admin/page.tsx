@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import "./admin.css";
+import AdminRequestsModal from "@/components/admin-requests-modal";
 
 type AdminStats = {
   users: number;
@@ -153,6 +154,12 @@ export default function AdminDashboardPage() {
 
   // Create User Modal
   const [showCreateUser, setShowCreateUser] = useState(false);
+  const [requestsModalMode, setRequestsModalMode] = useState<"received" | "send" | null>(null);
+  const [reqCounts, setReqCounts] = useState<{ received: number; pending: number; sent: number }>({
+    received: 0,
+    pending: 0,
+    sent: 0,
+  });
   const [createUserForm, setCreateUserForm] = useState(DEFAULT_CREATE_USER);
 
   // Generic Resource JSON Editor / Creator
@@ -186,6 +193,13 @@ export default function AdminDashboardPage() {
       const data = await res.json();
       setStats(data.stats);
     }
+    try {
+      const rr = await fetch("/api/admin/requests?box=received", { cache: "no-store" });
+      if (rr.ok) {
+        const rd = await rr.json();
+        if (rd?.counts) setReqCounts(rd.counts);
+      }
+    } catch {}
   }, []);
 
   const loadMainData = useCallback(async () => {
@@ -722,6 +736,19 @@ export default function AdminDashboardPage() {
             className="adm-btn adm-btn-success"
           >
             + Create User
+          </button>
+          <button
+            onClick={() => setRequestsModalMode("send")}
+            className="adm-btn adm-btn-secondary"
+          >
+            Send Requests
+          </button>
+          <button
+            onClick={() => setRequestsModalMode("received")}
+            className="adm-btn adm-btn-secondary"
+            style={{ position: "relative" }}
+          >
+            Received Requests{reqCounts.pending > 0 ? ` (${reqCounts.pending})` : ""}
           </button>
           <a
             href="/"
@@ -2038,6 +2065,16 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         </div>
+      )}
+      {requestsModalMode && (
+        <AdminRequestsModal
+          mode={requestsModalMode}
+          users={users}
+          onClose={() => setRequestsModalMode(null)}
+          onModeChange={(m) => setRequestsModalMode(m)}
+          onCountsChange={(c) => setReqCounts(c)}
+          notify={notify}
+        />
       )}
     </div>
   );
