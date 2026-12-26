@@ -31,8 +31,7 @@ export async function GET(request: Request) {
   let profQuery = admin
     .from("profiles")
     .select("id, username, display_name, avatar_url, account_type")
-    .order("username", { ascending: true })
-    .limit(accountTypeFilter ? 200 : 50);
+    .order("username", { ascending: true });
 
   if (accountTypeFilter) {
     profQuery = profQuery.eq("account_type", accountTypeFilter);
@@ -123,7 +122,7 @@ export async function GET(request: Request) {
       const { data: extraProfiles } = await admin
         .from("profiles")
         .select("id, username, display_name, avatar_url, account_type")
-        .in("id", extraIds.slice(0, 40));
+        .in("id", extraIds);
       for (const ep of extraProfiles ?? []) {
         if (ep && ep.id) profileMap.set(String(ep.id), ep);
       }
