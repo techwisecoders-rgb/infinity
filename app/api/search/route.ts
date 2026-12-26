@@ -9,7 +9,9 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q");
   const type = searchParams.get("type") || "all"; // users, posts, hashtags, all
-  const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 50);
+  const rawLimit = searchParams.get("limit");
+  const parsedLimit = rawLimit && rawLimit !== "all" ? parseInt(rawLimit, 10) : NaN;
+  const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : null;
   const offset = parseInt(searchParams.get("offset") || "0");
 
   if (!query || query.trim().length < 2) {
@@ -21,7 +23,7 @@ export async function GET(request: Request) {
   if (type === "users" || type === "all") {
     const { data } = await supabase.rpc("search_users", {
       p_query: query.trim(),
-      p_limit: type === "users" ? limit : 10,
+      p_limit: limit,
       p_offset: offset,
       p_viewer_id: user?.id || null,
     });
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
   if (type === "posts" || type === "all") {
     const { data } = await supabase.rpc("search_posts", {
       p_query: query.trim(),
-      p_limit: type === "posts" ? limit : 10,
+      p_limit: limit,
       p_offset: offset,
       p_viewer_id: user?.id || null,
     });
@@ -39,12 +41,15 @@ export async function GET(request: Request) {
   }
 
   if (type === "hashtags" || type === "all") {
-    const { data } = await supabase
+    let htQuery = supabase
       .from("hashtags")
       .select("tag, post_count")
       .ilike("tag", `%${query.trim()}%`)
-      .order("post_count", { ascending: false })
-      .limit(type === "hashtags" ? limit : 10);
+      .order("post_count", { ascending: false });
+    if (limit !== null) {
+      htQuery = htQuery.limit(limit);
+    }
+    const { data } = await htQuery;
     results.hashtags = data || [];
   }
 
