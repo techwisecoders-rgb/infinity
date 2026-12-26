@@ -74,44 +74,37 @@ export async function GET(
         .from("posts")
         .select("*")
         .eq("author_id", id)
-        .order("created_at", { ascending: false })
-        .limit(100),
+        .order("created_at", { ascending: false }),
       supabase
         .from("comments")
         .select("*")
         .eq("author_id", id)
-        .order("created_at", { ascending: false })
-        .limit(100),
+        .order("created_at", { ascending: false }),
       supabase
         .from("networks")
         .select("*")
         .eq("owner_id", id)
-        .order("created_at", { ascending: false })
-        .limit(50),
+        .order("created_at", { ascending: false }),
       supabase
         .from("teams")
         .select("*")
         .eq("owner_id", id)
-        .order("created_at", { ascending: false })
-        .limit(50),
+        .order("created_at", { ascending: false }),
       supabase
         .from("product_orders")
         .select("*")
         .eq("buyer_user_id", id)
-        .order("created_at", { ascending: false })
-        .limit(50),
+        .order("created_at", { ascending: false }),
       supabase
         .from("service_orders")
         .select("*")
         .eq("buyer_user_id", id)
-        .order("created_at", { ascending: false })
-        .limit(50),
+        .order("created_at", { ascending: false }),
       supabase
         .from("myself_items")
         .select("*")
         .eq("owner_id", id)
-        .order("created_at", { ascending: false })
-        .limit(50),
+        .order("created_at", { ascending: false }),
     ]);
 
     return NextResponse.json({
