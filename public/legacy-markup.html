@@ -7,7 +7,6 @@
                 <i class="fa-solid fa-user matrix-icon"></i>
             </div>
 
-            
             <!-- Search Bar + Dropdown in the Center -->
             <div class="header-search-combo" id="headerSearchCombo">
                 <i class="fa-solid fa-magnifying-glass header-search-icon"></i>
@@ -64,6 +63,9 @@
 
         <!-- USER PERSONAL SOCIAL ACCOUNT PAGE -->
         <div class="profile-container" id="userProfilePage" style="display: none;">
+            <button type="button" id="businessFloatingBellBtn" onclick="window.openAccountRequestsPage('business', 'BUSINESS REQUESTS')" title="Business Requests" aria-label="Business Requests" style="display: none; position: fixed; right: max(16px, calc((100vw - 430px) / 2 + 16px)); bottom: 78px; width: 52px; height: 52px; border-radius: 50%; background: rgba(10, 14, 20, 0.94); border: 1.5px solid rgba(0, 240, 255, 0.55); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 14px rgba(0, 240, 255, 0.25); font-size: 1.45rem; cursor: pointer; z-index: 950; align-items: center; justify-content: center;">
+                <span aria-hidden="true">🔔</span>
+            </button>
 
             <div class="company-category-header">
                 <button class="company-cat-btn active" onclick="switchUserCategory('info', this)">INFO</button>
@@ -102,6 +104,7 @@
                                     <button type="button" class="profile-contact-icon-btn" data-contact-kind="email" onclick="window.handleProfileContactIconClick('email', this)" title="Mail" aria-label="Mail"><i class="fa-solid fa-envelope"></i></button>
                                     <button type="button" class="profile-contact-icon-btn" data-contact-kind="location" onclick="window.handleProfileContactIconClick('location', this)" title="Location" aria-label="Location"><i class="fa-solid fa-location-dot"></i></button>
                                     <button type="button" class="profile-contact-icon-btn profile-link-share-btn" onclick="window.copyInfinityProfileLink(this)" title="Copy Infinity Link" aria-label="Copy Infinity Link"><i class="fa-solid fa-link"></i></button>
+                                    <button type="button" class="profile-contact-icon-btn profile-requests-bell-btn" onclick="window.openMyAccountRequests('business')" title="Requests" aria-label="Requests" style="font-size:1.05rem;">🔔</button>
                                     <button type="button" class="profile-contact-icon-btn account-switcher-trigger" onclick="openAccountSwitcherRow(this)" title="Account options" aria-label="Account options"><i class="fa-solid fa-plus-minus"></i></button>
                                 </div>
                             </div>
@@ -116,57 +119,6 @@
                 </div>
 
                 <div class="business-profile-content-body">
-                    <!-- ORDER RECEIVED -->
-                    <div class="business-info-card">
-                        <div class="business-info-card-title">
-                            <span class="business-section-title-left">
-                                <i class="fa-solid fa-box-open"></i>
-                                Order Received
-                            </span>
-                        </div>
-                        <div class="business-order-received-box" id="order-received-box">
-                            <div class="business-order-info-row">
-                                <span class="business-order-id">
-                                    <i class="fa-solid fa-receipt"></i>
-                                    Order #ORD-2847
-                                </span>
-                                <span class="business-order-status">Pending</span>
-                            </div>
-                            <div class="business-order-details-text">
-                                <strong style="color:#fff;">Customer:</strong> NAME<br>
-                                <strong style="color:#fff;">Items:</strong> ITEM NAME × 1<br>
-                                <strong style="color:#fff;">Amount:</strong> COST<br>
-                                <strong style="color:#fff;">Delivery Address:</strong> LOCATION
-                            </div>
-                            <div class="business-order-actions-row" id="order-action-buttons">
-                                <button class="business-btn-accept" onclick="handleOrderAccept()">
-                                    <i class="fa-solid fa-check"></i>
-                                    Accept
-                                </button>
-                                <button class="business-btn-decline" onclick="handleOrderDecline()">
-                                    <i class="fa-solid fa-xmark"></i>
-                                    Decline
-                                </button>
-                            </div>
-                            <div class="business-delivery-boy-section" id="delivery-boy-section">
-                                <label class="business-delivery-boy-label" for="delivery-boy-select">
-                                    <i class="fa-solid fa-motorcycle"></i>
-                                    Delivery Boy Available?
-                                </label>
-                                <select id="delivery-boy-select" class="business-delivery-select" onchange="handleDeliveryBoyChange()">
-                                    <option value="">-- Select Availability --</option>
-                                    <option value="yes">Yes – Delivery Boy Available</option>
-                                    <option value="no">No – Delivery Boy Not Available</option>
-                                </select>
-                                <button type="button" class="business-btn-connect-nearer" id="btn-connect-nearer" onclick="connectNearerDeliveryBoy()">
-                                    <i class="fa-solid fa-location-crosshairs"></i>
-                                    Connect with Nearer Delivery Boy
-                                </button>
-                            </div>
-                            <div class="business-order-result-msg" id="order-result-msg"></div>
-                        </div>
-                    </div>
-
                     <!-- ABOUT BUSINESS -->
                     <div class="business-info-card">
                         <div class="business-info-card-title">
@@ -600,6 +552,7 @@
                                     <button type="button" class="profile-contact-icon-btn" data-contact-kind="email" onclick="window.handleProfileContactIconClick('email', this)" title="Mail" aria-label="Mail"><i class="fa-solid fa-envelope"></i></button>
                                     <button type="button" class="profile-contact-icon-btn" data-contact-kind="location" onclick="window.handleProfileContactIconClick('location', this)" title="Location" aria-label="Location"><i class="fa-solid fa-location-dot"></i></button>
                                     <button type="button" class="profile-contact-icon-btn profile-link-share-btn" onclick="window.copyInfinityProfileLink(this)" title="Copy Infinity Link" aria-label="Copy Infinity Link"><i class="fa-solid fa-link"></i></button>
+                                    <button type="button" class="profile-contact-icon-btn profile-requests-bell-btn" onclick="window.openMyAccountRequests('personal')" title="Requests" aria-label="Requests" style="font-size:1.05rem;">🔔</button>
                                     <button type="button" class="profile-contact-icon-btn account-switcher-trigger" onclick="openAccountSwitcherRow(this)" title="Account options" aria-label="Account options"><i class="fa-solid fa-plus-minus"></i></button>
                                 </div>
                             </div>
@@ -844,6 +797,7 @@
                             <button type="button" class="profile-contact-icon-btn" id="spContactEmailBtn" data-contact-kind="email" onclick="window.handleProfileContactIconClick('email', this)" title="Mail" aria-label="Mail"><i class="fa-solid fa-envelope"></i></button>
                             <button type="button" class="profile-contact-icon-btn" id="spContactLocationBtn" data-contact-kind="location" onclick="window.handleProfileContactIconClick('location', this)" title="Location" aria-label="Location"><i class="fa-solid fa-location-dot"></i></button>
                             <button type="button" class="profile-contact-icon-btn profile-link-share-btn" onclick="window.copyInfinityProfileLink(this)" title="Copy Infinity Link" aria-label="Copy Infinity Link"><i class="fa-solid fa-link"></i></button>
+                            <button type="button" class="profile-contact-icon-btn profile-requests-bell-btn" onclick="window.openMyAccountRequests('student')" title="Student Requests" aria-label="Student Requests" style="font-size:1.05rem;">🔔</button>
                             <button type="button" class="profile-contact-icon-btn account-switcher-trigger" onclick="openAccountSwitcherRow(this, 'student')" title="Account options" aria-label="Account options"><i class="fa-solid fa-plus-minus"></i></button>
                         </div>
                     </div>
@@ -1792,6 +1746,10 @@
             </div>
             <div class="social-feed" id="spPostsFeed" style="padding: 12px 16px; display: flex; flex-direction: column; gap: 16px;"></div>
         </div>
+        <!-- Floating Bell Icon for Student Requests -->
+        <button type="button" id="studentFloatingBellBtn" onclick="window.openAccountRequestsPage('student', 'STUDENT REQUESTS')" title="Student Requests" aria-label="Student Requests" style="display: none; position: fixed; right: max(16px, calc((100vw - 430px) / 2 + 16px)); bottom: 110px; width: 52px; height: 52px; border-radius: 50%; background: rgba(10, 14, 20, 0.94); border: 1.5px solid rgba(0, 240, 255, 0.55); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 14px rgba(0, 240, 255, 0.25); font-size: 1.45rem; cursor: pointer; z-index: 1010; align-items: center; justify-content: center;">
+            <span aria-hidden="true">🔔</span>
+        </button>
     </section>
 
     <!-- STUDENT PROFILE EDIT MODAL -->
@@ -5672,6 +5630,7 @@
             &lt;button type="button" class="profile-contact-icon-btn" id="wiContactEmailBtn" data-contact-kind="email" onclick="handleWorkerContactIconClick('email', this)" title="Mail" aria-label="Mail"&gt;&lt;i class="fa-solid fa-envelope"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn" id="wiContactLocationBtn" data-contact-kind="location" onclick="handleWorkerContactIconClick('location', this)" title="Location" aria-label="Location"&gt;&lt;i class="fa-solid fa-location-dot"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn profile-link-share-btn" onclick="window.parent.copyInfinityProfileLink(this)" title="Copy Infinity Link" aria-label="Copy Infinity Link"&gt;&lt;i class="fa-solid fa-link"&gt;&lt;/i&gt;&lt;/button&gt;
+            &lt;button type="button" class="profile-contact-icon-btn profile-requests-bell-btn" onclick="window.parent.openAccountRequestsPage('creator', 'WORK REQUESTS')" title="Work Requests" aria-label="Work Requests" style="font-size:1.05rem;"&gt;🔔&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn account-switcher-trigger" id="workerInfoSwitcherBtn" onclick="window.parent.openAccountSwitcherRow(this, 'creator')" title="Account options" aria-label="Account options"&gt;&lt;i class="fa-solid fa-plus-minus"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;span id="workerInfoSupportWrap" style="display:none;align-items:center;"&gt;&lt;button type="button" id="workerInfoSupportBtn" class="follow-btn profile-inline-support-btn" onclick="toggleWorkerSupport(this)" style="padding:0 14px;height:32px;border-radius:2px;font-size:0.78rem;font-weight:800;letter-spacing:0.05em;cursor:pointer;background:rgba(0,240,255,0.06);border:1px solid #00f0ff;color:#00f0ff;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;"&gt;+ SUPPORT&lt;/button&gt;&lt;/span&gt;
             &lt;/div&gt;
@@ -6226,19 +6185,19 @@
             &lt;/div&gt;
 
             &lt;div class="job-tabs"&gt;
-            &lt;button class="tab-btn active" data-tab="all" onclick="switchTab('all')"&gt;
-            All
-            &lt;span class="tab-badge" id="countAll"&gt;&lt;/span&gt;
+            &lt;button class="tab-btn active" data-tab="received" onclick="switchTab('received')"&gt;
+            Received Requests
+            &lt;span class="tab-badge" id="countAll"&gt;0&lt;/span&gt;
             &lt;/button&gt;
 
-            &lt;button class="tab-btn" data-tab="urgent" onclick="switchTab('urgent')"&gt;
-            🚨 Most Urgent
-            &lt;span class="tab-badge" id="countUrgent"&gt;&lt;/span&gt;
+            &lt;button class="tab-btn" data-tab="sent" onclick="switchTab('sent')"&gt;
+            Send Requests
+            &lt;span class="tab-badge" id="countUrgent"&gt;0&lt;/span&gt;
             &lt;/button&gt;
 
-            &lt;button class="tab-btn" data-tab="normal" onclick="switchTab('normal')"&gt;
-            ⚡ Normal Requests
-            &lt;span class="tab-badge" id="countNormal"&gt;&lt;/span&gt;
+            &lt;button class="tab-btn" data-tab="past" onclick="switchTab('past')"&gt;
+            Past Requests
+            &lt;span class="tab-badge" id="countNormal"&gt;0&lt;/span&gt;
             &lt;/button&gt;
             &lt;/div&gt;
 
@@ -6402,6 +6361,7 @@
             &lt;button type="button" class="profile-contact-icon-btn" id="wfContactEmailBtn" data-contact-kind="email" onclick="handleWorkerContactIconClick('email', this)" title="Mail" aria-label="Mail"&gt;&lt;i class="fa-solid fa-envelope"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn" id="wfContactLocationBtn" data-contact-kind="location" onclick="handleWorkerContactIconClick('location', this)" title="Location" aria-label="Location"&gt;&lt;i class="fa-solid fa-location-dot"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn profile-link-share-btn" onclick="window.parent.copyInfinityProfileLink(this)" title="Copy Infinity Link" aria-label="Copy Infinity Link"&gt;&lt;i class="fa-solid fa-link"&gt;&lt;/i&gt;&lt;/button&gt;
+            &lt;button type="button" class="profile-contact-icon-btn profile-requests-bell-btn" onclick="window.parent.openAccountRequestsPage('creator', 'WORK REQUESTS')" title="Work Requests" aria-label="Work Requests" style="font-size:1.05rem;"&gt;🔔&lt;/button&gt;
             &lt;button type="button" class="profile-contact-icon-btn account-switcher-trigger" onclick="window.parent.openAccountSwitcherRow(this, 'creator')" title="Account options" aria-label="Account options"&gt;&lt;i class="fa-solid fa-plus-minus"&gt;&lt;/i&gt;&lt;/button&gt;
             &lt;span id="workerSupportWrap" style="display:none;align-items:center;"&gt;&lt;button type="button" id="workerSupportBtn" class="follow-btn profile-inline-support-btn" onclick="toggleWorkerSupport(this)" style="padding:0 14px;height:32px;border-radius:2px;font-size:0.78rem;font-weight:800;letter-spacing:0.05em;cursor:pointer;background:rgba(0,240,255,0.06);border:1px solid #00f0ff;color:#00f0ff;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;"&gt;+ SUPPORT&lt;/button&gt;&lt;/span&gt;
             &lt;/div&gt;
@@ -6883,6 +6843,9 @@
             const wiSwitcher = document.getElementById("workerInfoSwitcherBtn");
             const wiSupWrap = document.getElementById("workerInfoSupportWrap");
             const wiSupBtn = document.getElementById("workerInfoSupportBtn");
+            document.querySelectorAll(".profile-requests-bell-btn, .floating-bell-btn").forEach(function (el) {
+                el.style.display = window.__INFINITY_READONLY_WORKER__ ? "none" : "";
+            });
             if (window.__INFINITY_READONLY_WORKER__) {
                 if (wiLabel) wiLabel.classList.add("readonly");
                 if (wiBadge) wiBadge.style.display = "none";
@@ -6970,6 +6933,10 @@
             }
 
             function openJobsPage() {
+            if (window.parent && typeof window.parent.openAccountRequestsPage === "function") {
+            window.parent.openAccountRequestsPage("creator", "WORK REQUESTS");
+            return;
+            }
             const container = document.getElementById("jobsPage");
             if (container) {
             container.classList.add("page-mode");
@@ -7840,6 +7807,9 @@
             const wfInput = document.getElementById('workerFeedAvatarInput');
             if (wfImg &amp;&amp; profileData.profileImage) { wfImg.src = profileData.profileImage; wfImg.style.display = 'block'; }
             const wfSwitcher = document.querySelector('#workerFeedView .account-switcher-trigger');
+            document.querySelectorAll('.profile-requests-bell-btn, .floating-bell-btn').forEach(function (el) {
+                el.style.display = window.__INFINITY_READONLY_WORKER__ ? 'none' : '';
+            });
             const wfSupWrap = document.getElementById('workerSupportWrap');
             const wfSupBtn = document.getElementById('workerSupportBtn');
             if (window.__INFINITY_READONLY_WORKER__) {
@@ -8496,5 +8466,197 @@
                 <button type="submit" class="post-comments-submit">Post</button>
             </form>
             <div id="postCommentsList" class="post-comments-list"></div>
+        </div>
+    </div>
+
+
+    <!-- UNIFIED ACCOUNT REQUESTS OVERLAY (BUSINESS / STUDENT / WORK / USER / GOVERNMENT) -->
+    <div id="accountRequestsOverlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100%; max-width:430px; margin:0 auto; box-sizing:border-box; padding-bottom:env(safe-area-inset-bottom, 0px); z-index:9500; background:#090d14; color:#ffffff; flex-direction:column; overflow:hidden; border:none; box-shadow:0 0 0 100vmax #050508; font-family:'Segoe UI', Roboto, sans-serif;">
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:14px 16px; background:#0e141f; border-bottom:1px solid rgba(255,255,255,0.1); flex-shrink:0;">
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:1.2rem;">📋</span>
+                <strong id="acctReqOverlayTitle" style="font-size:1rem; letter-spacing:0.03em; color:#ffffff;">REQUESTS</strong>
+            </div>
+            <button type="button" onclick="window.closeAccountRequestsPage()" style="background:#1e293b; color:#e2e8f0; border:1px solid rgba(255,255,255,0.18); border-radius:8px; padding:6px 12px; font-size:0.82rem; font-weight:700; cursor:pointer;">← Back</button>
+        </div>
+
+        <!-- 3 Tabs: Received Requests, Send Requests, Past Requests -->
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; padding:10px 12px; background:#0b1019; border-bottom:1px solid rgba(255,255,255,0.08); flex-shrink:0;">
+            <button type="button" id="acctReqTabReceived" onclick="window.switchAccountRequestsTab('received')" style="padding:10px 6px; border-radius:8px; border:1px solid rgba(0,240,255,0.45); background:#172233; color:#ffffff; font-size:0.74rem; font-weight:800; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                <span>Received Requests</span>
+                <span id="acctReqCountReceived" style="font-size:0.68rem; padding:1px 7px; border-radius:999px; background:#334155; color:#fff;">0</span>
+            </button>
+            <button type="button" id="acctReqTabSent" onclick="window.switchAccountRequestsTab('sent')" style="padding:10px 6px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:#0f1622; color:#94a3b8; font-size:0.74rem; font-weight:800; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                <span>Send Requests</span>
+                <span id="acctReqCountSent" style="font-size:0.68rem; padding:1px 7px; border-radius:999px; background:#1e293b; color:#cbd5e1;">0</span>
+            </button>
+            <button type="button" id="acctReqTabPast" onclick="window.switchAccountRequestsTab('past')" style="padding:10px 6px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:#0f1622; color:#94a3b8; font-size:0.74rem; font-weight:800; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px;">
+                <span>Past Requests</span>
+                <span id="acctReqCountPast" style="font-size:0.68rem; padding:1px 7px; border-radius:999px; background:#1e293b; color:#cbd5e1;">0</span>
+            </button>
+        </div>
+
+        <div id="acctReqScrollBody" style="flex:1; overflow-y:auto; padding:12px; padding-bottom:72px; position:relative;">
+            <div id="acctReqStatusMsg" style="display:none; font-size:0.82rem; text-align:center; padding:8px 10px; border-radius:8px; margin-bottom:10px; background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.35);"></div>
+            <div id="acctReqListContainer" style="display:flex; flex-direction:column; gap:10px;"></div>
+        </div>
+
+        <!-- FLOATING GREEN "Send Requests ➤" BUTTON (shown only on Send Requests tab) -->
+        <button type="button" id="acctReqFloatingSendBtn" onclick="window.openSendRequestPage()" style="display:none; position:absolute; right:14px; bottom:79px; z-index:5; align-items:center; gap:7px; padding:11px 18px; border:none; border-radius:999px; background:linear-gradient(135deg, #22c55e, #10b981); color:#ffffff; font-size:0.95rem; font-weight:800; letter-spacing:0.01em; box-shadow:0 8px 22px rgba(16,185,129,0.45); cursor:pointer;">
+            <span>Send Requests</span>
+            <span aria-hidden="true" style="font-size:1rem; line-height:1;">➤</span>
+        </button>
+
+        <!-- STANDARD 5-ICON FOOTER (USER / STUDENT / WORK / GOVERNMENT) -->
+        <footer class="fixed-footer" id="acctReqStandardFooter" style="display:flex; position:relative; bottom:auto; left:auto; transform:none; width:100%; max-width:100%; height:65px; flex-shrink:0; z-index:2;">
+            <div class="footer-item" onclick="navigateFromOverlayFooter('image')">
+                <i class="fa-solid fa-images footer-icon"></i>
+                <span class="footer-label">IMAGES</span>
+            </div>
+            <div class="footer-item" onclick="navigateFromOverlayFooter('video')">
+                <i class="fa-solid fa-video footer-icon"></i>
+                <span class="footer-label">VIDEOS</span>
+            </div>
+            <div class="footer-item active" onclick="navigateFromOverlayFooter('all')">
+                <i class="fa-solid fa-house footer-icon"></i>
+                <span class="footer-label">HOME</span>
+            </div>
+            <div class="footer-item" onclick="navigateFromOverlayFooter('menu')">
+                <i class="fa-solid fa-briefcase footer-icon"></i>
+                <span class="footer-label">MENU</span>
+            </div>
+            <div class="footer-item" onclick="navigateFromOverlayFooter('space')">
+                <i class="fa-solid fa-rocket footer-icon"></i>
+                <span class="footer-label">SPACE</span>
+            </div>
+        </footer>
+
+        <!-- BUSINESS 5-ICON FOOTER (HOME / STAFF / PRODUCTS / SERVICES / VACANCIES) -->
+        <footer class="business-app-footer" id="acctReqBusinessFooter" style="display:none; position:relative; bottom:auto; left:auto; transform:none; width:100%; max-width:100%; height:65px; flex-shrink:0; z-index:2;">
+            <button type="button" class="business-footer-btn active" onclick="window.navigateFromAccountRequestsBusinessFooter('home')" title="Home">
+                <i class="fa-solid fa-house"></i>
+                <span>Home</span>
+            </button>
+            <button type="button" class="business-footer-btn" onclick="window.navigateFromAccountRequestsBusinessFooter('staff')" title="Staff">
+                <i class="fa-solid fa-id-badge"></i>
+                <span>Staff</span>
+            </button>
+            <button type="button" class="business-footer-btn" onclick="window.navigateFromAccountRequestsBusinessFooter('products')" title="Products">
+                <i class="fa-solid fa-border-all"></i>
+                <span>Products</span>
+            </button>
+            <button type="button" class="business-footer-btn" onclick="window.navigateFromAccountRequestsBusinessFooter('services')" title="Services">
+                <i class="fa-solid fa-gears"></i>
+                <span>Services</span>
+            </button>
+            <button type="button" class="business-footer-btn" onclick="window.navigateFromAccountRequestsBusinessFooter('vacancies')" title="Vacancies">
+                <i class="fa-solid fa-user-plus"></i>
+                <span>Vacancies</span>
+            </button>
+        </footer>
+    </div>
+
+
+    <!-- SEPARATE FULL-SCREEN SUBMIT YOUR REQUEST PAGE -->
+    <div id="sendRequestPageOverlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100%; max-width:430px; margin:0 auto; box-sizing:border-box; padding-bottom:env(safe-area-inset-bottom, 0px); z-index:9550; background:#090d14; color:#ffffff; flex-direction:column; overflow:hidden; border:none; box-shadow:0 0 0 100vmax #050508; font-family:'Segoe UI', Roboto, sans-serif;">
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:13px 16px; background:#0b1019; border-bottom:1px solid rgba(255,255,255,0.08); flex-shrink:0;">
+            <div style="display:flex; align-items:center; gap:7px;">
+                <span style="color:#00f0ff; font-size:1.15rem; line-height:1;">✦</span>
+                <strong style="font-size:1.15rem; color:#00f0ff; font-weight:800; letter-spacing:0.01em;">Submit Your Request</strong>
+            </div>
+            <button type="button" onclick="window.closeSendRequestPage()" style="background:#1e293b; color:#e2e8f0; border:1px solid rgba(255,255,255,0.18); border-radius:8px; padding:6px 12px; font-size:0.82rem; font-weight:700; cursor:pointer;">← Back</button>
+        </div>
+
+        <form id="acctReqSendForm" onsubmit="window.submitAccountRequest(event)" style="flex:1; overflow-y:auto; padding:14px 14px 20px; display:flex; flex-direction:column; gap:14px;">
+            <input type="hidden" id="acctReqTypeInput" value="product" />
+
+            <!-- PRODUCT / SERVICE TOGGLE CARDS -->
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <button type="button" id="srTypeProductBtn" onclick="window.selectSendRequestType('product')" style="padding:14px 10px; border-radius:12px; border:1.5px solid #00f0ff; background:rgba(0,240,255,0.12); color:#fff; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:5px; text-align:center;">
+                    <span style="font-size:1.4rem;">📦</span>
+                    <strong style="font-size:0.9rem; letter-spacing:0.03em;">PRODUCT</strong>
+                    <span style="font-size:0.68rem; color:#94a3b8; line-height:1.25;">Book, purchase or order a product</span>
+                </button>
+                <button type="button" id="srTypeServiceBtn" onclick="window.selectSendRequestType('service')" style="padding:14px 10px; border-radius:12px; border:1.5px solid rgba(255,255,255,0.14); background:#0f1622; color:#e2e8f0; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:5px; text-align:center;">
+                    <span style="font-size:1.4rem;">⚡</span>
+                    <strong style="font-size:0.9rem; letter-spacing:0.03em;">SERVICE</strong>
+                    <span style="font-size:0.68rem; color:#94a3b8; line-height:1.25;">Get work done, Book professional or any type of services</span>
+                </button>
+            </div>
+
+            <!-- REQUIREMENT -->
+            <div style="display:flex; flex-direction:column; gap:6px;">
+                <label for="acctReqTitleInput" style="font-size:0.82rem; font-weight:700; color:#e2e8f0;">Requirement</label>
+                <input id="acctReqTitleInput" type="text" required placeholder="Search" style="width:100%; box-sizing:border-box; background:#070a10; border:1px solid #263244; border-radius:9px; padding:11px 12px; color:#fff; font-size:0.9rem; outline:none;" />
+            </div>
+
+            <!-- IN-DETAIL CARD -->
+            <div style="border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:13px; background:#0c121c; display:flex; flex-direction:column; gap:12px;">
+                <strong style="font-size:0.86rem; color:#00f0ff; font-weight:800;">In-Detail</strong>
+
+                <div style="display:flex; flex-direction:column; gap:5px;">
+                    <label for="acctReqOverviewInput" style="font-size:0.78rem; font-weight:700; color:#cbd5e1;">In-Detail Overview</label>
+                    <input id="acctReqOverviewInput" type="text" placeholder="Search" style="width:100%; box-sizing:border-box; background:#070a10; border:1px solid #263244; border-radius:8px; padding:10px 11px; color:#fff; font-size:0.86rem; outline:none;" />
+                </div>
+
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div style="display:flex; flex-direction:column; gap:5px;">
+                        <label for="acctReqQtyInput" style="font-size:0.78rem; font-weight:700; color:#cbd5e1;">Quantity</label>
+                        <input id="acctReqQtyInput" type="text" placeholder="E.g:" style="width:100%; box-sizing:border-box; background:#070a10; border:1px solid #263244; border-radius:8px; padding:10px 11px; color:#fff; font-size:0.86rem; outline:none;" />
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:5px;">
+                        <label style="font-size:0.78rem; font-weight:700; color:#cbd5e1;">Estimated Budget Range (₹)</label>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                            <input id="acctReqBudgetMinInput" type="number" min="0" placeholder="Min (₹)" style="width:100%; box-sizing:border-box; background:#070a10; border:1px solid #263244; border-radius:8px; padding:10px 8px; color:#fff; font-size:0.82rem; outline:none;" />
+                            <input id="acctReqBudgetMaxInput" type="number" min="0" placeholder="Max (₹)" style="width:100%; box-sizing:border-box; background:#070a10; border:1px solid #263244; border-radius:8px; padding:10px 8px; color:#fff; font-size:0.82rem; outline:none;" />
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:5px;">
+                    <label for="acctReqDescInput" style="font-size:0.78rem; font-weight:700; color:#cbd5e1;">Specifications / Other Details</label>
+                    <textarea id="acctReqDescInput" rows="3" placeholder="Brand, size, colour, quality, model, features, problem, requirement, work, job, product, service etc." style="width:100%; box-sizing:border-box; background:#070a10; border:1px solid #263244; border-radius:8px; padding:10px 11px; color:#fff; font-size:0.85rem; outline:none; resize:vertical;"></textarea>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:5px;">
+                    <label for="acctReqLocationInput" style="font-size:0.78rem; font-weight:700; color:#cbd5e1;">Delivery Location</label>
+                    <input id="acctReqLocationInput" type="text" placeholder="Enter delivery address / location" style="width:100%; box-sizing:border-box; background:#070a10; border:1px solid #263244; border-radius:8px; padding:10px 11px; color:#fff; font-size:0.86rem; outline:none;" />
+                </div>
+            </div>
+
+            <!-- ADDITIONAL MESSAGE -->
+            <div style="display:flex; flex-direction:column; gap:6px;">
+                <label for="acctReqMessageInput" style="font-size:0.82rem; font-weight:700; color:#e2e8f0;">Additional Message</label>
+                <textarea id="acctReqMessageInput" rows="3" placeholder="Provide any additional information that helps us understand your request..." style="width:100%; box-sizing:border-box; background:#070a10; border:1px solid #263244; border-radius:9px; padding:10px 11px; color:#fff; font-size:0.86rem; outline:none; resize:vertical;"></textarea>
+            </div>
+
+            <!-- ATTACHMENTS (OPTIONAL) -->
+            <div style="display:flex; flex-direction:column; gap:6px;">
+                <label style="font-size:0.82rem; font-weight:700; color:#e2e8f0;">Attachments (Optional)</label>
+                <div style="border:1.5px dashed rgba(255,255,255,0.2); border-radius:10px; padding:16px 12px; background:#0b1019; display:flex; flex-direction:column; align-items:center; gap:8px; text-align:center;">
+                    <span style="font-size:1.3rem; color:#94a3b8;">📎</span>
+                    <span style="font-size:0.75rem; color:#94a3b8;">Upload images, PDFs, documents or reference files</span>
+                    <input id="acctReqFilesInput" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,*/*" style="width:100%; font-size:0.78rem; color:#cbd5e1;" />
+                </div>
+            </div>
+
+            <div id="srFormErrorMsg" style="display:none; font-size:0.82rem; color:#f87171; text-align:center;"></div>
+
+            <!-- SUBMIT BUTTON -->
+            <button type="submit" id="acctReqSubmitBtn" style="width:100%; padding:13px 16px; border:none; border-radius:10px; background:linear-gradient(135deg, #00f0ff, #00e676); color:#041016; font-size:0.96rem; font-weight:900; letter-spacing:0.04em; cursor:pointer; margin-top:2px;">SEND REQUEST ↗</button>
+        </form>
+    </div>
+
+    <!-- OWN ACCOUNT VIEW / EDIT FLOATING PROMPT -->
+    <div id="ownAccountActionModal" onclick="if(event.target===this)window.closeOwnAccountActionModal()" style="display:none; position:fixed; inset:0; z-index:9600; background:rgba(0,0,0,0.68); backdrop-filter:blur(4px); align-items:center; justify-content:center; padding:16px;">
+        <div onclick="event.stopPropagation()" style="position:relative; width:min(400px, 100%); background:#0b1119; border:1.5px solid rgba(0, 240, 255, 0.4); border-radius:20px; padding:28px 20px 22px; box-shadow:0 20px 50px rgba(0,0,0,0.85), 0 0 24px rgba(0,240,255,0.12); text-align:center; color:#ffffff;">
+            <button type="button" onclick="window.closeOwnAccountActionModal()" aria-label="Close" style="position:absolute; top:12px; right:14px; background:none; border:none; color:#94a3b8; font-size:1.35rem; font-weight:700; cursor:pointer; line-height:1; padding:4px;">✕</button>
+            <div style="font-family:'Times New Roman', Georgia, serif; font-size:1.25rem; font-weight:800; color:#ffffff; line-height:1.35; margin:6px 0 18px;">
+                You currently logged in / signed in this account:
+            </div>
+            <div style="display:flex; align-items:center; justify-content:center; gap:12px;">
+                <button type="button" onclick="window.confirmOwnAccountView()" style="min-width:112px; padding:10px 24px; border-radius:999px; background:#07232c; border:1.5px solid #00f0ff; color:#ffffff; font-family:'Times New Roman', Georgia, serif; font-size:1.05rem; font-weight:700; cursor:pointer; box-shadow:0 0 12px rgba(0,240,255,0.18);">View</button>
+                <button type="button" onclick="window.confirmOwnAccountEdit()" style="min-width:112px; padding:10px 24px; border-radius:999px; background:#07232c; border:1.5px solid #00f0ff; color:#ffffff; font-family:'Times New Roman', Georgia, serif; font-size:1.05rem; font-weight:700; cursor:pointer; box-shadow:0 0 12px rgba(0,240,255,0.18);">Edit</button>
+            </div>
         </div>
     </div>
