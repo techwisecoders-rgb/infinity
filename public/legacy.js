@@ -239,8 +239,11 @@
             if (postId && UUID_REGEX.test(postId)) {
                 window.__activeCommentPostId = postId;
                 overlay.dataset.activePostId = postId;
+                const _ownerUser = typeof window.getPostAuthorCleanUsername === 'function' ? window.getPostAuthorCleanUsername(post) : '';
+                window.__activeCommentPostUsername = _ownerUser || '';
+                overlay.dataset.activePostUsername = _ownerUser || '';
                 if (typeof window.setInfinityPostUrl === 'function') {
-                    window.setInfinityPostUrl(postId);
+                    window.setInfinityPostUrl(postId, post);
                 }
             }
         }
@@ -250,8 +253,10 @@
             if (overlay) {
                 overlay.style.display = 'none';
                 delete overlay.dataset.activePostId;
+                delete overlay.dataset.activePostUsername;
             }
             window.__activeCommentPostId = '';
+            window.__activeCommentPostUsername = '';
             activeCommentPost = null;
             activeCommentButton = null;
             if (typeof window.resetInfinityUrlToHome === 'function') {
@@ -1379,6 +1384,10 @@
                 homeFeed.style.display = 'none';
                 footer.style.display = 'none';
                 header.classList.add('hidden'); // Completely removes header from layout flow
+                const _bizInfoBtn = document.querySelector('#userProfilePage > .company-category-header .company-cat-btn:nth-child(1)');
+                if (typeof switchUserCategory === 'function') {
+                    switchUserCategory('info', _bizInfoBtn);
+                }
                 syncUserCategoryHeaderHeight();
                 window.scrollTo(0, 0);
                 if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
@@ -3028,6 +3037,9 @@
         window.syncProfileFeedEmptyState = function (feedOrId, tabType, isReadOnly) {
             const feedEl = typeof feedOrId === 'string' ? document.getElementById(feedOrId) : feedOrId;
             if (!feedEl) return;
+            if (typeof window.pruneDemoPostCardsIfPublished === 'function') {
+                window.pruneDemoPostCardsIfPublished(feedEl);
+            }
             const feedId = feedEl.id || 'profileFeed';
             const type = String(tabType || 'all').toLowerCase().trim() || 'all';
 
@@ -3640,10 +3652,6 @@
                 }
             }
 
-            if (activeType === 'business') {
-                addTag('@AVATAR');
-            }
-            addTag('@Self');
             return tags;
         }
 
@@ -3655,16 +3663,41 @@
             }
             const dd = document.getElementById('publishPostAsDropdown');
             if (!dd) {
-                submitNewSocialPost();
+                submitNewSocialPost('@Self');
                 return;
             }
             if (dd.style.display === 'flex') {
                 dd.style.display = 'none';
                 return;
             }
-            dd.innerHTML = '<div style="padding:8px 10px;color:#9aa4b8;font-size:0.85rem;text-align:center;">Loading avatars...</div>';
+
+            // Fetch real updated avatars silently (do not flash dropdown unless >1 exist)
+            const rawAvatars = await getPublishPostAsAvatars();
+            const updatedAvatars = (Array.isArray(rawAvatars) ? rawAvatars : []).filter((t) => {
+                const low = String(t || '').trim().toLowerCase();
+                return Boolean(low) && low !== '@self' && low !== '@avatar';
+            });
+
+            // 0 updated avatars -> publish directly as @Self without asking
+            if (updatedAvatars.length === 0) {
+                dd.style.display = 'none';
+                selectedPublishAvatarTag = '@Self';
+                submitNewSocialPost('@Self');
+                return;
+            }
+
+            // 1 updated avatar -> publish directly with that one avatar without asking
+            if (updatedAvatars.length === 1) {
+                dd.style.display = 'none';
+                selectedPublishAvatarTag = updatedAvatars[0];
+                submitNewSocialPost(updatedAvatars[0]);
+                return;
+            }
+
+            // >1 updated avatars -> ask user to pick from dropdown
+            const avatars = updatedAvatars.slice();
+            avatars.push('@Self');
             dd.style.display = 'flex';
-            const avatars = await getPublishPostAsAvatars();
             dd.innerHTML = '';
             avatars.forEach((av) => {
                 const opt = document.createElement('button');
@@ -3684,6 +3717,47 @@
         window.handlePublishPostAsClick = handlePublishPostAsClick;
 
         function openPostCreatorModal() {
+            // If opening POST from ANY other account's profile (user/work/student/business/government/company),
+            // switch back to the Home page first so the Create New Post modal opens on Home, not on their page.
+            try {
+                const _apOv = document.getElementById('authorProfileOverlay');
+                const _wpOv = document.getElementById('workerProfileOverlay');
+                const _spOv = document.getElementById('studentProfilePage');
+                const _isVisible = (el) => {
+                    if (!el || el.style.display === 'none') return false;
+                    try { const cs = window.getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden'; } catch { return false; }
+                };
+                const _isViewingOther =
+                    document.body.classList.contains('viewing-other-profile') ||
+                    _isVisible(_apOv) ||
+                    _isVisible(_wpOv) ||
+                    (_isVisible(_spOv) && _spOv.dataset && _spOv.dataset.readonly === 'true');
+                if (_isViewingOther) {
+                    if (_isVisible(_apOv) && typeof window.closeAuthorProfilePage === 'function') window.closeAuthorProfilePage();
+                    if (_isVisible(_wpOv) && typeof closeWorkerProfilePage === 'function') closeWorkerProfilePage();
+                    if (_isVisible(_spOv) && typeof window.closeReadOnlyStudentProfile === 'function') window.closeReadOnlyStudentProfile();
+                    if (_apOv) _apOv.style.display = 'none';
+                    if (_wpOv) _wpOv.style.display = 'none';
+                    if (_spOv && _spOv.dataset && _spOv.dataset.readonly === 'true') _spOv.style.display = 'none';
+                    document.body.classList.remove('viewing-other-profile');
+                    const _sm = document.getElementById('socialMediaPage');
+                    if (_sm) _sm.style.display = 'flex';
+                    const _mh = document.getElementById('mainHeader');
+                    if (_mh) _mh.classList.remove('hidden');
+                    const _ff = document.querySelector('.fixed-footer');
+                    if (_ff) _ff.style.display = 'flex';
+                    const _footerItems = document.querySelectorAll('.fixed-footer .footer-item');
+                    if (_footerItems && _footerItems[2]) {
+                        _footerItems.forEach(item => item.classList.remove('active'));
+                        _footerItems[2].classList.add('active');
+                    }
+                    const _sf = document.getElementById('socialFeed');
+                    if (_sf) _sf.style.display = '';
+                    try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
+                    if (typeof setHomeFeedFloatingActionsVisible === 'function') setHomeFeedFloatingActionsVisible(true);
+                    if (typeof window.resetInfinityUrlToHome === 'function') window.resetInfinityUrlToHome(true);
+                }
+            } catch {}
             if (typeof window.clearScheduledPostTime === 'function') window.clearScheduledPostTime();
             window.populatePostAuthorSelector();
             editingSocialPostCard = null;
@@ -4098,7 +4172,7 @@
         };
 
         window.handleGetProClick = function () {
-            alert('Infinity Pro: Upgrade to Pro to upload videos longer than 30 seconds and unlock Pro creator features.');
+            window.open('https://www.haisuperhero.com', '_blank', 'noopener,noreferrer');
         };
 
         window.validateVideoDuration30Sec = function (file) {
@@ -8928,6 +9002,13 @@
         }
 
         function initFeedMediaUploaders(feedSelector) {
+            try {
+                const _fCheck = document.querySelector(feedSelector);
+                if (_fCheck && _fCheck.id !== 'socialFeed' && _fCheck.querySelector('.social-post-card[data-db-synced="true"]')) {
+                    if (typeof window.pruneDemoPostCardsIfPublished === 'function') window.pruneDemoPostCardsIfPublished(_fCheck);
+                    return;
+                }
+            } catch (_) {}
             const mediaTypes = {
                 image: {
                     accept: 'image/*',
@@ -9799,20 +9880,14 @@
             return false;
         };
 
-        // Immediately reopen the saved/fresh account page from localStorage before
-        // the network call completes so reloading never flashes the Home page.
+        // Always land on the Home feed on reload/refresh; only auto-open a profile page
+        // immediately after a fresh login (?openProfile=1).
         if (cachedUser && cachedUser.profile) {
             const cachedType = cachedUser.profile.account_type || freshLoginType || 'personal';
             if (isFreshLogin) {
                 openFreshProfilePage(freshLoginType || cachedType);
             } else {
-                let savedView = '';
-                try { savedView = localStorage.getItem('infinityActivePageView') || ''; } catch {}
-                if (isAccountView(savedView)) {
-                    openFreshProfilePage(savedView);
-                } else if (!savedView) {
-                    openFreshProfilePage(cachedType);
-                }
+                try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
             }
         }
 
@@ -9847,14 +9922,8 @@
                             try { localStorage.setItem('infinityActivePageView', serverType); } catch {}
                         }
                     } else {
-                        let savedView = '';
-                        try { savedView = localStorage.getItem('infinityActivePageView') || ''; } catch {}
-                        if (savedView !== 'home') {
-                            try { localStorage.setItem('infinityActivePageView', serverType); } catch {}
-                            if (!openedFreshProfile || savedView !== serverType) {
-                                openTargetAccountPage(serverType);
-                            }
-                        }
+                        // On reload/refresh, stay signed in silently and keep landing page as Home feed.
+                        try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
                     }
                     return;
                 }
@@ -9872,7 +9941,7 @@
             if (isFreshLogin && !openedFreshProfile) {
                 openFreshProfilePage(freshLoginType || (cachedUser && cachedUser.profile && cachedUser.profile.account_type) || 'personal');
             } else if (!isFreshLogin && !openedFreshProfile) {
-                restoreSavedAccountPage();
+                try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
             }
         }
     }
@@ -10116,6 +10185,9 @@
                 fragment.appendChild(buildDbPostCard(post));
             });
             feedEl.prepend(fragment);
+            if (feedId !== 'socialFeed' && typeof window.pruneDemoPostCardsIfPublished === 'function') {
+                window.pruneDemoPostCardsIfPublished(feedEl);
+            }
             if (feedId === 'socialFeed' && feedType === 'home') {
                 indexInfinityHomePosts(feedPosts);
                 void prefetchAllSiteDataInBackground();
@@ -12249,11 +12321,15 @@
 
             const items = Array.from(listEl.querySelectorAll('.jn-chat-item'));
             let visibleCount = 0;
+            let countableTotal = 0;
+            let countableVisible = 0;
 
             items.forEach(item => {
                 const name = String(item.dataset.jnName || '').toLowerCase();
                 const handle = String(item.dataset.jnHandle || '').toLowerCase();
+                const bio = String(item.dataset.jnBio || '').toLowerCase();
                 const accType = String(item.dataset.jnAccountType || 'personal').toLowerCase();
+                const isCompanySeed = item.dataset.jnIsSeed === 'true' || accType === 'company';
 
                 const matchesType =
                     fType === 'all' ||
@@ -12261,10 +12337,14 @@
                     (fType === 'creator' && (accType === 'worker' || accType === 'work' || accType === 'creator')) ||
                     (fType === 'personal' && (accType === 'user' || accType === 'personal' || accType === 'general'));
 
-                const matchesQuery = !q || name.includes(q) || handle.includes(q);
+                const matchesQuery = !q || name.includes(q) || handle.includes(q) || bio.includes(q);
                 const show = matchesType && matchesQuery;
                 item.style.display = show ? '' : 'none';
                 if (show) visibleCount += 1;
+                if (!isCompanySeed) {
+                    countableTotal += 1;
+                    if (show) countableVisible += 1;
+                }
             });
 
             let emptyEl = document.getElementById('jnSearchEmptyState');
@@ -12284,8 +12364,8 @@
             if (countEl && items.length > 0) {
                 const isFiltered = Boolean(q || fType !== 'all');
                 countEl.textContent = isFiltered
-                    ? (visibleCount + ' / ' + items.length + ' Accounts')
-                    : (items.length + ' Accounts');
+                    ? (countableVisible + ' / ' + countableTotal + ' Accounts')
+                    : (countableTotal + ' Accounts');
             }
         };
 
@@ -12378,9 +12458,14 @@
                 });
             }
 
+            const nonSeedNetworksCount = networks.filter(n => {
+                if (!n) return false;
+                const at = String(n.account_type || 'personal').toLowerCase();
+                return !(n.is_company_seed === true || at === 'company');
+            }).length;
             const countEl = document.getElementById('jnTotalAccountsCount');
             if (countEl) {
-                countEl.textContent = networks.length + ' Accounts';
+                countEl.textContent = nonSeedNetworksCount + ' Accounts';
             }
 
             if (networks.length === 0) {
@@ -12394,9 +12479,14 @@
                 item.className = 'jn-chat-item';
                 const _jnRawName = String(network.name || String(network.description || '').replace(/^Official channel for\s+/i, '').trim() || network.username || 'Network').trim();
                 const _jnRawHandle = String(network.username || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
+                const _jnRawBio = String(network.bio || (String(network.description || '').replace(/^Official channel for\s+/i, '').trim() !== _jnRawName ? String(network.description || '').replace(/^Official channel for\s+/i, '').trim() : '') || '').replace(/\s+/g, ' ').trim();
+                const _jnAccType = String(network.account_type || 'personal').toLowerCase();
+                const _jnIsSeed = network.is_company_seed === true || _jnAccType === 'company';
                 item.dataset.jnName = _jnRawName;
                 item.dataset.jnHandle = _jnRawHandle;
-                item.dataset.jnAccountType = String(network.account_type || 'personal').toLowerCase();
+                item.dataset.jnBio = _jnRawBio;
+                item.dataset.jnAccountType = _jnAccType;
+                item.dataset.jnIsSeed = _jnIsSeed ? 'true' : 'false';
                 item.addEventListener('click', () => {
                     window.openNetworkChatPage(network, { fromJoinNetwork: true });
                 });
@@ -12447,7 +12537,7 @@
                 const preview = document.createElement('div');
                 preview.className = 'jn-chat-preview';
                 const span = document.createElement('span');
-                span.textContent = displayHandle;
+                span.textContent = _jnRawBio;
                 preview.appendChild(span);
 
                 info.appendChild(header);
@@ -13957,7 +14047,7 @@
                 apInfoSec.innerHTML = '';
             }
 
-            window.switchAuthorProfileTab('feed');
+            window.switchAuthorProfileTab(isBusiness ? 'info' : 'feed');
             overlay.querySelectorAll('.profile-tab-btn').forEach((b, i) => {
                 b.classList.toggle('active', i === 0);
             });
@@ -14208,7 +14298,7 @@
                 postCard?.querySelector('.post-media-container audio')?.src ||
                 postCard?.querySelector('.post-media-container a[href]')?.href || '';
 
-            const sharePostId = postCard?.dataset?.postId || ''; const sharePostUrl = sharePostId && UUID_REGEX.test(sharePostId) ? (window.location.origin + '/' + encodeURIComponent(sharePostId)) : ''; const shareMessage = ['Shared post from ' + author, text, sharePostUrl, mediaSrc].filter(Boolean).join('\n');
+            const sharePostId = postCard?.dataset?.postId || ''; const sharePostPath = (sharePostId && UUID_REGEX.test(sharePostId) && typeof window.buildInfinityPostUrlPath === 'function') ? window.buildInfinityPostUrlPath(sharePostId, postCard) : (sharePostId && UUID_REGEX.test(sharePostId) ? '/' + encodeURIComponent(sharePostId) : ''); const sharePostUrl = sharePostPath ? (window.location.origin + sharePostPath) : ''; const shareMessage = ['Shared post from ' + author, text, sharePostUrl, mediaSrc].filter(Boolean).join('\n');
 
             try {
                 await Promise.all(
@@ -15883,11 +15973,54 @@
     let voiActiveCategory = 'library';
     let voiSelectedFiles = [];
 
+    window.navigateFromOverlayFooter = function (target) {
+        const voiPage = document.getElementById('viewOnlyImagesPage');
+        if (voiPage) voiPage.style.display = 'none';
+        const pgPage = document.getElementById('playgroundTeamPage');
+        if (pgPage) pgPage.style.display = 'none';
+
+        if (target === 'menu') {
+            if (typeof isMarketOpen !== 'undefined' && !isMarketOpen && typeof toggleMarketPage === 'function') {
+                toggleMarketPage();
+            }
+            return;
+        }
+        if (target === 'space') {
+            if (typeof isJobsOpen !== 'undefined' && !isJobsOpen && typeof toggleJobsPage === 'function') {
+                toggleJobsPage();
+            }
+            return;
+        }
+
+        if (typeof isMarketOpen !== 'undefined') isMarketOpen = false;
+        if (typeof isJobsOpen !== 'undefined') isJobsOpen = false;
+        const mp = document.getElementById('marketMatrixPage');
+        if (mp) mp.style.display = 'none';
+        const jp = document.getElementById('jobsMatrixPage');
+        if (jp) jp.style.display = 'none';
+        const sp = document.getElementById('socialMediaPage');
+        if (sp) sp.style.display = 'flex';
+        const mh = document.getElementById('mainHeader');
+        if (mh) mh.classList.remove('hidden');
+
+        if (typeof filterFeed === 'function') {
+            const mainFooterItems = document.querySelectorAll('footer.fixed-footer:not(#accountFeedFooter):not(#voiFixedFooter):not(#playgroundFixedFooter) .footer-item');
+            const idx = target === 'image' ? 0 : target === 'video' ? 1 : 2;
+            const btn = mainFooterItems[idx] || null;
+            filterFeed(target, btn);
+        }
+    };
+
     window.openViewOnlyImagesPage = async function (category, title) {
         voiActiveCategory = String(category || 'library').trim().toLowerCase() || 'library';
         const page = document.getElementById('viewOnlyImagesPage');
         const titleEl = document.getElementById('voiPageTitle');
+        const footerEl = document.getElementById('voiFixedFooter');
+        const fabEl = document.getElementById('voiFabAddBtn');
+        const showFooter = (voiActiveCategory === 'free' || voiActiveCategory === 'to-let');
         if (titleEl) titleEl.textContent = String(title || voiActiveCategory).toUpperCase();
+        if (footerEl) footerEl.style.display = showFooter ? 'flex' : 'none';
+        if (fabEl) fabEl.style.bottom = showFooter ? '82px' : '24px';
         if (page) page.style.display = 'block';
         await window.loadViewOnlyImages(voiActiveCategory);
     };
@@ -16809,7 +16942,48 @@ window.copyInfinityProfileLink = async function (btnEl) {
 };
 
 
-// Copy / share direct post link: https://<origin>/<post_id>
+// Extract the clean account owner username from a .social-post-card element
+window.getPostAuthorCleanUsername = function (postCard) {
+    try {
+        if (!postCard) return '';
+        var raw =
+            (postCard.dataset && postCard.dataset.authorUsername) ||
+            (postCard.querySelector('.post-username-info-btn') && postCard.querySelector('.post-username-info-btn').dataset && postCard.querySelector('.post-username-info-btn').dataset.username) ||
+            (postCard.querySelector('.post-author-info h4 span') && postCard.querySelector('.post-author-info h4 span').textContent) ||
+            (postCard.querySelector('.post-avatar-handle') && postCard.querySelector('.post-avatar-handle').textContent) ||
+            '';
+        var clean = String(raw || '')
+            .trim()
+            .replace(/^(?:♾️|♾|∞|@|\s)+/gu, '')
+            .replace(/\s+/g, '');
+        if (!clean) return '';
+        var lower = clean.toLowerCase();
+        if (lower === 'username' || lower === 'user' || lower === 'student' || lower === 'worker') return '';
+        return clean;
+    } catch (_) {
+        return '';
+    }
+};
+
+// Build /<username>/<post_id> (falls back to /<post_id> only if author username is unavailable)
+window.buildInfinityPostUrlPath = function (postId, postCard) {
+    var cleanId = String(postId || '').trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId)) return '';
+    var owner = '';
+    if (postCard && typeof window.getPostAuthorCleanUsername === 'function') {
+        owner = window.getPostAuthorCleanUsername(postCard);
+    }
+    if (!owner) {
+        var ov = document.getElementById('postCommentsOverlay');
+        owner = String((ov && ov.dataset && ov.dataset.activePostUsername) || window.__activeCommentPostUsername || '').trim();
+    }
+    if (owner) {
+        return '/' + encodeURIComponent(owner) + '/' + encodeURIComponent(cleanId);
+    }
+    return '/' + encodeURIComponent(cleanId);
+};
+
+// Copy / share direct post link: https://<origin>/<username>/<post_id>
 window.copyActivePostShareLink = async function (btnEl) {
     try {
         var postCard = activeShareButton && activeShareButton.closest ? activeShareButton.closest('.social-post-card') : null;
@@ -16818,7 +16992,8 @@ window.copyActivePostShareLink = async function (btnEl) {
             if (window.showToast) window.showToast('Post link not available yet');
             return;
         }
-        var url = window.location.origin + '/' + encodeURIComponent(postId);
+        var postPath = window.buildInfinityPostUrlPath(postId, postCard);
+        var url = window.location.origin + postPath;
         var author = (postCard.querySelector('.post-author-info h4')?.textContent || 'Infinity').trim();
 
         var showFeedback = function (msg) {
@@ -16911,7 +17086,7 @@ window.openPostCommentsById = async function (postId) {
 };
 
 // Bidirectional URL sync:
-// - Opening a post's Comments page updates URL to /<post_id>
+// - Opening a post's Comments page updates URL to /<username>/<post_id>
 // - Opening ANY profile (from home, search, networks, comments, anywhere) updates URL to /<username>
 // - Leaving/closing back to home resets URL to /
 (function () {
@@ -16962,10 +17137,10 @@ window.openPostCommentsById = async function (postId) {
         );
     }
 
-    function isProfileSlugPath(pathname) {
+    function isDynamicSlugOrPostPath(pathname) {
         if (!pathname || pathname === '/') return false;
         if (isReservedRoute(pathname)) return false;
-        return /^\/[^/]+\/?$/.test(pathname);
+        return /^\/[^/]+\/?$/.test(pathname) || /^\/[^/]+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/?$/i.test(pathname);
     }
 
     function isElementVisible(el) {
@@ -17021,13 +17196,12 @@ window.openPostCommentsById = async function (postId) {
         );
     }
 
-    window.setInfinityPostUrl = function (postId) {
+    window.setInfinityPostUrl = function (postId, postCard) {
         try {
             var path = window.location.pathname || '/';
             if (isReservedRoute(path)) return;
-            var clean = String(postId || '').trim();
-            if (!UUID_PATH_RE.test(clean)) return;
-            var nextPath = '/' + encodeURIComponent(clean);
+            var nextPath = window.buildInfinityPostUrlPath(postId, postCard);
+            if (!nextPath) return;
             if (window.location.pathname !== nextPath) {
                 window.history.replaceState(null, '', nextPath);
             }
@@ -17050,7 +17224,7 @@ window.openPostCommentsById = async function (postId) {
     window.resetInfinityUrlToHome = function (force) {
         try {
             var path = window.location.pathname || '/';
-            if (!isProfileSlugPath(path)) return;
+            if (!isDynamicSlugOrPostPath(path)) return;
             if (!force && (window.__INFINITY_INITIAL_PROFILE_OPENING__ || window.__INFINITY_INITIAL_POST_OPENING__)) return;
             if (!force && (getActiveCommentPostId() || isAnyProfileOverlayOpen())) return;
             window.history.replaceState(null, '', '/');
@@ -17066,11 +17240,11 @@ window.openPostCommentsById = async function (postId) {
             if (isReservedRoute(path)) return;
             if (window.__INFINITY_INITIAL_PROFILE_OPENING__ || window.__INFINITY_INITIAL_POST_OPENING__) return;
 
-            // Priority 1: Comments page open -> /<post_id>
+            // Priority 1: Comments page open -> /<username>/<post_id>
             var activePostId = getActiveCommentPostId();
             if (activePostId) {
-                var postTarget = '/' + encodeURIComponent(activePostId);
-                if (path !== postTarget) {
+                var postTarget = window.buildInfinityPostUrlPath(activePostId, activeCommentPost);
+                if (postTarget && path !== postTarget) {
                     window.history.replaceState(null, '', postTarget);
                 }
                 return;
@@ -17089,7 +17263,7 @@ window.openPostCommentsById = async function (postId) {
             }
 
             // Priority 3: Neither open -> reset back to /
-            if (isProfileSlugPath(path)) {
+            if (isDynamicSlugOrPostPath(path)) {
                 window.history.replaceState(null, '', '/');
             }
         } catch (_) {}
