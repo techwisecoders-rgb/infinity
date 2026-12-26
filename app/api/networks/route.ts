@@ -74,32 +74,81 @@ export async function GET(request: Request) {
 
     const ownerAvatarMap = new Map<string, string>();
     const handleAvatarMap = new Map<string, string>();
+    const ownerBioMap = new Map<string, string>();
+    const ownerAccountTypeMap = new Map<string, string>();
+    const cleanBioText = (val: unknown): string => {
+      const s = String(val ?? "").replace(/\s+/g, " ").trim();
+      if (!s) return "";
+      if (/^Official channel for\s+/i.test(s)) return "";
+      return s;
+    };
     // Ensure every existing profile has a corresponding channel/network
     try {
       const { data: allProfiles } = await admin
         .from("profiles")
-        .select("id, username, display_name, account_type, avatar_url");
+        .select("id, username, display_name, account_type, avatar_url, bio");
       if (Array.isArray(allProfiles)) {
-        for (const p of allProfiles as Array<{ id?: string; username?: string | null; avatar_url?: string | null }>) {
-          if (p?.id && isRealImageUrl(p?.avatar_url)) {
-            ownerAvatarMap.set(String(p.id), String(p.avatar_url));
-            const h = normalizeNetworkUsername(p?.username);
-            if (h) handleAvatarMap.set(h, String(p.avatar_url));
+        for (const p of allProfiles as Array<{ id?: string; username?: string | null; account_type?: string | null; avatar_url?: string | null; bio?: string | null }>) {
+          if (p?.id) {
+            const uid = String(p.id);
+            const at = String(p.account_type || "").trim().toLowerCase();
+            if (at) ownerAccountTypeMap.set(uid, at);
+            const pb = cleanBioText(p.bio);
+            if (pb) ownerBioMap.set(uid, pb);
+            if (isRealImageUrl(p?.avatar_url)) {
+              ownerAvatarMap.set(uid, String(p.avatar_url));
+              const h = normalizeNetworkUsername(p?.username);
+              if (h) handleAvatarMap.set(h, String(p.avatar_url));
+            }
           }
         }
       }
       try {
         const { data: workerProfs } = await admin
           .from("worker_profiles")
-          .select("user_id, profile_image");
+          .select("user_id, profile_image, profession, sections");
         if (Array.isArray(workerProfs)) {
-          for (const wp of workerProfs as Array<{ user_id?: string; profile_image?: string | null }>) {
-            if (wp?.user_id && isRealImageUrl(wp?.profile_image) && !ownerAvatarMap.has(String(wp.user_id))) {
-              ownerAvatarMap.set(String(wp.user_id), String(wp.profile_image));
+          for (const wp of workerProfs as Array<{ user_id?: string; profile_image?: string | null; profession?: string | null; sections?: any }>) {
+            const uid = wp?.user_id ? String(wp.user_id) : "";
+            if (!uid) continue;
+            if (isRealImageUrl(wp?.profile_image) && !ownerAvatarMap.has(uid)) {
+              ownerAvatarMap.set(uid, String(wp.profile_image));
+            }
+            if (!ownerBioMap.has(uid)) {
+              const secAbout = typeof wp?.sections?.about?.text === "string" ? wp.sections.about.text : (typeof wp?.sections?.about === "string" ? wp.sections.about : "");
+              const wb = cleanBioText(secAbout || wp?.profession);
+              if (wb) ownerBioMap.set(uid, wb);
             }
           }
         }
       } catch {}
+      try {
+        const { data: bizProfs } = await admin
+          .from("business_profiles")
+          .select("user_id, tagline, description, about");
+        if (Array.isArray(bizProfs)) {
+          for (const bp of bizProfs as Array<{ user_id?: string; tagline?: string | null; description?: string | null; about?: string | null }>) {
+            const uid = bp?.user_id ? String(bp.user_id) : "";
+            if (!uid || ownerBioMap.has(uid)) continue;
+            const bb = cleanBioText(bp?.tagline || bp?.description || bp?.about);
+            if (bb) ownerBioMap.set(uid, bb);
+          }
+        }
+      } catch {
+        try {
+          const { data: bizFallback } = await admin
+            .from("business_profiles")
+            .select("user_id, tagline");
+          if (Array.isArray(bizFallback)) {
+            for (const bp of bizFallback as Array<{ user_id?: string; tagline?: string | null }>) {
+              const uid = bp?.user_id ? String(bp.user_id) : "";
+              if (!uid || ownerBioMap.has(uid)) continue;
+              const bb = cleanBioText(bp?.tagline);
+              if (bb) ownerBioMap.set(uid, bb);
+            }
+          }
+        } catch {}
+      }
       if (Array.isArray(allProfiles) && allProfiles.length > 0) {
         const existingOwnerKeys = new Set(
           (networks ?? []).map((n: any) => `${n.owner_id}:${String(n.account_type || "personal").toLowerCase()}`)
@@ -201,8 +250,13 @@ export async function GET(request: Request) {
       }
       if (ownerId) mergedSupporters.delete(ownerId);
       const count = mergedSupporters.size > 0 ? mergedSupporters.size : Number(n.supporters_count ?? 0);
+      const netBio = ownerBioMap.get(ownerId) || cleanBioText(n.description) || "";
+      const netAcctType = String(n.account_type || ownerAccountTypeMap.get(ownerId) || "personal").trim().toLowerCase();
+      const isCompanySeed = netAcctType === "company";
       return {
         ...n,
+        bio: netBio,
+        is_company_seed: isCompanySeed,
         image_url: ownerAvatarMap.get(ownerId) || handleAvatarMap.get(normalizeNetworkUsername(n.username)) || (isRealImageUrl(n.image_url) ? n.image_url : null),
         supporters_count: count,
         is_supported: Boolean(effectiveViewerId && mergedSupporters.has(effectiveViewerId)),
