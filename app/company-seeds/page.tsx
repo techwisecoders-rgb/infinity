@@ -6,6 +6,7 @@ import { INFINITY_USERNAME_PREFIX, isValidUsernameBody, normalizeInfinityUsernam
 import "../login/login.css";
 import MobileFooter from "@/components/mobile-footer";
 
+
 interface ApiResponse {
   success?: boolean;
   message?: string;
