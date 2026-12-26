@@ -21,6 +21,7 @@ const registerSchema = z.object({
     .refine(isValidUsernameBody, "Username must be 3–30 characters and use only letters, numbers, or underscores.")
     .transform(normalizeInfinityUsername),
   account_type: z.enum(["personal", "student", "creator", "business", "government"]).default("personal"),
+  phone: z.string().trim().max(32).optional(),
   government_designation: z.string().trim().max(120).optional(),
 });
 
