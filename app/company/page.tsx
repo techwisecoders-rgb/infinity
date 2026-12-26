@@ -447,7 +447,31 @@ export default function CompanyPage() {
                 >
                   BOOKINGS REQUESTS
                 </h2>
-                <span style={{ width: "34px" }} />
+                <a
+                  href="https://www.haisuperhero.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Get Pro"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    padding: "6px 11px",
+                    borderRadius: "999px",
+                    background: "linear-gradient(135deg, #facc15 0%, #f59e0b 100%)",
+                    color: "#09090b",
+                    fontSize: "0.74rem",
+                    fontWeight: 900,
+                    letterSpacing: "0.2px",
+                    textDecoration: "none",
+                    whiteSpace: "nowrap",
+                    boxShadow: "0 0 12px rgba(250, 204, 21, 0.35)",
+                    flexShrink: 0,
+                  }}
+                >
+                  <i className="fa-solid fa-crown" aria-hidden="true" style={{ fontSize: "0.7rem" }} />
+                  <span>Get Pro</span>
+                </a>
               </div>
 
               {bookingsLoading ? (
