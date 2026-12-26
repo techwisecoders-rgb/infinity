@@ -373,15 +373,6 @@ export default function WordEditorOverlay() {
       setIsOpen(false);
       setEffectsOpen(false);
       activeTargetRef.current = null;
-
-      // If this is the Create New Post textarea, publish it immediately as a post
-      if (target.id === "newPostText") {
-        if (typeof window.handlePublishPostAsClick === "function") {
-          window.handlePublishPostAsClick();
-        } else if (typeof window.submitNewSocialPost === "function") {
-          window.submitNewSocialPost();
-        }
-      }
       return;
     }
 
@@ -406,7 +397,7 @@ export default function WordEditorOverlay() {
       return;
     }
 
-    // Fallback: populate #newPostText and publish as a post
+    // Fallback: populate #newPostText and return to Create New Post modal (user clicks "Publish Post As" to publish)
     const postTextarea = document.getElementById("newPostText") as HTMLTextAreaElement | null;
     if (postTextarea) {
       postTextarea.value = plainText;
@@ -415,11 +406,6 @@ export default function WordEditorOverlay() {
       setIsOpen(false);
       setEffectsOpen(false);
       activeTargetRef.current = null;
-      if (typeof window.handlePublishPostAsClick === "function") {
-        window.handlePublishPostAsClick();
-      } else if (typeof window.submitNewSocialPost === "function") {
-        window.submitNewSocialPost();
-      }
     }
   }
 
