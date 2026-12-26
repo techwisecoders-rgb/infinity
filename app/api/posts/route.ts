@@ -257,20 +257,17 @@ export async function GET(request: Request) {
           .from("comments")
           .select("post_id")
           .in("post_id", postIds)
-          .is("deleted_at", null)
-          .limit(10000),
+          .is("deleted_at", null),
         admin
           .from("post_shares")
           .select("post_id, user_id")
           .in("post_id", postIds)
-          .eq("share_type", "repost")
-          .limit(10000),
+          .eq("share_type", "repost"),
         admin
           .from("posts")
           .select("reposted_post_id, author_id")
           .in("reposted_post_id", postIds)
-          .is("deleted_at", null)
-          .limit(10000),
+          .is("deleted_at", null),
       ]);
       if (!commentCountErr && Array.isArray(commentRows)) {
         hasLiveCommentCounts = true;
