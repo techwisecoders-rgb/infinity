@@ -69,6 +69,7 @@ async function authJsonPost(
 
 export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }: AuthFormProps) {
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -100,6 +101,10 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
     if (isRegister) {
       if (displayName.trim().length < 2) {
         setError(accountType === "business" ? "Enter your business name." : "Enter your full name.");
+        return;
+      }
+      if (phone.replace(/[^0-9]/g, "").length < 7) {
+        setError("Enter a valid phone number.");
         return;
       }
       if (!isValidUsernameBody(cleanedUsernameBody)) {
@@ -134,7 +139,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
         email: normalizedEmail,
         account_type: accountType,
         ...(!isForgot ? { password } : {}),
-        ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername, ...(accountType === "government" && governmentDesignation.trim() ? { government_designation: governmentDesignation.trim() } : {}) } : {}),
+        ...(isRegister ? { display_name: displayName.trim(), username: formattedUsername, ...(phone.trim() ? { phone: phone.trim() } : {}), ...(accountType === "government" && governmentDesignation.trim() ? { government_designation: governmentDesignation.trim() } : {}) } : {}),
       });
 
       if (!response.ok || !result.success) {
@@ -181,6 +186,7 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
               display_name: displayName.trim(),
               username: formattedUsername,
               password,
+              ...(phone.trim() ? { phone: phone.trim() } : {}),
               ...(accountType === "government" && governmentDesignation.trim() ? { government_designation: governmentDesignation.trim() } : {}),
             }
           : isForgot
@@ -367,6 +373,22 @@ export function AuthForm({ onSuccess, accountType = "personal", mode = "login" }
             placeholder="universalcompanyteam@gmail.com"
           />
         </div>
+
+        {isRegister && (
+          <div className="auth-field">
+            <label htmlFor="auth-phone">Phone number</label>
+            <input
+              id="auth-phone"
+              type="tel"
+              autoComplete="tel"
+              inputMode="tel"
+              required
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              placeholder="e.g. +91 9876543210"
+            />
+          </div>
+        )}
 
         {isForgot && (
           <div className="auth-forgot-row">
