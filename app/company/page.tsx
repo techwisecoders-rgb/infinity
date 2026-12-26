@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import "./company.css";
 
+
 const JOB_ROLES = [
   "Software Engineer",
   "Data Scientist",
