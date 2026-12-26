@@ -344,6 +344,7 @@ export default function CompanyNetworksPage() {
           )}
         </div>
       </main>
+      <MobileFooter />
     </div>
   );
 }
