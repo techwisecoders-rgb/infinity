@@ -369,6 +369,9 @@ export async function GET(request: Request) {
         content,
         media_url,
         created_at,
+        like_count,
+        comment_count,
+        repost_count,
         author:profiles!posts_author_id_fkey(id, username, display_name, avatar_url, is_verified, account_type)
       `)
       .in("id", repostIds);
@@ -396,6 +399,18 @@ export async function GET(request: Request) {
         }
       } catch {}
     }
+    const origLikedSet = new Set<string>();
+    const origRepostedSet = new Set<string>();
+    if (!authError && user && repostIds.length > 0) {
+      try {
+        const [{ data: origLikes }, { data: origReposts }] = await Promise.all([
+          admin.from("post_likes").select("post_id").eq("user_id", user.id).in("post_id", repostIds),
+          admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost").in("post_id", repostIds),
+        ]);
+        for (const r of origLikes || []) if (r?.post_id) origLikedSet.add(String(r.post_id));
+        for (const r of origReposts || []) if (r?.post_id) origRepostedSet.add(String(r.post_id));
+      } catch {}
+    }
     for (const op of (origPosts ?? []) as any[]) {
       const rawAuthor = Array.isArray(op.author) ? op.author[0] : op.author;
       const enrichedOrigAuthor =
@@ -405,6 +420,11 @@ export async function GET(request: Request) {
       repostMap.set(String(op.id), {
         ...op,
         author: enrichedOrigAuthor,
+        like_count: Number(op.like_count || 0),
+        comment_count: Number(op.comment_count || 0),
+        repost_count: Number(op.repost_count || 0),
+        user_has_liked: origLikedSet.has(String(op.id)),
+        user_has_reposted: origRepostedSet.has(String(op.id)),
         user_is_supporting: Boolean(
           followedAuthorIds.has(String(enrichedOrigAuthor?.id || op.author_id || "")) ||
           supportedTargetKeys.has(String(enrichedOrigAuthor?.display_name || enrichedOrigAuthor?.username || "").trim().toLowerCase())

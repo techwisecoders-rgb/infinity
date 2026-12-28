@@ -142,6 +142,10 @@ export default function AdminDashboardPage() {
   const [businessExtraJson, setBusinessExtraJson] = useState("{}");
   const [workerForm, setWorkerForm] = useState<Record<string, unknown>>({});
   const [workerExtraJson, setWorkerExtraJson] = useState("{}");
+  const [enrollmentApproved, setEnrollmentApproved] = useState(false);
+  const [enrollmentImageUrl, setEnrollmentImageUrl] = useState("");
+  const [enrollmentApprovedAt, setEnrollmentApprovedAt] = useState<string | null>(null);
+  const [enrollmentUploading, setEnrollmentUploading] = useState(false);
   const [settingsForm, setSettingsForm] = useState<Record<string, unknown>>({});
   const [privacyForm, setPrivacyForm] = useState<Record<string, unknown>>({});
 
@@ -319,19 +323,31 @@ export default function AdminDashboardPage() {
           listings: biz.listings ?? [],
           delivery_places: biz.delivery_places ?? [],
           social_links: biz.social_links ?? [],
-          reviews: biz.reviews ?? [],
-          staff_roles: biz.staff_roles ?? [],
+            staff_roles: biz.staff_roles ?? [],
         },
         null,
         2
       )
     );
     setWorkerForm(work);
+    const workSectionsObj =
+      work.sections && typeof work.sections === "object" && !Array.isArray(work.sections)
+        ? (work.sections as Record<string, unknown>)
+        : {};
+    const letterObj =
+      workSectionsObj.enrollmentLetter &&
+      typeof workSectionsObj.enrollmentLetter === "object" &&
+      !Array.isArray(workSectionsObj.enrollmentLetter)
+        ? (workSectionsObj.enrollmentLetter as Record<string, unknown>)
+        : {};
+    setEnrollmentApproved(letterObj.approved === true);
+    setEnrollmentImageUrl(String(letterObj.imageUrl ?? ""));
+    setEnrollmentApprovedAt(letterObj.approvedAt ? String(letterObj.approvedAt) : null);
     setWorkerExtraJson(
       JSON.stringify(
         {
           skills: work.skills ?? [],
-          sections: work.sections ?? {},
+          sections: workSectionsObj,
         },
         null,
         2
@@ -397,7 +413,24 @@ export default function AdminDashboardPage() {
           (userDetail?.workerProfile && Object.keys(workerForm).length > 0)
         ) {
           const parsedWorkExtra = JSON.parse(workerExtraJson || "{}");
-          const mergedWork = { ...workerForm, ...parsedWorkExtra };
+          const mergedSections =
+            parsedWorkExtra.sections &&
+            typeof parsedWorkExtra.sections === "object" &&
+            !Array.isArray(parsedWorkExtra.sections)
+              ? { ...(parsedWorkExtra.sections as Record<string, unknown>) }
+              : {};
+          mergedSections.enrollmentLetter = {
+            approved: enrollmentApproved,
+            imageUrl: enrollmentImageUrl.trim(),
+            approvedAt: enrollmentApproved
+              ? enrollmentApprovedAt || new Date().toISOString()
+              : null,
+          };
+          const mergedWork = {
+            ...workerForm,
+            ...parsedWorkExtra,
+            sections: mergedSections,
+          };
           const hasAnyWorkValue = Object.entries(mergedWork).some(
             ([k, v]) =>
               k !== "user_id" &&
@@ -438,6 +471,59 @@ export default function AdminDashboardPage() {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleEnrollmentImageUpload = async (file: File | null) => {
+    if (!file || !selectedUserId) return;
+    setEnrollmentUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("user_id", selectedUserId);
+      const res = await fetch("/api/admin/upload", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success || !data?.data?.url) {
+        notify("err", data?.error || "Failed to upload enrollment letter image");
+      } else {
+        const uploadedUrl = String(data.data.url);
+        setEnrollmentImageUrl(uploadedUrl);
+        setWorkerExtraJson((prev) => {
+          try {
+            const parsed = JSON.parse(prev || "{}");
+            const sec =
+              parsed.sections &&
+              typeof parsed.sections === "object" &&
+              !Array.isArray(parsed.sections)
+                ? { ...(parsed.sections as Record<string, unknown>) }
+                : {};
+            sec.enrollmentLetter = {
+              approved: enrollmentApproved,
+              imageUrl: uploadedUrl,
+              approvedAt: enrollmentApproved
+                ? enrollmentApprovedAt || new Date().toISOString()
+                : null,
+            };
+            return JSON.stringify({ ...parsed, sections: sec }, null, 2);
+          } catch {
+            return prev;
+          }
+        });
+        notify(
+          "ok",
+          `Image uploaded (${data.data.provider === "imgbb" ? "ImgBB" : "Storage"}). Click Save All Changes to apply.`
+        );
+      }
+    } catch (err) {
+      notify(
+        "err",
+        err instanceof Error ? err.message : "Failed to upload image"
+      );
+    } finally {
+      setEnrollmentUploading(false);
     }
   };
 
@@ -1288,9 +1374,7 @@ export default function AdminDashboardPage() {
                             ["location", "Business Location"],
                             ["working_hours_weekday", "Weekday Working Hours"],
                             ["working_hours_sunday", "Sunday Working Hours"],
-                            ["rating_score", "Rating Score"],
-                            ["review_count_text", "Review Count Text"],
-                            ["business_avatar", "Business Avatar URL"],
+                                    ["business_avatar", "Business Avatar URL"],
                             ["banner_url", "Business Banner URL"],
                           ] as Array<[string, string]>
                         ).map(([key, label]) => (
@@ -1343,7 +1427,7 @@ export default function AdminDashboardPage() {
                         <div className="adm-field adm-col-span-2">
                           <label>
                             JSON Fields (listings, delivery_places, social_links,
-                            reviews, staff_roles)
+                            staff_roles)
                           </label>
                           <textarea
                             rows={6}
@@ -1591,6 +1675,147 @@ export default function AdminDashboardPage() {
                             />
                             <span>Available for Work (work_available)</span>
                           </label>
+                        </div>
+
+                        <div
+                          className="adm-field adm-col-span-2"
+                          style={{
+                            border: enrollmentApproved
+                              ? "1px solid rgba(74, 222, 128, 0.45)"
+                              : "1px solid rgba(251, 191, 36, 0.45)",
+                            borderRadius: 10,
+                            padding: 14,
+                            background: enrollmentApproved
+                              ? "rgba(22, 163, 74, 0.08)"
+                              : "rgba(245, 158, 11, 0.08)",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 10,
+                              marginBottom: 10,
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <strong style={{ fontSize: 14 }}>
+                              Official Enrollment Letter (Admin Approval &amp; ImgBB Upload)
+                            </strong>
+                            <span
+                              style={{
+                                fontSize: 12,
+                                fontWeight: 700,
+                                padding: "3px 9px",
+                                borderRadius: 999,
+                                background: enrollmentApproved
+                                  ? "rgba(74, 222, 128, 0.16)"
+                                  : "rgba(251, 191, 36, 0.16)",
+                                color: enrollmentApproved ? "#4ade80" : "#fbbf24",
+                                border: enrollmentApproved
+                                  ? "1px solid rgba(74, 222, 128, 0.45)"
+                                  : "1px solid rgba(251, 191, 36, 0.45)",
+                              }}
+                            >
+                              {enrollmentApproved
+                                ? "✓ Verified & Signed"
+                                : "Wait for admin approvel"}
+                            </span>
+                          </div>
+
+                          <label
+                            className="adm-checkbox-label"
+                            style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={enrollmentApproved}
+                              onChange={(e) => {
+                                const nextApproved = e.target.checked;
+                                setEnrollmentApproved(nextApproved);
+                                if (nextApproved && !enrollmentApprovedAt) {
+                                  setEnrollmentApprovedAt(new Date().toISOString());
+                                }
+                              }}
+                            />
+                            <span>
+                              Approve Enrollment Letter (shows &quot;✓ Verified &amp; Signed&quot; &amp; lets worker view/download)
+                            </span>
+                          </label>
+
+                          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                            <label style={{ fontSize: 12, opacity: 0.85 }}>
+                              Upload Enrollment Letter Image (ImgBB)
+                            </label>
+                            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                disabled={enrollmentUploading}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0] ?? null;
+                                  void handleEnrollmentImageUpload(f);
+                                  e.target.value = "";
+                                }}
+                              />
+                              {enrollmentUploading && (
+                                <span style={{ fontSize: 12, color: "#38bdf8" }}>
+                                  Uploading to ImgBB...
+                                </span>
+                              )}
+                            </div>
+
+                            <input
+                              type="text"
+                              className="adm-input"
+                              placeholder="Uploaded ImgBB image URL (https://i.ibb.co/...)"
+                              value={enrollmentImageUrl}
+                              onChange={(e) => setEnrollmentImageUrl(e.target.value)}
+                            />
+
+                            {enrollmentImageUrl.trim() && (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 12,
+                                  marginTop: 4,
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <img
+                                  src={enrollmentImageUrl.trim()}
+                                  alt="Enrollment Letter Preview"
+                                  style={{
+                                    maxWidth: 160,
+                                    maxHeight: 110,
+                                    objectFit: "contain",
+                                    borderRadius: 6,
+                                    border: "1px solid rgba(255,255,255,0.18)",
+                                    background: "#0d0e11",
+                                  }}
+                                />
+                                <div style={{ display: "flex", gap: 8 }}>
+                                  <a
+                                    href={enrollmentImageUrl.trim()}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="adm-btn adm-btn-sm"
+                                  >
+                                    Open Image
+                                  </a>
+                                  <button
+                                    type="button"
+                                    className="adm-btn adm-btn-danger adm-btn-sm"
+                                    onClick={() => setEnrollmentImageUrl("")}
+                                  >
+                                    Remove Image
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
                         </div>
 
                         <div className="adm-field adm-col-span-2">

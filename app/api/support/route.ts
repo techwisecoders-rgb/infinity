@@ -74,10 +74,31 @@ export async function GET() {
     } catch {}
   }
 
+  const uniqueTargets = Array.from(new Set(supportedTargets.map((t) => String(t).trim().toLowerCase()).filter(Boolean)));
+  const supportedAuthorIds: string[] = [];
+  if (uid) {
+    try {
+      const [{ data: fRows2 }, { data: nsRows2 }] = await Promise.all([
+        admin.from("follows").select("following_id").eq("follower_id", uid),
+        admin.from("network_supporters").select("network_id").eq("user_id", uid),
+      ]);
+      const idSet = new Set<string>((fRows2 || []).map((r: any) => String(r.following_id || "")).filter(Boolean));
+      const netIds = (nsRows2 || []).map((r: any) => String(r.network_id || "")).filter(Boolean);
+      if (netIds.length > 0) {
+        const { data: nets2 } = await admin.from("networks").select("owner_id").in("id", netIds);
+        for (const n of nets2 || []) {
+          if (n?.owner_id) idSet.add(String(n.owner_id));
+        }
+      }
+      supportedAuthorIds.push(...Array.from(idSet));
+    } catch {}
+  }
+
   return NextResponse.json({
     success: true,
     data: {
-      supported_targets: supportedTargets,
+      supported_targets: uniqueTargets,
+      supported_author_ids: supportedAuthorIds,
       counts,
     },
   });
@@ -155,10 +176,14 @@ export async function POST(request: Request) {
         user_email: user.email || null,
       });
     if (insError) {
-      return NextResponse.json(
-        { success: false, error: { code: "DATABASE_ERROR", message: insError.message } },
-        { status: 500 }
-      );
+      const msg = String(insError.message || "");
+      const isDuplicate = insError.code === "23505" || msg.includes("duplicate key");
+      if (!isDuplicate) {
+        return NextResponse.json(
+          { success: false, error: { code: "DATABASE_ERROR", message: insError.message } },
+          { status: 500 }
+        );
+      }
     }
     supported = true;
   }

@@ -842,38 +842,75 @@
             color: #00ff66;
         }
 
-        .repost-origin-block {
-            position: relative;
-            margin-top: -4px;
-            padding-left: 34px;
+        .social-post-card.is-repost {
+            gap: 10px;
+            padding: 0;
+            background: transparent;
+            border: none;
+        }
+
+        .repost-outer-frame {
+            background: #ffffff;
+            border-radius: 14px;
+            padding: 10px 10px 12px;
             display: flex;
             flex-direction: column;
             gap: 10px;
         }
 
-        .repost-connector-row {
-            position: relative;
-            display: flex;
-            align-items: center;
-            min-height: 22px;
-            padding-left: 2px;
+        .repost-outer-frame > .post-header {
+            padding: 2px 4px 0;
         }
 
-        .repost-connector-arrow {
-            position: absolute;
-            left: -26px;
-            top: -14px;
-            width: 24px;
-            height: 60px;
-            pointer-events: none;
-            overflow: visible;
+        .repost-outer-frame > .post-header .post-author-info h4 {
+            color: #111827;
         }
 
-        .repost-label {
-            font-size: 0.95rem;
-            font-weight: 700;
+        .repost-outer-frame > .post-header .post-avatar-handle {
+            color: #374151;
+        }
+
+        .repost-outer-frame > .post-header .post-date-label {
+            color: #4b5563;
+        }
+
+        .repost-outer-frame > .post-header .post-username-reveal {
+            color: #111827;
+        }
+
+        .repost-outer-frame > .post-header .follow-btn {
+            background: #f0fdff;
+            color: #06b6d4;
+            border: 1.5px solid #22d3ee;
+        }
+
+        .repost-outer-frame > .post-header .follow-btn.following {
+            background: #06b6d4;
             color: #ffffff;
-            letter-spacing: 0.2px;
+            border-color: #06b6d4;
+        }
+
+        .repost-inline-badge {
+            display: inline-flex !important;
+            align-items: center;
+            font-size: 0.78rem !important;
+            font-weight: 800 !important;
+            color: #111827 !important;
+            margin-left: 4px;
+            white-space: nowrap;
+            visibility: visible !important;
+            opacity: 1 !important;
+        }
+
+        .repost-origin-block {
+            position: relative;
+            background: #090b10;
+            border-radius: 8px;
+            padding: 12px;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
         }
 
         .repost-origin-header {
@@ -881,14 +918,31 @@
         }
 
         .repost-origin-content {
-            margin-left: -34px;
+            margin-left: 0;
             display: flex;
             flex-direction: column;
             gap: 10px;
         }
 
-        .social-feed.matrix-grid .repost-connector-row,
-        .social-feed.matrix-grid .repost-origin-header {
+        .repost-origin-actions {
+            padding-top: 6px;
+            margin-top: 2px;
+        }
+
+        .social-post-card.is-repost > .post-actions {
+            padding: 4px 10px 8px;
+            background: #090b10;
+            border-radius: 8px;
+        }
+
+        .social-feed.matrix-grid .repost-outer-frame {
+            padding: 6px;
+            border-radius: 10px;
+        }
+
+        .social-feed.matrix-grid .repost-inline-badge,
+        .social-feed.matrix-grid .repost-origin-header,
+        .social-feed.matrix-grid .repost-origin-actions {
             display: none !important;
         }
 
@@ -1537,59 +1591,6 @@
 
         .business-bg-facebook {
             background: #1877f2;
-        }
-
-        .business-review-score-box {
-            display: flex;
-            align-items: center;
-            gap: 16px;
-            padding-bottom: 12px;
-            border-bottom: 1px solid #2e2e38;
-            margin-bottom: 12px;
-        }
-
-        .business-big-rating {
-            font-size: 2.2rem;
-            font-weight: bold;
-            color: #ffffff;
-        }
-
-        .business-rating-stars {
-            color: #ffca28;
-            font-size: 0.9rem;
-        }
-
-        .business-review-item {
-            padding: 10px 0;
-            border-bottom: 1px solid #2e2e38;
-        }
-
-        .business-review-item:last-child {
-            border-bottom: none;
-        }
-
-        .business-reviewer-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 4px;
-        }
-
-        .business-reviewer-name {
-            font-weight: 600;
-            font-size: 0.88rem;
-            color: #ffffff;
-        }
-
-        .business-review-date {
-            font-size: 0.75rem;
-            color: #777788;
-        }
-
-        .business-review-comment {
-            font-size: 0.85rem;
-            color: #a0a0b0;
-            line-height: 1.4;
         }
 
         .business-order-received-box {
@@ -4088,7 +4089,7 @@ body.viewing-other-profile .fixed-footer:not(#accountFeedFooter) {
 }
 
 #jobsMatrixPage .matrix-grid {
-    grid-template-rows: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(5, minmax(0, 1fr));
 }
 
 #marketMatrixPage .matrix-card,
@@ -5159,11 +5160,11 @@ body:has(#studentProfilePage[style*="display: flex"] #spInfoSection:not([style*=
     padding-bottom: 75px;
 }
 /* Hide 5-icon footer when ANY account FEED view is visible (owner OR viewing another account) */
-body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter),
-body:has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#spFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter),
-body:has(#authorProfileOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#apFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter),
-body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter),
-body:has(#visitorFeedPage:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter) {
+body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter),
+body:has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#spFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter),
+body:has(#authorProfileOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#apFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter),
+body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter),
+body:has(#visitorFeedPage:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter) {
     display: none !important;
 }
 /* Show 3-icon account feed footer when ANY account FEED view is visible (owner OR viewing another account) */
@@ -5469,4 +5470,604 @@ body:has(#accountRequestsOverlay:not([style*="display: none"]):not([style*="disp
 /* Keep Student floating bell above carousel bar (98px) on INFO, and at 78px on FEED */
 body:not(.viewing-other-profile):has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#spFeedSection:not([style*="display: none"]):not([style*="display:none"])) #studentFloatingBellBtn {
     bottom: 78px !important;
+}
+
+
+/* === UNIFIED PROFILE HEADER LAYOUT (IMAGE 1 / IMAGE 2 / IMAGE 3) === */
+.profile-info-section {
+    position: relative !important;
+    background: #05070b !important;
+    padding: 14px 16px 12px !important;
+    box-sizing: border-box !important;
+}
+
+.profile-info-section .profile-info-top-row {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+    position: relative !important;
+}
+
+.profile-info-section .profile-feed-avatar-wrap {
+    margin: 6px auto 4px !important;
+    width: 88px !important;
+    height: 88px !important;
+    min-width: 88px !important;
+    min-height: 88px !important;
+    border-radius: 50% !important;
+    border: 2px solid #00f0ff !important;
+    box-shadow: 0 0 18px rgba(0, 240, 255, 0.45) !important;
+    background: #0d1117 !important;
+    align-self: center !important;
+    flex-shrink: 0 !important;
+}
+
+.profile-info-section .profile-info-text-col {
+    width: 100% !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    text-align: left !important;
+    gap: 2px !important;
+}
+
+.profile-info-section .profile-name-title {
+    padding-right: 0 !important;
+    margin: 0 !important;
+    font-size: 1.08rem !important;
+    font-weight: 800 !important;
+    color: #ffffff !important;
+    letter-spacing: 0.02em !important;
+}
+
+.profile-info-section .profile-handle {
+    margin: 0 !important;
+    font-size: 0.88rem !important;
+    color: #e5e7eb !important;
+    font-weight: 600 !important;
+}
+
+.profile-info-section .profile-about-tag {
+    margin: 4px 0 0 !important;
+    font-size: 0.84rem !important;
+    font-weight: 700 !important;
+    color: #00f0ff !important;
+}
+
+.profile-info-section .profile-contact-icons-row {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    gap: 8px !important;
+    margin-top: 8px !important;
+    padding: 0 !important;
+}
+
+.profile-info-section .profile-contact-icon-btn {
+    width: 38px !important;
+    height: 38px !important;
+    border-radius: 50% !important;
+    border: 1.5px solid rgba(0, 240, 255, 0.45) !important;
+    background: rgba(0, 240, 255, 0.06) !important;
+    color: #00f0ff !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+}
+
+.profile-info-section .profile-requests-bell-btn {
+    color: #facc15 !important;
+    border-color: rgba(250, 204, 21, 0.45) !important;
+    background: rgba(250, 204, 21, 0.08) !important;
+}
+
+/* Hide bell when viewing another account (Image 3) */
+.profile-info-section .profile-contact-icons-row[data-readonly="true"] .profile-requests-bell-btn {
+    display: none !important;
+}
+
+/* Top-right ± Account Switcher button (Image 1) */
+.profile-info-section .account-switcher-trigger {
+    position: absolute !important;
+    top: 8px !important;
+    right: 4px !important;
+    z-index: 8 !important;
+    width: 38px !important;
+    height: 38px !important;
+    border-radius: 50% !important;
+    border: 1.5px solid rgba(0, 240, 255, 0.55) !important;
+    background: rgba(0, 240, 255, 0.08) !important;
+    color: #00f0ff !important;
+    margin: 0 !important;
+}
+
+/* When ± is open -> turns into red X close button (Image 2) */
+.profile-info-section .account-switcher-trigger.active {
+    background: #ef4444 !important;
+    border-color: #ef4444 !important;
+    color: #000000 !important;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.55) !important;
+}
+
+/* Top-right + SUPPORT button when viewing another account (Image 3) */
+.profile-info-section .profile-inline-support-btn {
+    position: absolute !important;
+    top: 10px !important;
+    right: 4px !important;
+    z-index: 8 !important;
+    margin: 0 !important;
+    padding: 6px 14px !important;
+    border-radius: 4px !important;
+    border: 1.5px solid #00f0ff !important;
+    background: rgba(0, 240, 255, 0.08) !important;
+    color: #00f0ff !important;
+    font-weight: 800 !important;
+    font-size: 0.78rem !important;
+    letter-spacing: 0.04em !important;
+    height: auto !important;
+}
+
+
+/* Never clash: hide ± switcher whenever + SUPPORT is visible in the same profile header */
+.profile-info-section:has(#workerInfoSupportWrap:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
+.profile-info-section:has(#workerSupportWrap:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
+.profile-info-section:has(.profile-inline-support-btn:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger {
+    display: none !important;
+}
+
+.profile-info-section .profile-inline-support-btn.following {
+    background: #00f0ff !important;
+    color: #05070b !important;
+}
+
+/* Top-left Edit button (Image 1 & 2) */
+.business-profile-header-edit-btn {
+    left: 12px !important;
+    right: auto !important;
+    top: 12px !important;
+    width: 38px !important;
+    height: 38px !important;
+    border-radius: 50% !important;
+    border: 1.5px solid rgba(255, 255, 255, 0.45) !important;
+    background: rgba(15, 20, 28, 0.92) !important;
+    color: #ffffff !important;
+    z-index: 9 !important;
+}
+
+/* Inline account switcher row replacing avatar (Image 2) */
+.profile-info-section .account-switcher-dropdown-row {
+    width: 100% !important;
+    margin: 50px 0 6px !important;
+    padding: 0 !important;
+    display: grid !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+}
+
+/* Stats row */
+.profile-info-section .profile-stats-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    width: 100% !important;
+    margin-top: 12px !important;
+    padding-top: 10px !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+    text-align: center !important;
+}
+
+.profile-info-section .profile-stats-grid .stat-value {
+    color: #00f0ff !important;
+    font-weight: 800 !important;
+    font-size: 1.05rem !important;
+}
+
+.profile-info-section .profile-stats-grid .stat-label {
+    color: #9ca3af !important;
+    font-size: 0.68rem !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
+}
+
+/* === YELLOW STAR REVIEWS ICON & SEPARATE REVIEWS PAGE (IMAGE 2 / 3 / 4) === */
+.profile-info-section .profile-reviews-star-btn,
+.worker-user-feed .profile-reviews-star-btn {
+  color: #facc15 !important;
+  border-color: rgba(0, 240, 255, 0.55) !important;
+  font-size: 1rem !important;
+}
+.profile-info-section .profile-reviews-star-btn:hover,
+.worker-user-feed .profile-reviews-star-btn:hover {
+  background: rgba(250, 204, 21, 0.14) !important;
+  border-color: #facc15 !important;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.35) !important;
+}
+.profile-info-section .profile-contact-icons-row[data-readonly="true"] .profile-reviews-star-btn {
+  display: inline-flex !important;
+}
+
+.reviews-page-overlay {
+  position: fixed;
+  top: 0;
+  left: 50%;
+  right: auto;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 430px;
+  margin: 0;
+  z-index: 9520;
+  background: #06090f;
+  color: #ffffff;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 0 0 100vmax #050508;
+  box-sizing: border-box;
+}
+.reviews-page-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 16px;
+  background: #0a0f18;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+}
+.reviews-page-title {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #38e8ff;
+  text-transform: uppercase;
+}
+.reviews-page-back-btn {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 0.95rem;
+}
+.reviews-page-scroll {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 14px 12px 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.reviews-empty-state {
+  text-align: center;
+  padding: 46px 16px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+}
+.review-post-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.review-outer-frame {
+  background: #ffffff;
+  color: #0b0f17;
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.review-outer-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.review-sq-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  background: #fde047;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: #111827;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+.review-sq-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.review-writer-meta {
+  flex: 1;
+  min-width: 0;
+}
+.review-writer-name {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #0b0f17;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.review-writer-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  color: #334155;
+  font-weight: 700;
+}
+.review-info-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0ea5e9;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  font-style: italic;
+}
+.review-support-btn {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 3px;
+  border: 1px solid #22d3ee;
+  background: transparent;
+  color: #0891b2;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.review-inner-block {
+  background: #05070b;
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.review-inner-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.review-inner-header .review-support-btn {
+  border-color: #00f0ff;
+  color: #00f0ff;
+  background: rgba(0, 240, 255, 0.08);
+}
+.review-target-name {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.review-target-handle {
+  font-size: 0.72rem;
+  color: #cbd5e1;
+  font-weight: 600;
+  margin-top: 2px;
+}
+.review-content-text {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #e5e7eb;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.review-content-media img,
+.review-content-media video {
+  width: 100%;
+  max-height: 360px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+.review-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 4px;
+  background: #0b0e14;
+  border-radius: 0 0 10px 10px;
+  margin: 0 8px;
+  color: #e2e8f0;
+}
+.review-actions-left,
+.review-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.review-action-btn {
+  background: transparent;
+  border: none;
+  color: #e2e8f0;
+  font-size: 0.95rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  padding: 2px;
+}
+.review-action-btn span {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.write-review-fab {
+  position: absolute;
+  right: 14px;
+  bottom: 76px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 20px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #22c55e, #10b981);
+  color: #ffffff;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1rem;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.48);
+  cursor: pointer;
+}
+/* Floating Write Review Modal (Image 4) */
+.write-review-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9700;
+  background: rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(5px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  box-sizing: border-box;
+}
+.write-review-card {
+  width: 100%;
+  max-width: 400px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: #0c0e11;
+  border: 1px solid rgba(0, 255, 102, 0.25);
+  border-radius: 14px;
+  padding: 18px 16px;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.85);
+}
+.write-review-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.write-review-title {
+  margin: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #00ff66;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.write-review-field-label {
+  display: block;
+  font-size: 0.85rem;
+  color: #9ca3af;
+  margin-bottom: 5px;
+  font-weight: 600;
+}
+.write-review-field-label.strong {
+  font-family: Georgia, "Times New Roman", serif;
+  color: #e5e7eb;
+  font-weight: 800;
+}
+.write-review-select,
+.write-review-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  background: #17181c;
+  border: 1px solid #30323a;
+  color: #fff;
+  border-radius: 8px;
+  outline: none;
+  font-size: 0.92rem;
+  box-sizing: border-box;
+}
+.write-review-textarea {
+  min-height: 92px;
+  resize: vertical;
+  font-family: inherit;
+}
+.write-review-plus-btn {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 8px;
+  background: #ff2a2a;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.write-review-publish-btn {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #00ff66, #00f0ff);
+  color: #041016;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1rem;
+  font-weight: 900;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.write-review-clock-btn {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  background: #0f1724;
+  color: #00f0ff;
+  font-size: 1.2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
 }

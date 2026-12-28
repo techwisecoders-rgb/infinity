@@ -114,6 +114,13 @@ export async function POST(
     );
   }
 
+  if (network.owner_id && String(network.owner_id) === String(effectiveUserId)) {
+    return NextResponse.json(
+      { success: false, error: { code: "FORBIDDEN", message: "You cannot support your own account." } },
+      { status: 400 }
+    );
+  }
+
   let { data: existing, error: exErr } = await admin
     .from("network_supporters")
     .select("id")
@@ -153,10 +160,14 @@ export async function POST(
         user_email: user.email || null,
       });
     if (insError) {
-      return NextResponse.json(
-        { success: false, error: { code: "DATABASE_ERROR", message: insError.message } },
-        { status: 500 }
-      );
+      const msg = String(insError.message || "");
+      const isDuplicate = insError.code === "23505" || msg.includes("duplicate key");
+      if (!isDuplicate) {
+        return NextResponse.json(
+          { success: false, error: { code: "DATABASE_ERROR", message: insError.message } },
+          { status: 500 }
+        );
+      }
     }
     supported = true;
   }

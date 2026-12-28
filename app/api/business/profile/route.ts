@@ -20,9 +20,6 @@ const ALLOWED_FIELDS = [
   "listings",
   "delivery_places",
   "social_links",
-  "rating_score",
-  "review_count_text",
-  "reviews",
   "staff_roles",
 ] as const;
 
@@ -97,11 +94,19 @@ export async function GET(request: Request) {
   }
 
   const admin = createAdminClient();
-  let { data, error } = await admin
-    .from("business_profiles")
-    .select("*")
-    .eq("user_id", effectiveUserId)
-    .maybeSingle();
+  const [bpRes, profRes] = await Promise.all([
+    admin
+      .from("business_profiles")
+      .select("*")
+      .eq("user_id", effectiveUserId)
+      .maybeSingle(),
+    admin
+      .from("profiles")
+      .select("display_name, username")
+      .eq("id", effectiveUserId)
+      .maybeSingle(),
+  ]);
+  let { data, error } = bpRes;
 
   if (isMissingBusinessContactSchemaError(error) && (await ensureBusinessContactSchema())) {
     ({ data, error } = await admin
@@ -118,13 +123,37 @@ export async function GET(request: Request) {
     );
   }
 
-  if (data && (data as any).business_avatar === undefined) {
-    const pgAvatar = await pgGetBusinessAvatar(effectiveUserId);
-    if (pgAvatar !== null) {
-      (data as any).business_avatar = pgAvatar;
+  const profileName = String(profRes.data?.display_name ?? "").trim();
+  const profileUsername = String(profRes.data?.username ?? "").trim();
+
+  if (data) {
+    if ((data as any).business_avatar === undefined) {
+      const pgAvatar = await pgGetBusinessAvatar(effectiveUserId);
+      if (pgAvatar !== null) {
+        (data as any).business_avatar = pgAvatar;
+      }
     }
+    const existingBizName = String((data as any).business_name ?? "").trim();
+    if ((!existingBizName || existingBizName.toUpperCase() === "BUSINESS NAME") && profileName) {
+      (data as any).business_name = profileName;
+    }
+    if (profileUsername) {
+      (data as any).username = profileUsername;
+    }
+    return NextResponse.json({ success: true, data });
   }
-  return NextResponse.json({ success: true, data: data ?? null });
+
+  if (profileName || profileUsername) {
+    return NextResponse.json({
+      success: true,
+      data: {
+        user_id: effectiveUserId,
+        business_name: profileName,
+        username: profileUsername,
+      },
+    });
+  }
+  return NextResponse.json({ success: true, data: null });
 }
 
 async function upsertBusinessProfile(request: Request) {
@@ -195,11 +224,22 @@ async function upsertBusinessProfile(request: Request) {
     );
   }
 
-  if (payload.phone_number !== undefined || payload.location !== undefined || payload.mail !== undefined) {
+  if (
+    payload.phone_number !== undefined ||
+    payload.location !== undefined ||
+    payload.mail !== undefined ||
+    payload.business_name !== undefined
+  ) {
     const profPatch: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (typeof payload.phone_number === "string") profPatch.contact_phone = payload.phone_number.trim();
     if (typeof payload.location === "string") profPatch.contact_location = payload.location.trim();
     if (typeof payload.mail === "string") profPatch.contact_email = payload.mail.trim();
+    if (typeof payload.business_name === "string") {
+      const cleanedBizName = payload.business_name.trim();
+      if (cleanedBizName && cleanedBizName.toUpperCase() !== "BUSINESS NAME") {
+        profPatch.display_name = cleanedBizName;
+      }
+    }
     void admin.from("profiles").update(profPatch).eq("id", user.id);
   }
 

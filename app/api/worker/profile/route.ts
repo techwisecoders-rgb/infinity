@@ -149,6 +149,25 @@ async function upsertWorkerProfile(request: Request) {
   }
 
   const admin = createAdminClient();
+
+  // Preserve admin-managed enrollmentLetter state so workers cannot self-approve or overwrite the uploaded letter image.
+  if (payload.sections && typeof payload.sections === "object" && !Array.isArray(payload.sections)) {
+    const incomingSections = { ...(payload.sections as Record<string, unknown>) };
+    delete incomingSections.enrollmentLetter;
+    try {
+      const { data: existingRow } = await admin
+        .from("worker_profiles")
+        .select("sections")
+        .eq("user_id", targetUserId)
+        .maybeSingle();
+      const existingSections = existingRow?.sections as Record<string, unknown> | null | undefined;
+      if (existingSections && existingSections.enrollmentLetter !== undefined) {
+        incomingSections.enrollmentLetter = existingSections.enrollmentLetter;
+      }
+    } catch {}
+    payload.sections = incomingSections;
+  }
+
   let { data, error } = await admin
     .from("worker_profiles")
     .upsert(payload, { onConflict: "user_id" })

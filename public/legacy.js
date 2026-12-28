@@ -144,8 +144,16 @@
             saveSocialStore(store);
         }
 
+        function getCardOwnActionButtons(card) {
+            if (!card) return [];
+            const directBar = card.classList.contains('repost-origin-block')
+                ? card.querySelector(':scope > .repost-origin-actions')
+                : card.querySelector(':scope > .post-actions');
+            return Array.from((directBar || card).querySelectorAll('.action-btn'));
+        }
+
         function getPostCommentButton(post) {
-            return Array.from(post.querySelectorAll('.action-group-left .action-btn'))
+            return getCardOwnActionButtons(post)
                 .find(button => button.querySelector('i.fa-comment')) || null;
         }
 
@@ -159,7 +167,7 @@
         async function openPostComments(post, commentButton = null, options = null) {
             const isPublicLinkView = Boolean(options && options.publicView);
             if (!isPublicLinkView && !requireRegistrationForPostAction()) return;
-            if (!post || !post.classList.contains('social-post-card')) return;
+            if (!post || (!post.classList.contains('social-post-card') && !post.classList.contains('repost-origin-block'))) return;
 
             activeCommentPost = post;
             activeCommentButton = commentButton || getPostCommentButton(post);
@@ -697,8 +705,8 @@
 
         function applyLikeStateToMatchingCards(postId, liked, likeCountNum) {
             const formatted = formatCommentCount(Math.max(0, Number(likeCountNum) || 0));
-            document.querySelectorAll(`.social-post-card[data-post-id="${postId}"]`).forEach(card => {
-                const likeBtn = Array.from(card.querySelectorAll('.action-btn')).find(b => b.querySelector('i.fa-heart'));
+            document.querySelectorAll(`.social-post-card[data-post-id="${postId}"], .repost-origin-block[data-post-id="${postId}"]`).forEach(card => {
+                const likeBtn = getCardOwnActionButtons(card).find(b => b.querySelector('i.fa-heart'));
                 if (!likeBtn) return;
                 likeBtn.classList.toggle('liked', Boolean(liked));
                 const icon = likeBtn.querySelector('i');
@@ -713,7 +721,7 @@
             const icon = btn.querySelector('i');
             const count = btn.querySelector('.action-count');
             if (!count) return;
-            const post = btn.closest('.social-post-card');
+            const post = btn.closest('.repost-origin-block, .social-post-card');
             const wasLiked = btn.classList.contains('liked');
             const nextLiked = !wasLiked;
             const current = parseActionCount(count.textContent);
@@ -841,10 +849,34 @@
             const origAvatarEl = origHeader?.querySelector('.post-avatar');
             const origAvatarHtml = origAvatarEl ? origAvatarEl.innerHTML : 'U';
             const origAuthorName = (origHeader?.querySelector('.post-author-info h4')?.textContent || 'User').trim();
-            const origDateLabel = (origHeader?.querySelector('.post-author-info span')?.textContent || '').trim();
-            const origAuthorId = String(origHeader?.dataset?.authorId || sourcePost.dataset.authorId || '').trim();
+            const origDateLabel = (
+                origHeader?.querySelector('.post-date-label')?.textContent ||
+                origHeader?.querySelector('.post-author-info > span')?.textContent ||
+                ''
+            ).trim();
+            const origAvatarTag = (origHeader?.querySelector('.post-avatar-handle')?.textContent || '@Self').trim();
+            const origUsername = (
+                origHeader?.querySelector('.post-username-info-btn')?.dataset?.username ||
+                origHeader?.dataset?.authorUsername ||
+                originBlock?.dataset?.authorUsername ||
+                sourcePost.dataset.authorUsername ||
+                origAuthorName
+            ).trim();
+            const origAuthorId = String(origHeader?.dataset?.authorId || originBlock?.dataset?.authorId || sourcePost.dataset.authorId || '').trim();
+            const origPhone = String(originBlock?.dataset?.authorPhone || sourcePost.dataset.authorPhone || '').trim();
+            const origEmail = String(originBlock?.dataset?.authorEmail || sourcePost.dataset.authorEmail || '').trim();
+            const origLocation = String(originBlock?.dataset?.authorLocation || sourcePost.dataset.authorLocation || '').trim();
             const origFollowBtn = origHeader?.querySelector('.follow-btn');
             const origIsFollowing = Boolean(origFollowBtn?.classList.contains('following'));
+            const origOwnBtns = getCardOwnActionButtons(originBlock || sourcePost);
+            const origLikeBtnEl = origOwnBtns.find(b => b.querySelector('i.fa-heart'));
+            const origCommentBtnEl = origOwnBtns.find(b => b.querySelector('i.fa-comment'));
+            const origRepostBtnEl = origOwnBtns.find(b => b.querySelector('i.fa-retweet'));
+            const origLiked = Boolean(origLikeBtnEl?.classList.contains('liked'));
+            const origReposted = Boolean(origRepostBtnEl?.classList.contains('reposted'));
+            const origLikeCount = (origLikeBtnEl?.querySelector('.action-count')?.textContent || '0').trim();
+            const origCommentCount = (origCommentBtnEl?.querySelector('.action-count')?.textContent || '0').trim();
+            const origRepostCount = (origRepostBtnEl?.querySelector('.action-count')?.textContent || '0').trim();
 
             const origTextEl = originBlock ? originBlock.querySelector('.repost-origin-content .post-text') : sourcePost.querySelector(':scope > .post-text');
             const origMediaEl = originBlock ? originBlock.querySelector('.repost-origin-content .post-media-container') : sourcePost.querySelector(':scope > .post-media-container');
@@ -865,39 +897,56 @@
                 ? `<img src="${esc(me.avatarUrl)}" alt="${esc(me.displayName)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`
                 : esc(me.initial);
 
+            card.classList.add('is-repost');
             card.innerHTML = `
-                <div class="post-header">
-                    <div class="post-avatar" style="overflow:hidden;">${myAvatarHtml}</div>
-                    <div class="post-author-info">
-                        <h4>${esc(me.displayName)}</h4>
-                        <div class="post-meta-line">
-                            <span class="post-avatar-handle">@AVATAR</span>
-                            <button type="button" class="post-username-info-btn" data-username="${esc(me.username || me.displayName)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
-                            <span class="post-username-reveal" style="display:none;"></span>
-                            <span class="post-date-label">${esc(formatPostDateOnly())}</span>
-                        </div>
-                    </div>
-                    <button type="button" class="follow-btn" data-author="${esc(me.displayName)}"${me.id ? ` data-author-id="${esc(me.id)}"` : ''} onclick="toggleFollow(this)">+ SUPPORT</button>
-                </div>
-                <div class="repost-origin-block">
-                    <div class="repost-connector-row">
-                        <svg class="repost-connector-arrow" viewBox="0 0 24 60" fill="none" aria-hidden="true">
-                            <path d="M 3 0 L 3 44 Q 3 48 7 48 L 21 48" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M 17 44 L 22 48 L 17 52" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                        <span class="repost-label">Reposted</span>
-                    </div>
-                    <div class="post-header repost-origin-header"${origAuthorId ? ` data-author-id="${esc(origAuthorId)}"` : ''}>
-                        <div class="post-avatar" style="overflow:hidden;">${origAvatarHtml}</div>
+                <div class="repost-outer-frame">
+                    <div class="post-header">
+                        <div class="post-avatar" style="overflow:hidden;">${myAvatarHtml}</div>
                         <div class="post-author-info">
-                            <h4>${esc(origAuthorName)}</h4>
-                            <span>${esc(origDateLabel)}</span>
+                            <h4>${esc(me.displayName)}</h4>
+                            <div class="post-meta-line">
+                                <span class="post-avatar-handle">@AVATAR</span>
+                                <button type="button" class="post-username-info-btn" data-username="${esc(me.username || me.displayName)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
+                                <span class="post-username-reveal" style="display:none;"></span>
+                                <span class="post-date-label">${esc(formatPostDateOnly())}</span>
+                                <span class="repost-inline-badge">• Reposted</span>
+                            </div>
                         </div>
-                        <button type="button" class="follow-btn${origIsFollowing ? ' following' : ''}" data-author="${esc(origAuthorName)}"${origAuthorId ? ` data-author-id="${esc(origAuthorId)}"` : ''} onclick="toggleFollow(this)">${origIsFollowing ? 'Supporting...' : '+ SUPPORT'}</button>
+                        <button type="button" class="follow-btn" data-author="${esc(me.displayName)}"${me.id ? ` data-author-id="${esc(me.id)}"` : ''} onclick="toggleFollow(this)">+ SUPPORT</button>
                     </div>
-                    <div class="repost-origin-content">
-                        ${origTextHtml}
-                        ${origMediaHtml}
+                    <div class="repost-origin-block"${origPostId ? ` data-post-id="${esc(origPostId)}"` : ''}${origAuthorId ? ` data-author-id="${esc(origAuthorId)}"` : ''}${origUsername ? ` data-author-username="${esc(origUsername.toLowerCase())}"` : ''} data-author-display-name="${esc(origAuthorName.toLowerCase())}"${origPhone ? ` data-author-phone="${esc(origPhone)}"` : ''}${origEmail ? ` data-author-email="${esc(origEmail)}"` : ''}${origLocation ? ` data-author-location="${esc(origLocation)}"` : ''}>
+                        <div class="post-header repost-origin-header"${origAuthorId ? ` data-author-id="${esc(origAuthorId)}"` : ''}>
+                            <div class="post-avatar" style="overflow:hidden;">${origAvatarHtml}</div>
+                            <div class="post-author-info">
+                                <h4>${esc(origAuthorName)}</h4>
+                                <div class="post-meta-line">
+                                    <span class="post-avatar-handle">${esc(origAvatarTag)}</span>
+                                    <button type="button" class="post-username-info-btn" data-username="${esc(origUsername)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
+                                    <span class="post-username-reveal" style="display:none;"></span>
+                                    <span class="post-date-label">${esc(origDateLabel)}</span>
+                                </div>
+                            </div>
+                            <button type="button" class="follow-btn${origIsFollowing ? ' following' : ''}" data-author="${esc(origAuthorName)}"${origAuthorId ? ` data-author-id="${esc(origAuthorId)}"` : ''} onclick="toggleFollow(this)">${origIsFollowing ? 'Supporting...' : '+ SUPPORT'}</button>
+                        </div>
+                        <div class="repost-origin-content">
+                            ${origTextHtml}
+                            ${origMediaHtml}
+                        </div>
+                        <div class="post-actions repost-origin-actions">
+                            <div class="action-group-left">
+                                <button class="action-btn${origLiked ? ' liked' : ''}" onclick="toggleLike(this)"><i class="${origLiked ? 'fa-solid' : 'fa-regular'} fa-heart"></i><span class="action-count">${esc(origLikeCount)}</span></button>
+                                <button class="action-btn" onclick="openPostComments(this.closest('.repost-origin-block'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">${esc(origCommentCount)}</span></button>
+                                <button class="action-btn${origReposted ? ' reposted' : ''}" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">${esc(origRepostCount)}</span></button>
+                            </div>
+                            <div class="action-group-right">
+                                <button class="action-btn" onclick="handlePostContactAction('phone', this)" title="Phone"><i class="fa-solid fa-phone"></i></button>
+                                <button class="action-btn" onclick="handlePostContactAction('email', this)" title="Mail"><i class="fa-solid fa-envelope"></i></button>
+                                <button class="action-btn" onclick="handlePostContactAction('location', this)" title="Location"><i class="fa-solid fa-location-dot"></i></button>
+                                <button class="action-btn" onclick="handlePostContactAction('whatsapp', this)" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
+                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
+                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="post-actions">
@@ -923,7 +972,7 @@
             if (!requireRegistrationForPostAction()) return;
             const count = btn.querySelector('.action-count');
             if (!count) return;
-            const post = btn.closest('.social-post-card');
+            const post = btn.closest('.repost-origin-block, .social-post-card');
             const nextReposted = !btn.classList.contains('reposted');
             btn.classList.toggle('reposted', nextReposted);
             const current = parseActionCount(count.textContent);
@@ -977,8 +1026,8 @@
                         .then(json => {
                             if (typeof json?.repost_count === 'number') {
                                 const formatted = formatCommentCount(json.repost_count);
-                                document.querySelectorAll(`.social-post-card[data-post-id="${origPostId}"]`).forEach(c => {
-                                    const rb = Array.from(c.querySelectorAll('.action-btn')).find(b => b.querySelector('i.fa-retweet'));
+                                document.querySelectorAll(`.social-post-card[data-post-id="${origPostId}"], .repost-origin-block[data-post-id="${origPostId}"]`).forEach(c => {
+                                    const rb = getCardOwnActionButtons(c).find(b => b.querySelector('i.fa-retweet'));
                                     const rc = rb?.querySelector('.action-count');
                                     if (rc) rc.textContent = formatted;
                                     if (rb) rb.classList.add('reposted');
@@ -1044,8 +1093,8 @@
                         .then(json => {
                             if (typeof json?.repost_count === 'number') {
                                 const formatted = formatCommentCount(json.repost_count);
-                                document.querySelectorAll(`.social-post-card[data-post-id="${origPostId}"]`).forEach(c => {
-                                    const rb = Array.from(c.querySelectorAll('.action-btn')).find(b => b.querySelector('i.fa-retweet'));
+                                document.querySelectorAll(`.social-post-card[data-post-id="${origPostId}"], .repost-origin-block[data-post-id="${origPostId}"]`).forEach(c => {
+                                    const rb = getCardOwnActionButtons(c).find(b => b.querySelector('i.fa-retweet'));
                                     const rc = rb?.querySelector('.action-count');
                                     if (rc) rc.textContent = formatted;
                                     if (rb) rb.classList.remove('reposted');
@@ -1063,17 +1112,53 @@
             }
         }
 
+        function getAllSupportButtons() {
+            const buttons = Array.from(document.querySelectorAll('.follow-btn'));
+            try {
+                const frame = document.getElementById('workerProfileFrame');
+                const fdoc = frame && frame.contentDocument;
+                if (fdoc) {
+                    buttons.push(...Array.from(fdoc.querySelectorAll('.follow-btn')));
+                }
+            } catch {}
+            return buttons;
+        }
+
+        function getFollowButtonAuthorId(btn) {
+            const header = btn?.closest('.post-header');
+            const post = btn?.closest('.social-post-card');
+            const isNestedOrigin = Boolean(header?.classList.contains('repost-origin-header'));
+            return String(
+                btn?.dataset?.authorId ||
+                header?.dataset?.authorId ||
+                (!isNestedOrigin ? (post?.dataset?.authorId || post?.dataset?.userId) : '') ||
+                ''
+            ).trim();
+        }
+
         function getFollowButtonTargetKey(btn) {
             const header = btn?.closest('.post-header');
             const post = btn?.closest('.social-post-card');
-            const author = (header?.querySelector('.post-author-info h4')?.textContent || post?.querySelector('.post-author-info h4')?.textContent || btn?.dataset?.author || '').trim();
+            const h4 = header?.querySelector('.post-author-info h4') || post?.querySelector('.post-author-info h4');
+            let author = String(btn?.dataset?.author || '').trim();
+            if (!author && h4) {
+                const span = h4.querySelector('span');
+                const full = String(h4.textContent || '').trim();
+                author = span ? full.replace(String(span.textContent || ''), '').trim() : full;
+            }
             return author.toLowerCase();
         }
 
-        function applySupportStateToAllButtons(targetKey, isSupported) {
-            if (!targetKey) return;
-            document.querySelectorAll('.follow-btn').forEach(b => {
-                if (getFollowButtonTargetKey(b) === targetKey) {
+        function applySupportStateToAllButtons(targetKey, isSupported, targetAuthorId) {
+            const normKey = String(targetKey || '').trim().toLowerCase();
+            const normId = String(targetAuthorId || '').trim();
+            if (!normKey && !normId) return;
+            getAllSupportButtons().forEach(b => {
+                const bKey = getFollowButtonTargetKey(b);
+                const bId = getFollowButtonAuthorId(b);
+                const matchById = Boolean(normId && bId && normId === bId);
+                const matchByKey = Boolean(normKey && bKey && normKey === bKey);
+                if (matchById || matchByKey) {
                     b.classList.toggle('following', isSupported);
                     b.textContent = isSupported ? 'Supporting...' : '+ SUPPORT';
                 }
@@ -1088,16 +1173,21 @@
                 if (!res.ok) return;
                 const json = await res.json();
                 if (!json || !json.success || !json.data || !Array.isArray(json.data.supported_targets)) return;
-                const supportedSet = new Set(json.data.supported_targets.map(t => String(t).toLowerCase()));
+                const supportedSet = new Set(json.data.supported_targets.map(t => String(t).trim().toLowerCase()).filter(Boolean));
+                const supportedIdSet = new Set((Array.isArray(json.data.supported_author_ids) ? json.data.supported_author_ids : []).map(id => String(id).trim()).filter(Boolean));
                 const store = loadSocialStore();
                 store.followsByAccount = store.followsByAccount || {};
                 const acctKey = activeUid || 'anon';
                 store.followsByAccount[acctKey] = {};
-                document.querySelectorAll('.follow-btn').forEach(b => {
+                supportedSet.forEach(k => { store.followsByAccount[acctKey][k] = true; });
+                supportedIdSet.forEach(id => { store.followsByAccount[acctKey]['id:' + id] = true; });
+                getAllSupportButtons().forEach(b => {
                     const key = getFollowButtonTargetKey(b);
-                    if (!key) return;
-                    const isSupported = supportedSet.has(key);
-                    store.followsByAccount[acctKey][key] = isSupported;
+                    const bId = getFollowButtonAuthorId(b);
+                    if (!key && !bId) return;
+                    const isSupported = Boolean((bId && supportedIdSet.has(bId)) || (key && supportedSet.has(key)));
+                    if (key) store.followsByAccount[acctKey][key] = isSupported;
+                    if (bId) store.followsByAccount[acctKey]['id:' + bId] = isSupported;
                     b.classList.toggle('following', isSupported);
                     b.textContent = isSupported ? 'Supporting...' : '+ SUPPORT';
                 });
@@ -1110,90 +1200,112 @@
         window.syncSupportButtonElement = function (btn) {
             if (!btn) return;
             const key = getFollowButtonTargetKey(btn);
-            if (!key) return;
+            const bId = getFollowButtonAuthorId(btn);
+            if (!key && !bId) return;
             try {
                 const activeUid = (typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity()?.id : null) || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : null);
                 const acctKey = activeUid || 'anon';
                 const store = loadSocialStore();
-                const isSupported = Boolean(store?.followsByAccount?.[acctKey]?.[key]);
+                const map = store?.followsByAccount?.[acctKey] || {};
+                const isSupported = Boolean((bId && map['id:' + bId]) || (key && map[key]));
                 btn.classList.toggle('following', isSupported);
                 btn.textContent = isSupported ? 'Supporting...' : '+ SUPPORT';
             } catch {}
         };
 
         async function toggleFollow(btn) {
-            const post = btn?.closest('.social-post-card');
-            const header = btn?.closest('.post-header');
+            if (!btn) return;
+            const post = btn.closest('.social-post-card');
+            const header = btn.closest('.post-header');
             const isNestedOrigin = Boolean(header?.classList.contains('repost-origin-header'));
             const activeIdentity = typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity() : null;
             const activeUid = activeIdentity?.id || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : null);
-            const postAuthorId = String(btn?.dataset?.authorId || header?.dataset?.authorId || (!isNestedOrigin ? (post?.dataset?.authorId || post?.dataset?.userId) : '') || '').trim();
-            const activeName = String(activeIdentity?.display_name || activeIdentity?.username || '').trim().toLowerCase();
-            const postAuthorName = (header?.querySelector('.post-author-info h4')?.textContent || post?.querySelector('.post-author-info h4')?.textContent || btn?.dataset?.author || '').trim().toLowerCase();
-            const isOwnPost = Boolean(
-                (activeUid && postAuthorId && activeUid === postAuthorId) ||
-                (!isNestedOrigin && post && (post.closest('#userFeed') || post.closest('#workerUserFeed'))) ||
-                (activeUid && activeName && postAuthorName && activeName === postAuthorName && !postAuthorId)
-            );
+            const postAuthorId = getFollowButtonAuthorId(btn);
+            const normalizeHandle = (v) => String(v || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim().toLowerCase();
+            const activeName = String(activeIdentity?.display_name || '').trim().toLowerCase();
+            const activeHandle = normalizeHandle(activeIdentity?.username);
+            const targetKey = getFollowButtonTargetKey(btn);
+            const postAuthorHandle = normalizeHandle(btn?.dataset?.author || targetKey);
+            const isInOwnWorkerFeed = Boolean(!isNestedOrigin && post && post.closest('#workerUserFeed') && !btn.ownerDocument?.defaultView?.__INFINITY_READONLY_WORKER__);
+            const isInOwnUserFeed = Boolean(!isNestedOrigin && post && post.closest('#userFeed'));
+            let isOwnPost = false;
+            if (activeUid && postAuthorId) {
+                isOwnPost = (String(activeUid) === String(postAuthorId));
+            } else {
+                isOwnPost = Boolean(
+                    isInOwnUserFeed ||
+                    isInOwnWorkerFeed ||
+                    (activeUid && activeName && targetKey && activeName === targetKey) ||
+                    (activeUid && activeHandle && postAuthorHandle && activeHandle === postAuthorHandle)
+                );
+            }
             if (isOwnPost) {
                 alert('You cannot support your own account.');
                 return;
             }
 
-            const targetKey = getFollowButtonTargetKey(btn);
-            const nextSupported = !btn.classList.contains('following');
-            applySupportStateToAllButtons(targetKey, nextSupported);
+            if (!targetKey && !postAuthorId) return;
+            const effectiveTargetKey = targetKey || ('id:' + postAuthorId);
+            const prevSupported = btn.classList.contains('following');
+            const nextSupported = !prevSupported;
+            const acctKey = activeUid || 'anon';
+            const setLocalState = (val) => {
+                const s = loadSocialStore();
+                s.followsByAccount = s.followsByAccount || {};
+                s.followsByAccount[acctKey] = s.followsByAccount[acctKey] || {};
+                s.followsByAccount[acctKey][effectiveTargetKey] = val;
+                if (postAuthorId) s.followsByAccount[acctKey]['id:' + postAuthorId] = val;
+                saveSocialStore(s);
+            };
 
-            if (targetKey) {
-                const acctKey = activeUid || 'anon';
-                const store = loadSocialStore();
-                store.followsByAccount = store.followsByAccount || {};
-                store.followsByAccount[acctKey] = store.followsByAccount[acctKey] || {};
-                store.followsByAccount[acctKey][targetKey] = nextSupported;
-                saveSocialStore(store);
+            applySupportStateToAllButtons(effectiveTargetKey, nextSupported, postAuthorId);
+            setLocalState(nextSupported);
 
-                try {
-                    const res = await fetch('/api/support', {
-                        method: 'POST',
-                        credentials: 'include',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            target_key: targetKey,
-                            user_id: activeUid || undefined,
-                            author_id: postAuthorId || undefined
-                        })
-                    });
-                    if (res.status === 401) {
-                        applySupportStateToAllButtons(targetKey, !nextSupported);
-                        window.location.href = '/login?type=personal&register=true';
-                        return;
-                    }
-                    const json = await res.json().catch(() => ({}));
-                    if (res.ok && json?.success && json?.data) {
-                        const confirmed = Boolean(json.data.supported);
-                        const newCount = Number(json.data.supporters_count ?? 0);
-                        applySupportStateToAllButtons(targetKey, confirmed);
-                        const updatedStore = loadSocialStore();
-                        updatedStore.followsByAccount = updatedStore.followsByAccount || {};
-                        updatedStore.followsByAccount[acctKey] = updatedStore.followsByAccount[acctKey] || {};
-                        updatedStore.followsByAccount[acctKey][targetKey] = confirmed;
-                        saveSocialStore(updatedStore);
-                        if (typeof getCachedNetworks === 'function' && typeof setCachedNetworks === 'function') {
-                            const updatedNets = getCachedNetworks().map(item => {
-                                if (!item) return item;
-                                const matchOwner = postAuthorId && String(item.owner_id || '') === postAuthorId;
-                                const matchName = String(item.name || '').replace(/^@+/, '').trim().toLowerCase() === targetKey;
-                                return (matchOwner || matchName) ? { ...item, is_supported: confirmed, supporters_count: newCount } : item;
-                            });
-                            setCachedNetworks(updatedNets);
-                            if (typeof renderJoinNetworkList === 'function' && document.getElementById('joinNetworkOverlay')?.style.display !== 'none') {
-                                renderJoinNetworkList(updatedNets);
-                            }
+            try {
+                const res = await fetch('/api/support', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        target_key: effectiveTargetKey,
+                        user_id: activeUid || undefined,
+                        author_id: postAuthorId || undefined
+                    })
+                });
+                if (res.status === 401) {
+                    applySupportStateToAllButtons(effectiveTargetKey, prevSupported, postAuthorId);
+                    setLocalState(prevSupported);
+                    window.location.href = '/login?type=personal&register=true';
+                    return;
+                }
+                const json = await res.json().catch(() => ({}));
+                if (res.ok && json?.success && json?.data) {
+                    const confirmed = Boolean(json.data.supported);
+                    const newCount = Number(json.data.supporters_count ?? 0);
+                    applySupportStateToAllButtons(effectiveTargetKey, confirmed, postAuthorId);
+                    setLocalState(confirmed);
+                    if (typeof getCachedNetworks === 'function' && typeof setCachedNetworks === 'function') {
+                        const updatedNets = getCachedNetworks().map(item => {
+                            if (!item) return item;
+                            const matchOwner = postAuthorId && String(item.owner_id || '') === postAuthorId;
+                            const matchName = String(item.name || '').replace(/^@+/, '').trim().toLowerCase() === effectiveTargetKey;
+                            return (matchOwner || matchName) ? { ...item, is_supported: confirmed, supporters_count: newCount } : item;
+                        });
+                        setCachedNetworks(updatedNets);
+                        if (typeof renderJoinNetworkList === 'function' && document.getElementById('joinNetworkOverlay')?.style.display !== 'none') {
+                            renderJoinNetworkList(updatedNets);
                         }
-                    } else {
-                        applySupportStateToAllButtons(targetKey, !nextSupported);
                     }
-                } catch {}
+                } else {
+                    applySupportStateToAllButtons(effectiveTargetKey, prevSupported, postAuthorId);
+                    setLocalState(prevSupported);
+                    if (json?.error?.code === 'FORBIDDEN' && json?.error?.message) {
+                        alert(json.error.message);
+                    }
+                }
+            } catch {
+                applySupportStateToAllButtons(effectiveTargetKey, prevSupported, postAuthorId);
+                setLocalState(prevSupported);
             }
         }
 
@@ -3972,7 +4084,7 @@
 
         window.handlePostContactAction = async function (kind, btnEl) {
             if (typeof requireRegistrationForPostAction === 'function' && !requireRegistrationForPostAction()) return;
-            const card = btnEl?.closest('.post-comment, .social-post-card');
+            const card = btnEl?.closest('.repost-origin-block, .post-comment, .social-post-card');
             if (!card) return;
             let phone = String(card.dataset.authorPhone || '').trim();
             let email = String(card.dataset.authorEmail || '').trim();
@@ -7067,7 +7179,7 @@
         }
 
         function filterVacancyItems() {
-            const query = document.getElementById('vacancy-search-input').value.toLowerCase().trim();
+            const query = (document.getElementById('vacancy-search-input')?.value || '').toLowerCase().trim();
             document.querySelectorAll('#all-vacancies-list .item-card').forEach(card => {
                 const title = card.getAttribute('data-title');
                 card.style.display = (!query || (title && title.includes(query))) ? 'flex' : 'none';
@@ -9536,9 +9648,22 @@
         const userFeed = document.getElementById('userFeedSection');
         if (userFeed) {
             const isBusinessAccount = profile.account_type === 'business';
+            const infoNameEl = document.getElementById('display-prof-name');
+            if (isBusinessAccount && infoNameEl && displayName) {
+                const curBizName = (infoNameEl.textContent || '').trim();
+                if (!curBizName || curBizName.toUpperCase() === 'BUSINESS NAME') {
+                    infoNameEl.textContent = displayName;
+                }
+            }
             if (!isBusinessAccount) {
                 const nameTitle = userFeed.querySelector('.profile-name-title');
                 if (nameTitle && nameTitle.firstChild) {
+                    nameTitle.firstChild.nodeValue = displayName + ' ';
+                }
+            } else {
+                const nameTitle = userFeed.querySelector('.profile-name-title');
+                const curFeedName = (nameTitle?.firstChild?.nodeValue || '').trim();
+                if (nameTitle && nameTitle.firstChild && displayName && (!curFeedName || curFeedName === 'Name' || curFeedName.toUpperCase() === 'BUSINESS NAME')) {
                     nameTitle.firstChild.nodeValue = displayName + ' ';
                 }
             }
@@ -9719,52 +9844,64 @@
         if (!host) return;
         const doc = host.ownerDocument || document;
         const statsGrid = host.querySelector('.profile-stats-grid');
+        const avatarWrap = host.querySelector('.profile-feed-avatar-wrap');
+        const topRow = host.querySelector('.profile-info-top-row');
+        const iconEl = triggerEl?.querySelector('i');
 
-        // Toggle closed if already open
+        // Toggle closed if already open (restore avatar & ± icon)
         const existingRow = host.querySelector('.account-switcher-dropdown-row');
         if (existingRow) {
             existingRow.remove();
+            if (avatarWrap) avatarWrap.style.display = '';
+            if (iconEl) iconEl.className = 'fa-solid fa-plus-minus';
             triggerEl?.classList.remove('active');
             return;
         }
 
         const currentType = detectAccountTypeForElement(statsGrid || host, forcedType);
         const allOptions = [
-            { type: 'personal', label: 'User', icon: 'fa-solid fa-user' },
-            { type: 'student', label: 'Student', icon: 'fa-solid fa-graduation-cap' },
-            { type: 'creator', label: 'Work', icon: 'fa-solid fa-briefcase' },
-            { type: 'business', label: 'Business', icon: 'fa-solid fa-building' },
-            { type: 'government', label: 'Govt', icon: 'fa-solid fa-landmark' }
+            { type: 'personal', label: 'USER', icon: 'fa-solid fa-user' },
+            { type: 'student', label: 'STUDENT', icon: 'fa-solid fa-graduation-cap' },
+            { type: 'creator', label: 'WORK', icon: 'fa-solid fa-briefcase' },
+            { type: 'business', label: 'BUSINESS', icon: 'fa-solid fa-building' },
+            { type: 'government', label: 'GOVT', icon: 'fa-solid fa-landmark' }
         ];
         const otherOptions = allOptions.filter(o => o.type !== currentType);
 
         const parentPrefix = doc !== document ? 'window.parent.' : '';
-        const btnStyle = 'background:rgba(0,240,255,0.06); border:1px solid rgba(0,240,255,0.35); border-radius:10px; padding:10px 4px; color:#fff; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.3px;';
-        const signOutStyle = 'background:rgba(244,63,94,0.12); border:1px solid rgba(244,63,94,0.45); border-radius:10px; padding:10px 4px; color:#fda4af; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; font-size:0.72rem; font-weight:700; text-transform:uppercase; letter-spacing:0.3px;';
+        const btnStyle = 'background:rgba(0,240,255,0.08); border:1.5px solid rgba(0,240,255,0.4); border-radius:12px; padding:12px 4px; color:#fff; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:0.68rem; font-weight:800; letter-spacing:0.03em; min-width:0;';
+        const signOutStyle = 'background:rgba(244,63,94,0.14); border:1.5px solid rgba(244,63,94,0.5); border-radius:12px; padding:12px 4px; color:#fda4af; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; font-size:0.68rem; font-weight:800; letter-spacing:0.03em; min-width:0;';
 
         const row = doc.createElement('div');
         row.className = 'account-switcher-dropdown-row';
-        row.style.cssText = `display:grid; grid-template-columns:repeat(${otherOptions.length + 1}, minmax(0, 1fr)); gap:6px; margin-top:12px; width:100%; box-sizing:border-box;`;
+        row.style.cssText = `display:grid; grid-template-columns:repeat(${otherOptions.length + 1}, minmax(0, 1fr)); gap:6px; margin:50px 0 6px; width:100%; box-sizing:border-box;`;
         row.innerHTML = `
             <button type="button" onclick="${parentPrefix}handleAccountSignOutFromRow('${currentType}', this)" style="${signOutStyle}" title="Sign Out">
-                <i class="fa-solid fa-right-from-bracket" style="font-size:1.05rem;"></i>
-                <span>Sign Out</span>
+                <i class="fa-solid fa-right-from-bracket" style="font-size:1.1rem;"></i>
+                <span>SIGN OUT</span>
             </button>
             ${otherOptions.map(opt => `
             <button type="button" onclick="${parentPrefix}handleAccountSwitchOrSignIn('${opt.type}', this)" style="${btnStyle}" title="Sign in as ${opt.label}">
-                <i class="${opt.icon}" style="font-size:1.05rem; color:#00f0ff;"></i>
+                <i class="${opt.icon}" style="font-size:1.1rem; color:#00f0ff;"></i>
                 <span>${opt.label}</span>
             </button>`).join('')}
         `;
 
-        if (statsGrid && statsGrid.parentElement) {
+        // Open IN PLACE of the profile avatar (Image 2)
+        if (avatarWrap && avatarWrap.parentElement) {
+            avatarWrap.style.display = 'none';
+            avatarWrap.parentElement.insertBefore(row, avatarWrap.nextSibling);
+        } else if (topRow) {
+            topRow.prepend(row);
+        } else if (statsGrid && statsGrid.parentElement) {
             statsGrid.parentElement.insertBefore(row, statsGrid);
         } else {
-            host.appendChild(row);
+            host.prepend(row);
         }
+
+        if (iconEl) iconEl.className = 'fa-solid fa-xmark';
         triggerEl?.classList.add('active');
     };
-
 
     window.getSignedInOwnProfile = function () {
         let cached = {};
@@ -10058,7 +10195,9 @@
         const bookmarkedClass = post.user_has_bookmarked ? ' bookmarked' : '';
         const bookmarkIcon = post.user_has_bookmarked ? 'fa-solid fa-bookmark' : 'fa-regular fa-bookmark';
 
-        card.innerHTML = `
+        const hasRepost = Boolean(post.reposted_post);
+        if (hasRepost) card.classList.add('is-repost');
+        const reposterHeaderHtml = `
             <div class="post-header">
                 <div class="post-avatar" style="overflow:hidden;"><img src="${escapeHtmlSafe(post.author?.avatar_url || '/default-avatar.png')}" alt="${escapeHtmlSafe(authorName)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" /></div>
                 <div class="post-author-info">
@@ -10068,53 +10207,68 @@
                         <button type="button" class="post-username-info-btn" data-username="${escapeHtmlSafe(handle || authorName)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
                         <span class="post-username-reveal" style="display:none;"></span>
                         <span class="post-date-label">${escapeHtmlSafe(dateLabel)}</span>
+                        ${hasRepost ? '<span class="repost-inline-badge">• Reposted</span>' : ''}
                     </div>
                 </div>
-                <button type="button" class="follow-btn${post.user_is_supporting ? ' following' : ''}" onclick="toggleFollow(this)">${post.user_is_supporting ? 'Supporting...' : '+ SUPPORT'}</button>
-            </div>
-            ${isProductDbPost
-                ? buildProductFeedCardHtml(parseProductPostDetails(post.content, authorName, post), buildDbMediaHtml(post), Number(productCartState[`feed-prod-${post.id}`]?.quantity || 0), 'product')
-                : (isServiceDbPost
-                    ? buildProductFeedCardHtml(parseServicePostDetails(post.content, authorName, post), buildDbMediaHtml(post), Number(serviceCartState[`feed-svc-${post.id}`]?.quantity || 0), 'service')
-                    : `${post.content ? `<div class="post-text">${sanitizeRichPostHtml(post.content)}</div>` : ''}
-            ${buildDbMediaHtml(post)}`)
-            }
-            ${post.reposted_post ? (() => {
-                const rp = post.reposted_post;
-                const rpAuthor = rp.author?.display_name || rp.author?.username || 'User';
-                const rpAuthorId = String(rp.author?.id || rp.author_id || '');
-                const rpInitial = String(rpAuthor).replace(/^(?:♾️|♾|∞|@)+/u, '').trim().charAt(0).toUpperCase() || 'U';
-                const rpDateLabel = rp.created_at ? formatPostDateOnly(rp.created_at) : '';
-                const rpAvatarTag = resolvePostAvatarTag(rp.author);
-                const rpHandle = rp.author?.username || rpAuthor;
-                const rpSupporting = Boolean(rp.user_is_supporting);
-                return `<div class="repost-origin-block">
-                    <div class="repost-connector-row">
-                        <svg class="repost-connector-arrow" viewBox="0 0 24 60" fill="none" aria-hidden="true">
-                            <path d="M 3 0 L 3 44 Q 3 48 7 48 L 21 48" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                            <path d="M 17 44 L 22 48 L 17 52" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                        <span class="repost-label">Reposted</span>
-                    </div>
-                    <div class="post-header repost-origin-header"${rpAuthorId ? ` data-author-id="${escapeHtmlSafe(rpAuthorId)}"` : ''}>
-                        <div class="post-avatar" style="overflow:hidden;"><img src="${escapeHtmlSafe(rp.author?.avatar_url || '/default-avatar.png')}" alt="${escapeHtmlSafe(rpAuthor)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" /></div>
-                        <div class="post-author-info">
-                            <h4>${escapeHtmlSafe(rpAuthor)}</h4>
-                            <div class="post-meta-line">
-                                <span class="post-avatar-handle">${escapeHtmlSafe(rpAvatarTag)}</span>
-                                <button type="button" class="post-username-info-btn" data-username="${escapeHtmlSafe(rpHandle)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
-                                <span class="post-username-reveal" style="display:none;"></span>
-                                <span class="post-date-label">${escapeHtmlSafe(rpDateLabel)}</span>
-                            </div>
+                <button type="button" class="follow-btn${post.user_is_supporting ? ' following' : ''}" data-author="${escapeHtmlSafe(authorName)}"${(post.author?.id || post.author_id || post.user_id) ? ` data-author-id="${escapeHtmlSafe(String(post.author?.id || post.author_id || post.user_id))}"` : ''} onclick="toggleFollow(this)">${post.user_is_supporting ? 'Supporting...' : '+ SUPPORT'}</button>
+            </div>`;
+        const mainBodyHtml = isProductDbPost
+            ? buildProductFeedCardHtml(parseProductPostDetails(post.content, authorName, post), buildDbMediaHtml(post), Number(productCartState[`feed-prod-${post.id}`]?.quantity || 0), 'product')
+            : (isServiceDbPost
+                ? buildProductFeedCardHtml(parseServicePostDetails(post.content, authorName, post), buildDbMediaHtml(post), Number(serviceCartState[`feed-svc-${post.id}`]?.quantity || 0), 'service')
+                : `${post.content ? `<div class="post-text">${sanitizeRichPostHtml(post.content)}</div>` : ''}${buildDbMediaHtml(post)}`);
+        const repostInnerHtml = hasRepost ? (() => {
+            const rp = post.reposted_post;
+            const rpAuthor = rp.author?.display_name || rp.author?.username || 'User';
+            const rpAuthorId = String(rp.author?.id || rp.author_id || '');
+            const rpDateLabel = rp.created_at ? formatPostDateOnly(rp.created_at) : '';
+            const rpAvatarTag = resolvePostAvatarTag(rp.author);
+            const rpHandle = rp.author?.username || rpAuthor;
+            const rpSupporting = Boolean(rp.user_is_supporting);
+            const rpPhone = String(rp.author?.contact_phone || '').trim();
+            const rpEmail = String(rp.author?.contact_email || '').trim();
+            const rpLocation = String(rp.author?.contact_location || '').trim();
+            const rpUsernameNorm = String(rp.author?.username || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim().toLowerCase();
+            return `<div class="repost-origin-block"${rp.id ? ` data-post-id="${escapeHtmlSafe(String(rp.id))}"` : ''}${rpAuthorId ? ` data-author-id="${escapeHtmlSafe(rpAuthorId)}"` : ''}${rpUsernameNorm ? ` data-author-username="${escapeHtmlSafe(rpUsernameNorm)}"` : ''} data-author-display-name="${escapeHtmlSafe(rpAuthor.toLowerCase())}"${rpPhone ? ` data-author-phone="${escapeHtmlSafe(rpPhone)}"` : ''}${rpEmail ? ` data-author-email="${escapeHtmlSafe(rpEmail)}"` : ''}${rpLocation ? ` data-author-location="${escapeHtmlSafe(rpLocation)}"` : ''}>
+                <div class="post-header repost-origin-header"${rpAuthorId ? ` data-author-id="${escapeHtmlSafe(rpAuthorId)}"` : ''}>
+                    <div class="post-avatar" style="overflow:hidden;"><img src="${escapeHtmlSafe(rp.author?.avatar_url || '/default-avatar.png')}" alt="${escapeHtmlSafe(rpAuthor)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" /></div>
+                    <div class="post-author-info">
+                        <h4>${escapeHtmlSafe(rpAuthor)}</h4>
+                        <div class="post-meta-line">
+                            <span class="post-avatar-handle">${escapeHtmlSafe(rpAvatarTag)}</span>
+                            <button type="button" class="post-username-info-btn" data-username="${escapeHtmlSafe(rpHandle)}" onclick="togglePostUsernameInfo(this, event)" title="View username" aria-label="View username"><i class="fa-solid fa-circle-info"></i></button>
+                            <span class="post-username-reveal" style="display:none;"></span>
+                            <span class="post-date-label">${escapeHtmlSafe(rpDateLabel)}</span>
                         </div>
-                        <button type="button" class="follow-btn${rpSupporting ? ' following' : ''}" data-author="${escapeHtmlSafe(rpAuthor)}"${rpAuthorId ? ` data-author-id="${escapeHtmlSafe(rpAuthorId)}"` : ''} onclick="toggleFollow(this)">${rpSupporting ? 'Supporting...' : '+ SUPPORT'}</button>
                     </div>
-                    <div class="repost-origin-content">
-                        ${rp.content ? `<div class="post-text">${sanitizeRichPostHtml(rp.content)}</div>` : ''}
-                        ${buildDbMediaHtml(rp)}
+                    <button type="button" class="follow-btn${rpSupporting ? ' following' : ''}" data-author="${escapeHtmlSafe(rpAuthor)}"${rpAuthorId ? ` data-author-id="${escapeHtmlSafe(rpAuthorId)}"` : ''} onclick="toggleFollow(this)">${rpSupporting ? 'Supporting...' : '+ SUPPORT'}</button>
+                </div>
+                <div class="repost-origin-content">
+                    ${rp.content ? `<div class="post-text">${sanitizeRichPostHtml(rp.content)}</div>` : ''}
+                    ${buildDbMediaHtml(rp)}
+                </div>
+                <div class="post-actions repost-origin-actions">
+                    <div class="action-group-left">
+                        <button class="action-btn${rp.user_has_liked ? ' liked' : ''}" onclick="toggleLike(this)"><i class="${rp.user_has_liked ? 'fa-solid' : 'fa-regular'} fa-heart"></i><span class="action-count">${Number(rp.like_count || 0)}</span></button>
+                        <button class="action-btn" onclick="openPostComments(this.closest('.repost-origin-block'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">${formatCommentCount(Number(rp.comment_count || 0))}</span></button>
+                        <button class="action-btn${rp.user_has_reposted ? ' reposted' : ''}" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">${Number(rp.repost_count || 0)}</span></button>
                     </div>
-                </div>`;
-            })() : ''}
+                    <div class="action-group-right">
+                        <button class="action-btn" onclick="handlePostContactAction('phone', this)" title="Phone"><i class="fa-solid fa-phone"></i></button>
+                        <button class="action-btn" onclick="handlePostContactAction('email', this)" title="Mail"><i class="fa-solid fa-envelope"></i></button>
+                        <button class="action-btn" onclick="handlePostContactAction('location', this)" title="Location"><i class="fa-solid fa-location-dot"></i></button>
+                        <button class="action-btn" onclick="handlePostContactAction('whatsapp', this)" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
+                        <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
+                        <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
+                    </div>
+                </div>
+            </div>`;
+        })() : '';
+
+        card.innerHTML = hasRepost
+            ? `<div class="repost-outer-frame">${reposterHeaderHtml}${mainBodyHtml}${repostInnerHtml}</div>`
+            : `${reposterHeaderHtml}${mainBodyHtml}`;
+        card.innerHTML += `
             <div class="post-actions">
                 <div class="action-group-left">
                     <button class="action-btn${likedClass}" onclick="toggleLike(this)"><i class="${heartIcon}"></i><span class="action-count">${Number(post.like_count || 0)}</span></button>
@@ -10870,54 +11024,6 @@
         }).join('');
     }
 
-    function readReviewsFromDom() {
-        const container = document.getElementById('reviews-display');
-        if (!container) return [];
-        return Array.from(container.querySelectorAll('.business-review-item')).map(item => ({
-            reviewer: item.querySelector('.business-reviewer-name')?.textContent.trim() || 'Reviewer',
-            date: item.querySelector('.business-review-date')?.textContent.trim() || 'Recently',
-            stars: item.querySelectorAll('.business-rating-stars i.fa-star').length || 5,
-            comment: item.querySelector('.business-review-comment')?.textContent.trim() || ''
-        }));
-    }
-
-    function renderStarsHtml(count) {
-        const n = Math.max(1, Math.min(5, Math.round(Number(count) || 5)));
-        return Array.from({ length: n }, () => '<i class="fa-solid fa-star"></i>').join('');
-    }
-
-    function renderReviews(ratingScore, reviewCountText, reviews) {
-        const ratingEl = document.getElementById('display-rating');
-        const starsEl = document.getElementById('display-rating-stars');
-        const countEl = document.getElementById('display-review-count');
-        const listEl = document.getElementById('reviews-display');
-
-        if (ratingEl && ratingScore) {
-            const clean = String(ratingScore).includes('/') ? ratingScore : `${ratingScore} / 5`;
-            ratingEl.textContent = clean;
-            const numeric = parseFloat(String(ratingScore));
-            if (starsEl && !Number.isNaN(numeric)) starsEl.innerHTML = renderStarsHtml(numeric);
-        }
-        if (countEl && reviewCountText !== undefined && reviewCountText !== null) {
-            const textStr = String(reviewCountText).trim();
-            countEl.textContent = /^\d+$/.test(textStr) ? `Based on ${textStr} verified reviews` : textStr;
-        }
-        if (listEl && Array.isArray(reviews)) {
-            listEl.innerHTML = reviews.map(r => `
-                <div class="business-review-item">
-                    <div class="business-reviewer-header">
-                        <span class="business-reviewer-name">${esc(r.reviewer || 'Reviewer')}</span>
-                        <span class="business-review-date">${esc(r.date || 'Recently')}</span>
-                    </div>
-                    <div class="business-rating-stars" style="font-size:.75rem;margin-bottom:4px;">
-                        ${renderStarsHtml(r.stars || 5)}
-                    </div>
-                    <p class="business-review-comment">${esc(r.comment || '')}</p>
-                </div>
-            `).join('');
-        }
-    }
-
     function readStaffFromDom() {
         const container = document.getElementById('staff-roles-container');
         if (!container) return [];
@@ -10979,17 +11085,60 @@
         el.innerHTML = `<b style="color:#fff;">Monday – Saturday:</b> ${esc(weekday || '8:00 AM – 9:00 PM')}<br><b style="color:#fff;">Sunday:</b> ${esc(sunday || '9:00 AM – 2:00 PM')}`;
     }
 
+    function getAuthBusinessIdentity() {
+        let prof = null;
+        try {
+            if (typeof activeAuthUser !== 'undefined' && activeAuthUser?.profile) {
+                prof = activeAuthUser.profile;
+            } else {
+                const parsed = JSON.parse(localStorage.getItem('userData') || 'null');
+                prof = parsed?.profile || null;
+            }
+        } catch {}
+        if (!prof || (prof.account_type && prof.account_type !== 'business')) {
+            return { name: '', handle: '' };
+        }
+        const name = String(prof.display_name || '').trim();
+        const rawUser = String(prof.username || '').trim();
+        const handle = rawUser
+            ? (typeof formatHandle === 'function' ? formatHandle(rawUser) : (rawUser.startsWith('∞') ? rawUser : '∞' + rawUser.replace(/^@+/, '')))
+            : '';
+        return { name, handle };
+    }
+
     window.syncBusinessFeedHeader = function () {
+        const authBiz = getAuthBusinessIdentity();
+        const infoNameEl = document.getElementById('display-prof-name');
+        const domBizName = (infoNameEl?.textContent || '').trim();
+        const resolvedName = (domBizName && domBizName.toUpperCase() !== 'BUSINESS NAME')
+            ? domBizName
+            : (authBiz.name || domBizName || 'BUSINESS NAME');
+        if (infoNameEl && authBiz.name && (!domBizName || domBizName.toUpperCase() === 'BUSINESS NAME')) {
+            infoNameEl.textContent = authBiz.name;
+        }
+        const infoHandleEl = document.getElementById('display-prof-username');
+        const domBizHandle = (infoHandleEl?.textContent || '').trim();
+        if (infoHandleEl && authBiz.handle && (!domBizHandle || domBizHandle === '∞username' || domBizHandle === 'username')) {
+            infoHandleEl.textContent = authBiz.handle;
+        }
+
         const userFeedSection = document.getElementById('userFeedSection');
         if (!userFeedSection) return;
 
-        const businessName = (document.getElementById('display-prof-name')?.textContent || '').trim() || 'BUSINESS NAME';
+        const businessName = resolvedName;
         const aboutRaw = (document.getElementById('display-prof-about')?.textContent || '').trim();
         const aboutText = aboutRaw === 'Write here about your business' ? '' : aboutRaw;
 
         const nameTitle = userFeedSection.querySelector('.profile-name-title');
         if (nameTitle && nameTitle.firstChild) {
             nameTitle.firstChild.nodeValue = businessName + ' ';
+        }
+        const feedHandleEl = userFeedSection.querySelector('.profile-handle');
+        if (feedHandleEl && authBiz.handle) {
+            const curFeedHandle = (feedHandleEl.textContent || '').trim();
+            if (!curFeedHandle || curFeedHandle === '∞username' || curFeedHandle === 'username') {
+                feedHandleEl.textContent = authBiz.handle;
+            }
         }
 
         const aboutTag = userFeedSection.querySelector('.profile-about-tag');
@@ -11035,9 +11184,23 @@
                     : data.banner_url;
             }
         }
-        if (data.business_name) {
+        const authBizDom = getAuthBusinessIdentity();
+        const resolvedDomName = (data.business_name && String(data.business_name).trim().toUpperCase() !== 'BUSINESS NAME')
+            ? String(data.business_name).trim()
+            : authBizDom.name;
+        if (resolvedDomName) {
             const el = document.getElementById('display-prof-name');
-            if (el) el.textContent = data.business_name;
+            if (el) el.textContent = resolvedDomName;
+        }
+        const rawBizUsername = data.username ? String(data.username).trim() : '';
+        const resolvedDomHandle = rawBizUsername
+            ? (typeof formatHandle === 'function' ? formatHandle(rawBizUsername) : (rawBizUsername.startsWith('∞') ? rawBizUsername : '∞' + rawBizUsername.replace(/^@+/, '')))
+            : authBizDom.handle;
+        if (resolvedDomHandle) {
+            const uEl = document.getElementById('display-prof-username');
+            if (uEl) uEl.textContent = resolvedDomHandle;
+            const feedUEl = document.querySelector('#userFeedSection .profile-handle');
+            if (feedUEl) feedUEl.textContent = resolvedDomHandle;
         }
         if (data.tagline) {
             const el = document.getElementById('display-prof-tagline');
@@ -11086,9 +11249,6 @@
         }
         if (Array.isArray(data.social_links) && data.social_links.length > 0) {
             renderSocial(data.social_links);
-        }
-        if (data.rating_score || data.review_count_text || (Array.isArray(data.reviews) && data.reviews.length > 0)) {
-            renderReviews(data.rating_score, data.review_count_text, Array.isArray(data.reviews) && data.reviews.length > 0 ? data.reviews : null);
         }
         if (Array.isArray(data.staff_roles) && data.staff_roles.length > 0) {
             renderStaff(data.staff_roles);
@@ -11145,8 +11305,12 @@
                 if (ownerEl) ownerEl.textContent = 'No owner details added yet.';
                 const avatarBizEl = document.getElementById('display-prof-avatar');
                 if (avatarBizEl) avatarBizEl.textContent = 'Write your industries (e.g. real estate, legal, teaching, healthcare)';
-                if (nameEl) nameEl.textContent = 'BUSINESS NAME';
+                const authBizFallback = getAuthBusinessIdentity();
+                if (nameEl) nameEl.textContent = authBizFallback.name || 'BUSINESS NAME';
+                const uElFallback = document.getElementById('display-prof-username');
+                if (uElFallback && authBizFallback.handle) uElFallback.textContent = authBizFallback.handle;
                 if (tagEl) tagEl.textContent = '"BUSINESS TAGLINE"';
+                if (typeof window.syncBusinessFeedHeader === 'function') window.syncBusinessFeedHeader();
             }
         } catch (err) {
             console.warn('Could not load business profile:', err);
@@ -11184,24 +11348,6 @@
         row.innerHTML = `
             <input type="text" class="delivery-name" value="${esc(place)}" placeholder="Enter delivery area..." style="${inputStyle()} flex:1;">
             <button type="button" onclick="this.closest('.biz-delivery-edit-row').remove()" style="${trashBtnStyle()}" title="Remove area"><i class="fa-solid fa-trash"></i></button>
-        `;
-        list.appendChild(row);
-    };
-
-    window.addBusinessReviewEditRow = function (reviewer = '', date = '', stars = 5, comment = '') {
-        const list = document.getElementById('bizReviewsRowsList');
-        if (!list) return;
-        const row = document.createElement('div');
-        row.className = 'biz-review-edit-row';
-        row.style.cssText = 'background:#13141a; border:1px solid #2b2d38; border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px;';
-        row.innerHTML = `
-            <div style="display:flex; gap:8px;">
-                <input type="text" class="rev-name" value="${esc(reviewer)}" placeholder="Reviewer name" style="${inputStyle()} flex:1.6;">
-                <input type="number" class="rev-stars" min="1" max="5" value="${esc(stars)}" style="${inputStyle()} width:68px; flex:none;">
-            </div>
-            <input type="text" class="rev-date" value="${esc(date)}" placeholder="Date (e.g. 2 days ago)" style="${inputStyle()}">
-            <textarea class="rev-comment" rows="2" placeholder="Review comment..." style="${inputStyle()} resize:vertical;">${esc(comment)}</textarea>
-            <button type="button" onclick="this.closest('.biz-review-edit-row').remove()" style="width:100%; padding:8px 12px; border-radius:8px; border:1px solid #5c242c; background:#2c181d; color:#f87171; font-weight:700; font-size:0.84rem; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;"><i class="fa-solid fa-trash"></i> Remove Review</button>
         `;
         list.appendChild(row);
     };
@@ -11372,30 +11518,6 @@
                     `).join('')}
                 </div>
             `;
-        } else if (section === 'reviews') {
-            titleEl.textContent = 'Edit Reviews & Ratings';
-            const ratingRaw = document.getElementById('display-rating')?.textContent.trim() || '4.8 / 5';
-            const ratingNum = ratingRaw.split('/')[0].trim();
-            const countRaw = document.getElementById('display-review-count')?.textContent.trim() || '124';
-            const countMatch = countRaw.match(/\d+/);
-            const countNum = countMatch ? countMatch[0] : '0';
-            const reviews = readReviewsFromDom();
-            bodyEl.innerHTML = `
-                <div>
-                    <label style="${labelStyle()}">Overall Rating</label>
-                    <input type="text" id="bizEditRatingScore" value="${esc(ratingNum)}" placeholder="4.8" style="${inputStyle()}">
-                </div>
-                <div>
-                    <label style="${labelStyle()}">Number of Verified Reviews</label>
-                    <input type="number" min="0" id="bizEditReviewCount" value="${esc(countNum)}" placeholder="0" style="${inputStyle()}">
-                </div>
-                <div>
-                    <label style="${labelStyle()}">Customer Reviews</label>
-                    <div id="bizReviewsRowsList" style="display:flex; flex-direction:column; gap:10px;"></div>
-                </div>
-                <button type="button" onclick="addBusinessReviewEditRow()" style="${dashedAddBtnStyle()}">+ Add Review</button>
-            `;
-            reviews.forEach(r => window.addBusinessReviewEditRow(r.reviewer, r.date, r.stars, r.comment));
         } else if (section === 'addStaff' || section === 'editStaff') {
             const isEdit = section === 'editStaff' && activeStaffCard;
             titleEl.textContent = isEdit ? 'Edit Staff Role' : 'Add Staff Role';
@@ -11533,20 +11655,6 @@
                 });
                 renderSocial(links);
                 patch = { social_links: links };
-            } else if (activeBusinessEditSection === 'reviews') {
-                const rawScore = (document.getElementById('bizEditRatingScore')?.value || '').trim() || '4.8';
-                const ratingScore = rawScore.includes('/') ? rawScore : `${rawScore} / 5`;
-                const countNum = (document.getElementById('bizEditReviewCount')?.value || '0').trim();
-                const reviewCountText = `Based on ${countNum || 0} verified reviews`;
-                const rows = Array.from(document.querySelectorAll('#bizReviewsRowsList .biz-review-edit-row'));
-                const reviews = rows.map(r => ({
-                    reviewer: (r.querySelector('.rev-name')?.value || '').trim() || 'Reviewer',
-                    date: (r.querySelector('.rev-date')?.value || '').trim() || 'Recently',
-                    stars: Math.max(1, Math.min(5, parseInt(r.querySelector('.rev-stars')?.value || '5', 10) || 5)),
-                    comment: (r.querySelector('.rev-comment')?.value || '').trim()
-                })).filter(r => r.comment || r.reviewer);
-                renderReviews(ratingScore, reviewCountText, reviews);
-                patch = { rating_score: ratingScore, review_count_text: reviewCountText, reviews };
             } else if (activeBusinessEditSection === 'addStaff') {
                 const name = (document.getElementById('bizEditStaffName')?.value || '').trim();
                 const role = (document.getElementById('bizEditStaffRole')?.value || '').trim();
@@ -12681,6 +12789,11 @@
 
         window.toggleNetworkSupport = async function (network, btn) {
             if (!network || !network.id) return;
+            const selfUid = getActiveAccountIdentity()?.id || getCurrentViewerUserId();
+            if (selfUid && network.owner_id && String(selfUid) === String(network.owner_id)) {
+                alert('You cannot support your own account.');
+                return;
+            }
             const prevSupported = Boolean(network.is_supported);
             const optimisticSupported = !prevSupported;
             if (btn) {
@@ -12709,6 +12822,9 @@
                     if (btn) {
                         btn.classList.toggle('supported', prevSupported);
                         btn.textContent = prevSupported ? 'Supporting...' : '+ SUPPORT';
+                    }
+                    if (json?.error?.code === 'FORBIDDEN' && json?.error?.message) {
+                        alert(json.error.message);
                     }
                     return;
                 }
@@ -13955,6 +14071,7 @@
             if (apSupportBtn) {
                 const targetAuthor = (displayName || authorHandle || '').trim();
                 apSupportBtn.dataset.author = targetAuthor;
+                apSupportBtn.dataset.authorId = authorId || '';
                 if (typeof window.syncSupportButtonElement === 'function') {
                     window.syncSupportButtonElement(apSupportBtn);
                 }
@@ -14020,6 +14137,7 @@
                     supBtn.textContent = '+ SUPPORT';
                     supBtn.style.cssText = 'padding:6px 12px;border-radius:16px;font-size:0.75rem;font-weight:700;cursor:pointer;';
                     supBtn.dataset.author = displayName || authorHandle || '';
+                    supBtn.dataset.authorId = authorId || '';
                     supBtn.setAttribute('onclick', 'toggleFollow(this)');
                     supWrap.appendChild(supBtn);
                     cloneSwitcher.replaceWith(supWrap);
@@ -14077,12 +14195,10 @@
                 const rstList = infoClone.querySelector('[data-orig-id="listings-display"]');
                 const rstDeliv = infoClone.querySelector('[data-orig-id="delivery-display"]');
                 const rstSoc = infoClone.querySelector('[data-orig-id="social-display"]');
-                const rstRev = infoClone.querySelector('[data-orig-id="reviews-display"]');
                 const rstStaff = infoClone.querySelector('[data-orig-id="staff-roles-container"]');
                 if (rstList) rstList.innerHTML = '<div style="color:#888;font-size:12px;">No listings added.</div>';
                 if (rstDeliv) rstDeliv.innerHTML = '<div style="color:#888;font-size:12px;">No delivery locations added.</div>';
                 if (rstSoc) rstSoc.innerHTML = '<div style="color:#888;font-size:12px;">No social links added.</div>';
-                if (rstRev) rstRev.innerHTML = '';
                 if (rstStaff) rstStaff.innerHTML = '<div style="color:#888;font-size:12px;">No staff roles added.</div>';
 
                 if (authorId && UUID_REGEX.test(authorId)) {
@@ -14099,6 +14215,10 @@
                             const oEl = infoClone.querySelector('[data-orig-id="display-prof-owner"]');
                             const hrsEl = infoClone.querySelector('[data-orig-id="display-prof-hours"]');
                             if (nEl && prof.business_name) nEl.textContent = prof.business_name;
+                            const uCloneEl = infoClone.querySelector('[data-orig-id="display-prof-username"]');
+                            if (uCloneEl && prof.username) {
+                                uCloneEl.textContent = typeof formatHandle === 'function' ? formatHandle(prof.username) : (String(prof.username).startsWith('∞') ? String(prof.username) : '∞' + String(prof.username).replace(/^@+/, ''));
+                            }
                             if (tEl && prof.tagline) tEl.textContent = prof.tagline;
                             if (bEl && prof.banner_url) bEl.src = prof.banner_url;
                             if (aEl && prof.about_business) aEl.textContent = prof.about_business;
@@ -14134,10 +14254,7 @@
                             if (rstStaff && Array.isArray(prof.staff_roles) && prof.staff_roles.length > 0) {
                                 rstStaff.innerHTML = prof.staff_roles.map(st => '<div class="business-staff-role-card"><div class="business-staff-avatar">' + escapeHtml((String(st.name || 'S').charAt(0) || 'S').toUpperCase()) + '</div><div class="business-staff-info"><div class="business-staff-name">' + escapeHtml(st.name || '') + '</div><div class="business-staff-role-title">' + escapeHtml(st.role || '') + '</div></div><div class="business-staff-actions"><span class="business-staff-count-badge">' + escapeHtml(st.count || '1') + '</span></div></div>').join('');
                             }
-                            if (rstRev && Array.isArray(prof.reviews) && prof.reviews.length > 0) {
-                                rstRev.innerHTML = prof.reviews.map(rv => '<div style="padding:8px 0;border-bottom:1px solid #22262c;"><strong style="color:#fff;font-size:13px;">' + escapeHtml(rv.name || 'Customer') + '</strong><div style="color:#ccc;font-size:12px;margin-top:2px;">' + escapeHtml(rv.text || '') + '</div></div>').join('');
                             }
-                        }
                         const catItems = (catJson?.success && Array.isArray(catJson.data)) ? catJson.data : [];
                         if (allItemsSec) {
                             allItemsSec.innerHTML = catItems.length > 0
@@ -14895,6 +15012,12 @@
         });
         const avLabel = sp.querySelector('label.profile-feed-avatar-wrap');
         if (avLabel) avLabel.style.pointerEvents = ro ? 'none' : '';
+        const spSupBtn = document.getElementById('spSupportBtn');
+        if (spSupBtn) spSupBtn.style.setProperty('display', ro ? 'inline-flex' : 'none', 'important');
+        const spSwitcher = sp.querySelector('.account-switcher-trigger');
+        if (spSwitcher) spSwitcher.style.setProperty('display', ro ? 'none' : 'flex', 'important');
+        const spEditBtn = sp.querySelector('.sp-profile-edit-btn');
+        if (spEditBtn) spEditBtn.style.setProperty('display', ro ? 'none' : '', 'important');
     };
 
     window.closeReadOnlyStudentProfile = function () {
@@ -14941,6 +15064,17 @@
 
         window.setStudentProfileReadOnly(true);
         sp.dataset.readonlyAuthorId = authorId;
+        const spSupBtn = document.getElementById('spSupportBtn');
+        if (spSupBtn) {
+            spSupBtn.dataset.author = String(fallbackInfo?.displayName || fallbackInfo?.username || fallbackInfo?.handleLabel || 'STUDENT').trim();
+            spSupBtn.dataset.authorId = authorId;
+            if (typeof window.syncSupportButtonElement === 'function') {
+                window.syncSupportButtonElement(spSupBtn);
+            }
+            if (typeof window.syncTargetSupportsFromDatabase === 'function') {
+                void window.syncTargetSupportsFromDatabase([spSupBtn]);
+            }
+        }
         sp.style.display = 'flex';
         activeView = 'student-readonly';
 
@@ -17687,69 +17821,204 @@ window.openPostCommentsById = async function (postId) {
                 return;
             }
 
-            listEl.innerHTML = rows.map(r => {
-                const st = arStatusMeta(r.status);
-                const urgentBadge = r.urgency === 'urgent'
-                    ? '<span style="font-size:0.68rem;padding:2px 7px;border-radius:999px;background:rgba(239,68,68,0.22);color:#fca5a5;font-weight:700;">URGENT</span>'
-                    : '';
-                const metaLine = arActiveTab === 'received'
-                    ? 'From: ' + arEscape(r.sender_display_name || 'Infinity Admin') + (r.sender_username ? ' (@' + arEscape(r.sender_username) + ')' : '')
-                    : arActiveTab === 'sent'
-                    ? 'Sent to Admin • ' + arEscape(arFormatDate(r.created_at))
-                    : arEscape(arFormatDate(r.resolved_at || r.updated_at || r.created_at));
-                const adminNoteHtml = r.admin_note
-                    ? '<div style="margin-top:8px;padding:7px 9px;border-radius:7px;background:rgba(0,240,255,0.08);border-left:3px solid #00f0ff;font-size:0.8rem;color:#cbd5e1;"><strong>Note:</strong> ' + arEscape(r.admin_note) + '</div>'
-                    : '';
+            function parseReqFieldMap(descText) {
+                const map = {};
+                String(descText || '').split(/\r?\n/).forEach(line => {
+                    const m = line.match(/^(Type|Overview|Quantity|Budget|Specifications|Delivery Location|Message|Attachments):\s*(.*)$/i);
+                    if (m) map[m[1].toLowerCase()] = String(m[2] || '').trim();
+                });
+                return map;
+            }
 
+            window.__acctReqCache = window.__acctReqCache || {};
+            window.openAccountRequestDetailModal = function (reqId) {
+                const r = window.__acctReqCache[String(reqId)];
+                if (!r) return;
+                const st = arStatusMeta(r.status);
+                const fields = parseReqFieldMap(r.description);
                 const metaAtts = Array.isArray(r.metadata?.attachments) ? r.metadata.attachments : [];
-                let attachmentsHtml = '';
+                let attsHtml = '';
                 if (metaAtts.length > 0) {
-                    const attItems = metaAtts.map(att => {
+                    const items = metaAtts.map(att => {
                         const attUrl = String(att?.url || '').trim();
                         if (!attUrl) return '';
                         const attName = String(att?.name || 'Attachment').trim();
                         const attType = String(att?.type || '').toLowerCase();
                         const isImg = attType.startsWith('image/') || /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif|ico|jfif|tiff?)(\?|#|$)/i.test(attUrl) || /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif|ico|jfif|tiff?)$/i.test(attName);
                         if (isImg) {
-                            return '<a href="' + arEscape(attUrl) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;border-radius:8px;overflow:hidden;border:1px solid rgba(0,240,255,0.28);background:#0b111d;">' +
-                                '<img src="' + arEscape(attUrl) + '" alt="' + arEscape(attName) + '" style="width:72px;height:72px;object-fit:cover;display:block;" />' +
+                            return '<a href="' + arEscape(attUrl) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;border-radius:8px;overflow:hidden;border:1px solid rgba(104,20,73,0.35);background:#fff;">' +
+                                '<img src="' + arEscape(attUrl) + '" alt="' + arEscape(attName) + '" style="width:92px;height:92px;object-fit:cover;display:block;" />' +
                             '</a>';
                         }
-                        return '<a href="' + arEscape(attUrl) + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#67e8f9;font-size:0.75rem;text-decoration:none;word-break:break-all;">📎 ' + arEscape(attName) + '</a>';
+                        return '<a href="' + arEscape(attUrl) + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:8px;background:#fff;border:1px solid #d1d5db;color:#1d4ed8;font-size:0.78rem;text-decoration:none;word-break:break-all;">📎 ' + arEscape(attName) + '</a>';
                     }).filter(Boolean).join('');
-                    if (attItems) {
-                        attachmentsHtml = '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">' + attItems + '</div>';
-                    }
+                    if (items) attsHtml = '<div style="margin-top:10px;"><div style="font-size:0.75rem;font-weight:700;color:#681449;margin-bottom:6px;">Attachments</div><div style="display:flex;flex-wrap:wrap;gap:8px;">' + items + '</div></div>';
                 }
+
+                const adminNoteHtml = r.admin_note
+                    ? '<div style="margin-top:10px;padding:8px 10px;border-radius:8px;background:#fff7ed;border-left:3px solid #f59e0b;font-size:0.82rem;color:#78350f;"><strong>Admin Note:</strong> ' + arEscape(r.admin_note) + '</div>'
+                    : '';
 
                 let actionsHtml = '';
-                if (arActiveTab === 'received' && r.status === 'allotted') {
+                if (r.__tab === 'received' && r.status === 'allotted') {
                     actionsHtml =
-                        '<div style="display:flex;gap:8px;margin-top:10px;">' +
-                            '<button type="button" onclick="window.updateAccountRequestStatus(\'' + arEscape(r.id) + '\', \'completed\')" style="flex:1;padding:7px 10px;border:none;border-radius:7px;background:#059669;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">✓ Mark Completed</button>' +
-                            '<button type="button" onclick="window.updateAccountRequestStatus(\'' + arEscape(r.id) + '\', \'declined\')" style="flex:1;padding:7px 10px;border:none;border-radius:7px;background:#dc2626;color:#fff;font-size:0.78rem;font-weight:700;cursor:pointer;">✕ Decline</button>' +
+                        '<div style="display:flex;gap:8px;margin-top:14px;">' +
+                            '<button type="button" onclick="window.closeAccountRequestDetailModal();window.updateAccountRequestStatus(\'' + arEscape(r.id) + '\', \'completed\')" style="flex:1;padding:9px 12px;border:none;border-radius:8px;background:#16a34a;color:#fff;font-size:0.82rem;font-weight:700;cursor:pointer;">✓ Mark Completed</button>' +
+                            '<button type="button" onclick="window.closeAccountRequestDetailModal();window.updateAccountRequestStatus(\'' + arEscape(r.id) + '\', \'declined\')" style="flex:1;padding:9px 12px;border:none;border-radius:8px;background:#dc2626;color:#fff;font-size:0.82rem;font-weight:700;cursor:pointer;">✕ Decline</button>' +
                         '</div>';
-                } else if (arActiveTab === 'sent' && r.status === 'pending_admin') {
+                } else if (r.__tab === 'sent' && r.status === 'pending_admin') {
                     actionsHtml =
-                        '<div style="display:flex;justify-content:flex-end;margin-top:8px;">' +
-                            '<button type="button" onclick="window.updateAccountRequestStatus(\'' + arEscape(r.id) + '\', \'cancelled\')" style="padding:5px 10px;border:1px solid #475569;border-radius:6px;background:transparent;color:#cbd5e1;font-size:0.75rem;font-weight:700;cursor:pointer;">Cancel Request</button>' +
+                        '<div style="display:flex;justify-content:flex-end;margin-top:14px;">' +
+                            '<button type="button" onclick="window.closeAccountRequestDetailModal();window.updateAccountRequestStatus(\'' + arEscape(r.id) + '\', \'cancelled\')" style="padding:8px 14px;border:1px solid #dc2626;border-radius:8px;background:#fef2f2;color:#b91c1c;font-size:0.8rem;font-weight:700;cursor:pointer;">Cancel Request</button>' +
                         '</div>';
                 }
 
-                return (
-                    '<div style="background:#111827;border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:12px;">' +
-                        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-                            '<strong style="font-size:0.94rem;color:#00f0ff;">' + arEscape(r.title) + '</strong>' +
-                            '<div style="display:flex;gap:5px;align-items:center;">' +
-                                urgentBadge +
-                                '<span style="font-size:0.68rem;padding:2px 8px;border-radius:999px;background:' + st.bg + ';color:' + st.fg + ';font-weight:700;">' + st.label + '</span>' +
-                            '</div>' +
+                let modal = document.getElementById('acctReqFullMsgModal');
+                if (!modal) {
+                    modal = document.createElement('div');
+                    modal.id = 'acctReqFullMsgModal';
+                    modal.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,0.78);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+                    modal.onclick = function (e) { if (e.target === modal) window.closeAccountRequestDetailModal(); };
+                    document.body.appendChild(modal);
+                }
+
+                modal.innerHTML =
+                    '<div style="width:100%;max-width:410px;max-height:85dvh;display:flex;flex-direction:column;background:#fef3c7;border:4px solid #681449;border-radius:16px;overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,0.6);">' +
+                        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;background:#f6bfd4;border-bottom:2px solid #681449;">' +
+                            '<div style="font-weight:800;font-size:0.95rem;color:#681449;">✉️ ' + arEscape(r.title || 'Request Details') + '</div>' +
+                            '<button type="button" onclick="window.closeAccountRequestDetailModal()" style="width:30px;height:30px;border:2px solid #681449;border-radius:8px;background:#fff;color:#681449;font-size:18px;line-height:1;font-weight:700;cursor:pointer;">×</button>' +
                         '</div>' +
-                        '<div style="font-size:0.75rem;color:#94a3b8;margin-top:4px;">' + metaLine + '</div>' +
-                        (r.description ? '<p style="margin:8px 0 0;font-size:0.84rem;color:#e2e8f0;white-space:pre-wrap;line-height:1.45;">' + arEscape(r.description).replace(/^(Type|Overview|Quantity|Budget|Specifications|Delivery Location|Message|Attachments):/gm, '<span style="color:#00f0ff;font-weight:700;">$1:</span>') + '</p>' : '') +
-                        attachmentsHtml +
-                        adminNoteHtml +
-                        actionsHtml +
+                        '<div style="padding:14px;overflow-y:auto;-webkit-overflow-scrolling:touch;color:#1f2937;font-size:0.84rem;line-height:1.45;">' +
+                            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap;">' +
+                                '<span style="font-weight:700;color:#1d4ed8;">ID: ' + arEscape(String(r.id || '').slice(0, 8).toUpperCase()) + '</span>' +
+                                '<span style="font-size:0.72rem;font-weight:700;padding:3px 9px;border-radius:999px;background:#dcfce7;color:#166534;border:1.5px solid #22c55e;">Status: ' + arEscape(st.label) + '</span>' +
+                            '</div>' +
+                            (r.description ? '<div style="white-space:pre-wrap;background:#fffbeb;border:1px solid #f59e0b;border-radius:10px;padding:10px;color:#1f2937;">' + arEscape(r.description) + '</div>' : '<div style="color:#4b5563;">' + arEscape(fields.overview || r.title || '') + '</div>') +
+                            attsHtml +
+                            adminNoteHtml +
+                            actionsHtml +
+                        '</div>' +
+                    '</div>';
+                modal.style.display = 'flex';
+            };
+            window.closeAccountRequestDetailModal = function () {
+                const modal = document.getElementById('acctReqFullMsgModal');
+                if (modal) modal.style.display = 'none';
+            };
+
+            listEl.innerHTML = rows.map((r, idx) => {
+                const st = arStatusMeta(r.status);
+                const fields = parseReqFieldMap(r.description);
+                const reqKey = String(r.id || ('req-' + idx));
+                window.__acctReqCache[reqKey] = Object.assign({}, r, { __tab: arActiveTab });
+
+                const rawType = String(fields.type || r.metadata?.request_type || r.metadata?.type || 'product').trim().toLowerCase();
+                const isProduct = rawType !== 'service';
+                const isCompleted = String(r.status || '').toLowerCase() === 'completed';
+                const shortId = 'REQ-' + String(r.id || idx).replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toUpperCase();
+
+                const activeIdentity = typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity() : null;
+                const personName = arActiveTab === 'received'
+                    ? (r.sender_display_name || 'Infinity Admin')
+                    : (activeIdentity?.display_name || r.sender_display_name || 'You');
+                const personUsername = arActiveTab === 'received'
+                    ? (r.sender_username || 'admin')
+                    : (activeIdentity?.username || r.sender_username || 'member');
+                const usernameLabel = String(personUsername || '').startsWith('∞')
+                    ? String(personUsername)
+                    : '∞ ' + String(personUsername || '').replace(/^(?:♾️|♾|∞|@)+/u, '').toUpperCase();
+
+                const subject = fields.overview || r.title || 'Request';
+                const quantity = fields.quantity || r.metadata?.quantity || '1';
+                const amount = fields.budget || r.metadata?.budget || '—';
+                const address = fields['delivery location'] || r.metadata?.delivery_location || r.metadata?.location || '—';
+                const dateRaw = arActiveTab === 'past' ? (r.resolved_at || r.updated_at || r.created_at) : r.created_at;
+                const dateStr = dateRaw
+                    ? new Date(dateRaw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                    : '';
+
+                const pClip = 'reqPaperClip-' + idx;
+                const fClip = 'reqFrontFlapClip-' + idx;
+                const lClip = 'reqLeftFlapClip-' + idx;
+                const rClip = 'reqRightFlapClip-' + idx;
+                const tickSvg = '<span class="product-tick" aria-hidden="true"><svg viewBox="0 0 16 16"><polyline points="3.5 8.5 6.5 11.5 12.5 4.5" /></svg></span>';
+
+                return (
+                    '<div class="mobile-viewport">' +
+                        '<div class="envelope-wrapper">' +
+                            '<svg class="envelope-svg" viewBox="91 65 350 362" xmlns="http://www.w3.org/2000/svg">' +
+                                '<defs>' +
+                                    '<clipPath id="' + pClip + '"><polygon points="135,95 397,95 397,270 266,356 135,270" /></clipPath>' +
+                                    '<clipPath id="' + fClip + '"><path d="M 98,408 L 235,332 Q 266,380 297,332 L 434,408 Q 426,423 405,423 L 127,423 Q 106,423 98,408 Z" /></clipPath>' +
+                                    '<clipPath id="' + lClip + '"><path d="M 94,250 Q 94,238 103,246 L 235,332 L 98,408 Q 94,398 94,385 Z" /></clipPath>' +
+                                    '<clipPath id="' + rClip + '"><path d="M 438,250 Q 438,238 429,246 L 297,332 L 434,408 Q 438,398 438,385 Z" /></clipPath>' +
+                                '</defs>' +
+                                '<path d="M 95,248 L 245,78 Q 266,58 287,78 L 437,248 Z" fill="#F6BFD4" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />' +
+                                '<polygon points="95,248 266,185 437,248 437,410 95,410" fill="#681449" />' +
+                                '<g clip-path="url(#' + pClip + ')">' +
+                                    '<polygon points="135,95 397,95 397,270 266,356 135,270" fill="#F2F3F5" />' +
+                                    '<path d="M 135,95 L 220,95 C 185,150 185,220 225,265 L 397,265 L 266,356 L 135,270 Z" fill="#E4E6EA" />' +
+                                '</g>' +
+                                '<polygon points="135,95 397,95 397,270 266,356 135,270" fill="none" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />' +
+                                '<line x1="173" y1="274" x2="253" y2="274" stroke="#681449" stroke-width="4.5" stroke-linecap="round" />' +
+                                '<g clip-path="url(#' + lClip + ')">' +
+                                    '<rect x="90" y="235" width="150" height="180" fill="#F6BFD4" />' +
+                                    '<path d="M 94,255 C 125,275 110,335 145,355 C 175,372 150,395 120,408 L 94,408 Z" fill="#ECA3BF" opacity="0.65" />' +
+                                '</g>' +
+                                '<path d="M 94,250 Q 94,238 103,246 L 235,332 L 98,408 Q 94,398 94,385 Z" fill="none" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />' +
+                                '<g clip-path="url(#' + rClip + ')">' +
+                                    '<rect x="290" y="235" width="150" height="180" fill="#F6BFD4" />' +
+                                    '<path d="M 438,255 C 405,275 420,335 385,355 C 355,372 380,395 410,408 L 438,408 Z" fill="#ECA3BF" opacity="0.65" />' +
+                                '</g>' +
+                                '<path d="M 438,250 Q 438,238 429,246 L 297,332 L 434,408 Q 438,398 438,385 Z" fill="none" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />' +
+                                '<g clip-path="url(#' + fClip + ')">' +
+                                    '<rect x="95" y="330" width="345" height="95" fill="#F6BFD4" />' +
+                                    '<path d="M 105,405 C 145,385 170,398 205,375 C 240,352 250,395 285,382 C 320,370 345,405 395,385 L 434,408 L 420,425 L 105,425 Z" fill="#ECA3BF" opacity="0.7" />' +
+                                '</g>' +
+                                '<path d="M 98,408 L 235,332 Q 266,380 297,332 L 434,408 Q 426,423 405,423 L 127,423 Q 106,423 98,408 Z" fill="none" stroke="#681449" stroke-width="5.5" stroke-linejoin="round" />' +
+                            '</svg>' +
+                            '<div class="order-card-overlay">' +
+                                '<div class="order-header">' +
+                                    '<div class="order-id">' +
+                                        '<svg viewBox="0 0 16 16" fill="#1d4ed8"><path d="M2 2h12v12H2V2zm2 2v3h8V4H4zm0 5v3h8V9H4z"/></svg>' +
+                                        arEscape(shortId) +
+                                    '</div>' +
+                                    '<div class="status-badge' + (isCompleted ? '' : ' status-badge-waiting') + '">' +
+                                        '<span class="status-icon">' + (isCompleted ? '✓' : '⏳') + '</span>' +
+                                        'Status: ' + arEscape(st.label) +
+                                    '</div>' +
+                                '</div>' +
+                                '<div class="blur-divider" aria-hidden="true"></div>' +
+                                '<div class="order-details">' +
+                                    '<div class="detail-row"><span class="detail-label">Customer Name:</span><span class="detail-value">' + arEscape(personName) + '</span></div>' +
+                                    '<div class="detail-row"><span class="detail-label">Username:</span><span class="detail-value">' + arEscape(usernameLabel) + '</span></div>' +
+                                    '<div class="detail-row"><span class="detail-label">Subject:</span><span class="detail-value">' + arEscape(subject) + '</span></div>' +
+                                    '<div class="detail-row"><span class="detail-label">Quantity:</span><span class="detail-value">' + arEscape(quantity) + '</span></div>' +
+                                    '<div class="detail-row"><span class="detail-label">Amount:</span><span class="detail-value">' + arEscape(amount) + '</span></div>' +
+                                    '<div class="detail-row"><span class="detail-label">Delivery Address:</span><span class="detail-value">' + arEscape(address) + '</span></div>' +
+                                    '<div class="detail-row"><span class="detail-label">Date:</span><span class="detail-value">' + arEscape(dateStr) + '</span></div>' +
+                                '</div>' +
+                                '<div class="action-buttons">' +
+                                    '<button class="btn ' + (isProduct ? 'btn-product' : 'btn-product-inactive') + '" type="button">' +
+                                        '<svg class="cart-icon" viewBox="0 0 24 24"><path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1.003 1.003 0 0 0 20 4H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/></svg>' +
+                                        'Product' +
+                                        (isProduct ? tickSvg : '') +
+                                    '</button>' +
+                                    '<button class="btn ' + (!isProduct ? 'btn-service-active' : 'btn-service') + '" type="button">' +
+                                        '<span>SERVICE</span>' +
+                                        (!isProduct ? tickSvg : '') +
+                                    '</button>' +
+                                '</div>' +
+                            '</div>' +
+                            '<button type="button" class="view-full-message-btn" onclick="window.openAccountRequestDetailModal(\'' + arEscape(reqKey) + '\')" aria-label="View Full Message">' +
+                                '<span>View Full Message</span>' +
+                                '<svg viewBox="0 0 64 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+                                    '<path d="M4 20C12 7 22 3 32 3C43 3 53 10 60 20C52 33 42 37 32 37C21 37 11 30 4 20Z" stroke="#ff9100" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+                                    '<circle cx="32" cy="20" r="8.5" stroke="#ff9100" stroke-width="4.8"/>' +
+                                    '<circle cx="32" cy="20" r="3.4" fill="#ff9100"/>' +
+                                '</svg>' +
+                            '</button>' +
+                        '</div>' +
                     '</div>'
                 );
             }).join('');
@@ -17921,5 +18190,630 @@ window.openPostCommentsById = async function (postId) {
         } catch {
             alert('Network error updating request.');
         }
+    };
+})();
+
+// === ACCOUNT REVIEWS PAGE (OPENED FROM YELLOW STAR ICON) ===
+(function () {
+    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const RESERVED_PATHS = new Set(['', 'login', 'signup', 'register', 'auth', 'admin', 'company', 'api', 'settings', 'search', 'explore', 'notifications', 'messages']);
+    let activeReviewsScope = 'account';
+    let activeReviewsTarget = { userId: '', username: '', name: '', avatarUrl: '' };
+    let activeReviewsIsOwn = false;
+    let activeReviewsTargetAccountType = '';
+    let pendingReviewMediaUrl = '';
+    let pendingReviewMediaFile = null;
+
+    function escRev(s) {
+        return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatRevDate(iso) {
+        if (!iso) return '';
+        try {
+            return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+        } catch {
+            return '';
+        }
+    }
+
+    function stripRevHandle(raw) {
+        return String(raw || '').trim().replace(/^[∞@\s]+/, '');
+    }
+
+    function formatRevHandle(raw) {
+        const s = stripRevHandle(raw);
+        if (!s) return '@Avatar';
+        return '∞' + s;
+    }
+
+    function cleanRevName(displayName, username, fallback) {
+        const dn = String(displayName || '').trim();
+        const un = stripRevHandle(username);
+        if (dn && !EMAIL_RE.test(dn)) return dn;
+        if (un && !EMAIL_RE.test(un)) return un;
+        if (dn && EMAIL_RE.test(dn)) return dn.split('@')[0] || (fallback || 'User');
+        return fallback || 'User';
+    }
+
+    function getSignedInProfile() {
+        try {
+            if (typeof activeAuthUser !== 'undefined' && activeAuthUser?.profile) {
+                return activeAuthUser.profile;
+            }
+            const parsed = JSON.parse(localStorage.getItem('userData') || 'null');
+            return parsed?.profile || null;
+        } catch {
+            return null;
+        }
+    }
+
+    function getAllOwnedUserIds() {
+        const ids = new Set();
+        const me = getSignedInProfile();
+        if (me?.id) ids.add(String(me.id));
+        try {
+            const sessions = JSON.parse(localStorage.getItem('infinityAccountSessions') || '{}') || {};
+            Object.values(sessions).forEach(v => {
+                if (v?.profile?.id) ids.add(String(v.profile.id));
+            });
+        } catch {}
+        return ids;
+    }
+
+    function computeIsOwnTarget(target, serverIsOwn) {
+        if (serverIsOwn === true) return true;
+        const me = getSignedInProfile();
+        const tId = String(target?.userId || '').trim();
+        const meId = String(me?.id || '').trim();
+        if (tId && meId && tId === meId) return true;
+        const tUser = stripRevHandle(target?.username).toLowerCase();
+        const meUser = stripRevHandle(me?.username).toLowerCase();
+        if (tUser && meUser && tUser === meUser) return true;
+        return false;
+    }
+
+    function updateWriteReviewFabVisibility() {
+        const fab = document.getElementById('writeReviewFab') || document.querySelector('.write-review-fab');
+        if (!fab) return;
+        fab.style.display = (activeReviewsScope !== 'website' && activeReviewsIsOwn) ? 'none' : 'inline-flex';
+    }
+
+    function isBusinessReviewsContext() {
+        const t = String(activeReviewsTargetAccountType || '').toLowerCase();
+        if (t) return t === 'business';
+        const apOverlay = document.getElementById('authorProfileOverlay');
+        if (apOverlay && window.getComputedStyle(apOverlay).display !== 'none') {
+            return String(apOverlay.dataset?.accountType || '').toLowerCase() === 'business';
+        }
+        const bizApp = document.getElementById('businessAppView') || document.getElementById('business-app-view');
+        if (bizApp && window.getComputedStyle(bizApp).display !== 'none') {
+            return true;
+        }
+        const me = getSignedInProfile();
+        if (me && String(me.account_type || '').toLowerCase() === 'business' && activeReviewsIsOwn) {
+            return true;
+        }
+        try {
+            if (activeReviewsIsOwn && String(localStorage.getItem('infinityActiveAccountType') || '').toLowerCase() === 'business') {
+                return true;
+            }
+        } catch {}
+        return false;
+    }
+
+    function updateReviewsFooterVisibility() {
+        const defFooter = document.getElementById('reviewsDefaultFooter');
+        const bizFooter = document.getElementById('reviewsBusinessFooter');
+        const isBiz = isBusinessReviewsContext();
+        if (defFooter) defFooter.style.setProperty('display', isBiz ? 'none' : 'flex', 'important');
+        if (bizFooter) bizFooter.style.setProperty('display', isBiz ? 'flex' : 'none', 'important');
+    }
+
+    window.navigateFromAccountReviewsBusinessFooter = function (action) {
+        if (typeof window.closeAccountReviews === 'function') {
+            window.closeAccountReviews();
+        }
+        if (action === 'home') {
+            if (typeof switchBusinessTab === 'function') {
+                switchBusinessTab('home', document.getElementById('btn-business-home'));
+            }
+        } else if (action === 'staff') {
+            if (typeof switchBusinessTab === 'function') {
+                switchBusinessTab('staff', document.getElementById('btn-business-staff'));
+            }
+        } else if (action === 'products') {
+            if (typeof openAllInfoHub === 'function') {
+                openAllInfoHub({ initialTab: 'info-view-all' });
+            }
+        } else if (action === 'services') {
+            if (typeof openAllInfoHub === 'function') {
+                openAllInfoHub({ initialTab: 'info-view-services' });
+            }
+        } else if (action === 'vacancies') {
+            if (typeof openAllInfoHub === 'function') {
+                openAllInfoHub({ initialTab: 'info-view-vacancies' });
+            }
+        }
+    };
+
+    function resolveTargetFromTrigger(triggerEl) {
+        const apOverlay = document.getElementById('authorProfileOverlay');
+        const inAp = triggerEl && apOverlay && apOverlay.contains(triggerEl);
+        const isApVisible = apOverlay && window.getComputedStyle(apOverlay).display !== 'none';
+        if (inAp || (!triggerEl && isApVisible)) {
+            const supBtn = apOverlay.querySelector('#apSupportBtn, .profile-inline-support-btn');
+            const nameEl = apOverlay.querySelector('#apAuthorName, #apInfoName, [data-orig-id="display-prof-name"]');
+            const handleEl = apOverlay.querySelector('#apAuthorHandle, #apInfoHandle, [data-orig-id="display-prof-username"]');
+            const avEl = apOverlay.querySelector('#apAuthorAvatarImg, .profile-feed-avatar-img');
+            const uid = String(supBtn?.dataset?.authorId || apOverlay.dataset?.authorId || '').trim();
+            const handle = stripRevHandle(handleEl?.textContent || '');
+            const name = cleanRevName(nameEl?.textContent || '', handle, handle || 'Account');
+            if (uid || handle) {
+                return { userId: uid, username: handle, name, avatarUrl: String(avEl?.src || '') };
+            }
+        }
+
+        const wpOverlay = document.getElementById('workerProfileOverlay');
+        const wpFrame = document.getElementById('workerProfileFrame');
+        const isWpVisible = wpOverlay && window.getComputedStyle(wpOverlay).display !== 'none';
+        if (!triggerEl && isWpVisible && wpFrame && wpFrame.contentWindow) {
+            try {
+                const w = wpFrame.contentWindow;
+                const wd = wpFrame.contentDocument;
+                if (w.__INFINITY_READONLY_WORKER__) {
+                    const roUid = String(w.__INFINITY_READONLY_TARGET_UID__ || '').trim();
+                    const roHandle = stripRevHandle(w.__INFINITY_READONLY_TARGET_USERNAME__ || '');
+                    const roName = cleanRevName(
+                        wd?.getElementById('workerInfoActivityName')?.textContent || wd?.getElementById('workerName')?.textContent || '',
+                        roHandle,
+                        roHandle || 'Account'
+                    );
+                    if (roUid || roHandle) {
+                        return { userId: roUid, username: roHandle, name: roName, avatarUrl: '' };
+                    }
+                }
+            } catch {}
+        }
+
+        // Check profile route slug like http://localhost:3000/PUBLIC
+        try {
+            const rawPath = decodeURIComponent(window.location.pathname || '').replace(/^\/+|\/+$/g, '');
+            const firstSeg = rawPath.split('/')[0] || '';
+            const cleanSeg = stripRevHandle(firstSeg);
+            if (cleanSeg && !RESERVED_PATHS.has(cleanSeg.toLowerCase()) && !rawPath.includes('/')) {
+                const prof = getSignedInProfile();
+                const isMeSlug = prof && stripRevHandle(prof.username).toLowerCase() === cleanSeg.toLowerCase();
+                return {
+                    userId: isMeSlug ? String(prof.id || '').trim() : '',
+                    username: cleanSeg,
+                    name: isMeSlug ? cleanRevName(prof.display_name, prof.username, cleanSeg) : cleanSeg,
+                    avatarUrl: isMeSlug ? String(prof.avatar_url || '').trim() : '',
+                };
+            }
+        } catch {}
+
+        const prof = getSignedInProfile();
+        return {
+            userId: String(prof?.id || '').trim(),
+            username: stripRevHandle(prof?.username || ''),
+            name: cleanRevName(prof?.display_name, prof?.username, 'Account'),
+            avatarUrl: String(prof?.avatar_url || '').trim(),
+        };
+    }
+
+    function renderReviewsList(data) {
+        const listEl = document.getElementById('accountReviewsListContainer');
+        if (!listEl) return;
+        const rows = Array.isArray(data?.reviews) ? data.reviews : [];
+        if (rows.length === 0) {
+            listEl.innerHTML = '<div class="reviews-empty-state">No Reviews Yet !!</div>';
+            return;
+        }
+        const meId = String(getSignedInProfile()?.id || '').trim();
+        listEl.innerHTML = rows.map(r => {
+            const writerName = cleanRevName(r.reviewer_name, r.reviewer_username, 'User');
+            const targetName = cleanRevName(r.target_name || activeReviewsTarget.name, r.target_username || activeReviewsTarget.username, 'Account');
+            const writerAv = r.reviewer_avatar_url
+                ? `<img src="${escRev(r.reviewer_avatar_url)}" alt="${escRev(writerName)}" />`
+                : escRev((writerName || 'U').charAt(0).toUpperCase());
+            const targetAv = r.target_avatar_url
+                ? `<img src="${escRev(r.target_avatar_url)}" alt="${escRev(targetName)}" />`
+                : escRev((targetName || 'A').charAt(0).toUpperCase());
+            const dateStr = formatRevDate(r.created_at || r.updated_at);
+            const targetHandle = formatRevHandle(r.target_username || activeReviewsTarget.username);
+            const writerHandle = r.reviewer_username ? formatRevHandle(r.reviewer_username) : '@Self';
+            const isMine = Boolean(r.is_mine || (meId && String(r.reviewer_user_id) === meId));
+            const hideOuterSupport = isMine;
+            const hideInnerSupport = activeReviewsIsOwn || (meId && String(r.target_user_id) === meId);
+            let mediaHtml = '';
+            if (r.post_type === 'image' && r.media_url) {
+                mediaHtml = `<div class="review-content-media"><img src="${escRev(r.media_url)}" alt="Review image" loading="lazy" /></div>`;
+            } else if (r.post_type === 'video' && r.media_url) {
+                mediaHtml = `<div class="review-content-media"><video src="${escRev(r.media_url)}" controls playsinline preload="metadata"></video></div>`;
+            }
+            const delBtn = isMine
+                ? `<button type="button" class="review-action-btn" onclick="window.deleteAccountReview('${escRev(r.id)}')" title="Delete review" style="color:#f87171;"><i class="fa-solid fa-trash"></i></button>`
+                : '';
+            const outerSupportBtn = hideOuterSupport
+                ? ''
+                : `<button type="button" class="review-support-btn" data-author="${escRev(writerName)}" data-author-id="${escRev(r.reviewer_user_id)}" onclick="if(typeof toggleFollow==='function')toggleFollow(this);">+ SUPPORT</button>`;
+            const innerSupportBtn = hideInnerSupport
+                ? ''
+                : `<button type="button" class="review-support-btn" data-author="${escRev(targetName)}" data-author-id="${escRev(r.target_user_id)}" onclick="if(typeof toggleFollow==='function')toggleFollow(this);">+ SUPPORT</button>`;
+            return `
+                <div class="review-post-wrap" data-review-id="${escRev(r.id)}">
+                    <div class="review-outer-frame">
+                        <div class="review-outer-header">
+                            <div class="review-sq-avatar">${writerAv}</div>
+                            <div class="review-writer-meta">
+                                <div class="review-writer-name">${escRev(writerName)}</div>
+                                <div class="review-writer-sub">
+                                    <span>@Self</span>
+                                    <span class="review-info-dot" title="${escRev(writerHandle)}">i</span>
+                                    <span>${escRev(dateStr)}</span>
+                                    <span>&bull; Review</span>
+                                </div>
+                            </div>
+                            ${outerSupportBtn}
+                        </div>
+                        <div class="review-inner-block">
+                            <div class="review-inner-header">
+                                <div class="review-sq-avatar">${targetAv}</div>
+                                <div style="flex:1;min-width:0;">
+                                    <div class="review-target-name">${escRev(targetName)}</div>
+                                    <div class="review-target-handle">${escRev(targetHandle)}</div>
+                                </div>
+                                ${innerSupportBtn}
+                            </div>
+                            ${r.comment ? `<div class="review-content-text">${escRev(r.comment)}</div>` : ''}
+                            ${mediaHtml}
+                        </div>
+                    </div>
+                    <div class="review-actions-bar">
+                        <div class="review-actions-left">
+                            <button type="button" class="review-action-btn" onclick="this.classList.toggle('liked');const sp=this.querySelector('span');if(sp)sp.textContent=this.classList.contains('liked')?'1':'0';"><i class="fa-regular fa-heart"></i><span>0</span></button>
+                            <button type="button" class="review-action-btn"><i class="fa-regular fa-comment"></i><span>0</span></button>
+                            <button type="button" class="review-action-btn"><i class="fa-solid fa-retweet"></i><span>0</span></button>
+                        </div>
+                        <div class="review-actions-right">
+                            ${r.reviewer_phone ? `<a class="review-action-btn" href="tel:${escRev(r.reviewer_phone)}" title="Call"><i class="fa-solid fa-phone"></i></a>` : `<button type="button" class="review-action-btn" title="Call"><i class="fa-solid fa-phone"></i></button>`}
+                            ${r.reviewer_email ? `<a class="review-action-btn" href="mailto:${escRev(r.reviewer_email)}" title="Mail"><i class="fa-solid fa-envelope"></i></a>` : `<button type="button" class="review-action-btn" title="Mail"><i class="fa-solid fa-envelope"></i></button>`}
+                            <button type="button" class="review-action-btn" title="Location"><i class="fa-solid fa-location-dot"></i></button>
+                            <button type="button" class="review-action-btn" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
+                            <button type="button" class="review-action-btn" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
+                            <button type="button" class="review-action-btn" title="Download"><i class="fa-solid fa-download"></i></button>
+                            ${delBtn}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        if (typeof window.syncSupportButtonElement === 'function') {
+            listEl.querySelectorAll('.review-support-btn').forEach(btn => window.syncSupportButtonElement(btn));
+        }
+    }
+
+    async function loadAccountReviews() {
+        const listEl = document.getElementById('accountReviewsListContainer');
+        if (listEl) listEl.innerHTML = '<div style="text-align:center;color:rgba(255,255,255,0.65);font-size:0.95rem;padding:40px 12px;">Loading reviews...</div>';
+        try {
+            const qs = activeReviewsScope === 'website'
+                ? 'scope=website'
+                : (activeReviewsTarget.userId
+                    ? ('user_id=' + encodeURIComponent(activeReviewsTarget.userId))
+                    : (activeReviewsTarget.username ? ('username=' + encodeURIComponent(activeReviewsTarget.username)) : ''));
+            const res = await fetch('/api/reviews' + (qs ? '?' + qs : ''), { credentials: 'include', cache: 'no-store' });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.success) {
+                activeReviewsIsOwn = computeIsOwnTarget(activeReviewsTarget, false);
+                updateWriteReviewFabVisibility();
+                renderReviewsList({ reviews: [] });
+                return;
+            }
+            if (json.data?.target_user_id) activeReviewsTarget.userId = json.data.target_user_id;
+            if (json.data?.target_profile) {
+                const tp = json.data.target_profile;
+                if (tp.display_name) activeReviewsTarget.name = cleanRevName(tp.display_name, tp.username, 'Account');
+                if (tp.username) activeReviewsTarget.username = stripRevHandle(tp.username);
+                if (tp.avatar_url) activeReviewsTarget.avatarUrl = tp.avatar_url;
+                if (tp.account_type) activeReviewsTargetAccountType = String(tp.account_type).toLowerCase();
+            }
+            activeReviewsIsOwn = activeReviewsScope === 'website' ? false : computeIsOwnTarget(activeReviewsTarget, Boolean(json.data?.is_own_account));
+            updateWriteReviewFabVisibility();
+            updateReviewsFooterVisibility();
+            renderReviewsList(json.data);
+        } catch {
+            activeReviewsIsOwn = computeIsOwnTarget(activeReviewsTarget, false);
+            updateWriteReviewFabVisibility();
+            renderReviewsList({ reviews: [] });
+        }
+    }
+
+    window.openWebsiteFeedbackReviews = function () {
+        activeReviewsScope = 'website';
+        activeReviewsTarget = { userId: 'website', username: 'companyinfinity', name: 'Infinity Website', avatarUrl: '' };
+        activeReviewsTargetAccountType = '';
+        activeReviewsIsOwn = false;
+        const page = document.getElementById('accountReviewsPageOverlay');
+        if (!page) return;
+        const titleEl = page.querySelector('.reviews-page-title');
+        if (titleEl) titleEl.textContent = 'WEBSITE FEEDBACK';
+        updateWriteReviewFabVisibility();
+        updateReviewsFooterVisibility();
+        page.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+        void loadAccountReviews();
+    };
+
+    window.openAccountReviews = function (triggerEl) {
+        activeReviewsScope = 'account';
+        const _revTitle = document.querySelector('#accountReviewsPageOverlay .reviews-page-title');
+        if (_revTitle) _revTitle.textContent = 'REVIEWS & FEEDBACK';
+        activeReviewsTarget = resolveTargetFromTrigger(triggerEl);
+        activeReviewsTargetAccountType = '';
+        activeReviewsIsOwn = computeIsOwnTarget(activeReviewsTarget, false);
+        updateWriteReviewFabVisibility();
+        updateReviewsFooterVisibility();
+        const page = document.getElementById('accountReviewsPageOverlay');
+        if (!page) return;
+        page.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+        void loadAccountReviews();
+    };
+
+    window.closeAccountReviews = function () {
+        const page = document.getElementById('accountReviewsPageOverlay');
+        if (page) page.style.display = 'none';
+        document.body.style.overflow = '';
+    };
+
+    function populateWriteReviewSelectors() {
+        const ownedIds = getAllOwnedUserIds();
+        const me = getSignedInProfile();
+        const activeType = (() => { try { return String(localStorage.getItem('infinityActiveAccountType') || '').toLowerCase(); } catch { return ''; } })();
+        const authorSel = document.getElementById('wrAuthorSelect');
+        if (authorSel) {
+            const options = [];
+            const seenIds = new Set();
+            let preferredAuthorId = '';
+            try {
+                const sessions = JSON.parse(localStorage.getItem('infinityAccountSessions') || '{}') || {};
+                const typeLabels = { personal: 'Personal', student: 'Student', creator: 'Work', business: 'Business', government: 'Government' };
+                Object.entries(sessions).forEach(([k, v]) => {
+                    const p = v?.profile;
+                    const pid = String(p?.id || '').trim();
+                    if (!pid || seenIds.has(pid)) return;
+                    seenIds.add(pid);
+                    const accType = String(p.account_type || k || '').toLowerCase();
+                    const h = formatRevHandle(p.username || p.display_name || k);
+                    const lbl = `${h} (${typeLabels[accType] || k})`;
+                    options.push({ value: pid, label: lbl });
+                    if (activeType && (accType === activeType || k.toLowerCase() === activeType)) {
+                        preferredAuthorId = pid;
+                    }
+                });
+            } catch {}
+            if (me && me.id && !seenIds.has(String(me.id))) {
+                const pid = String(me.id);
+                const typeLabels = { personal: 'Personal', student: 'Student', creator: 'Work', business: 'Business', government: 'Government' };
+                const accType = String(me.account_type || 'personal').toLowerCase();
+                options.unshift({ value: pid, label: `${formatRevHandle(me.username || me.display_name)} (${typeLabels[accType] || 'User'})` });
+                if (!preferredAuthorId) preferredAuthorId = pid;
+            }
+            authorSel.innerHTML = options.length
+                ? options.map(o => `<option value="${escRev(o.value)}">${escRev(o.label)}</option>`).join('')
+                : '<option value="">Signed-in Account</option>';
+            if (preferredAuthorId) {
+                authorSel.value = preferredAuthorId;
+            }
+        }
+
+        const toSel = document.getElementById('wrToAccountSelect');
+        if (toSel) {
+            const selectedAuthorId = String(authorSel?.value || me?.id || '').trim();
+            const isTargetSelf = activeReviewsTarget.userId && (activeReviewsTarget.userId === selectedAuthorId || ownedIds.has(activeReviewsTarget.userId));
+            toSel.innerHTML = '';
+            const existing = new Set();
+            if (!isTargetSelf && activeReviewsTarget.userId) {
+                const tLabel = [activeReviewsTarget.name, activeReviewsTarget.username ? formatRevHandle(activeReviewsTarget.username) : ''].filter(Boolean).join(' · ') || 'Select account';
+                const opt = document.createElement('option');
+                opt.value = activeReviewsTarget.userId;
+                opt.textContent = tLabel;
+                toSel.appendChild(opt);
+                existing.add(activeReviewsTarget.userId);
+            }
+            fetch('/api/search?q=', { credentials: 'include' })
+                .then(r => r.ok ? r.json() : null)
+                .then(j => {
+                    const list = Array.isArray(j?.data) ? j.data : (Array.isArray(j?.profiles) ? j.profiles : []);
+                    if (!list.length) return;
+                    list.forEach(p => {
+                        const pid = String(p.id || '');
+                        if (!pid || existing.has(pid) || pid === selectedAuthorId || ownedIds.has(pid)) return;
+                        existing.add(pid);
+                        const opt = document.createElement('option');
+                        opt.value = pid;
+                        opt.textContent = `${cleanRevName(p.display_name, p.username, 'Account')} · ${formatRevHandle(p.username)}`;
+                        toSel.appendChild(opt);
+                    });
+                })
+                .catch(() => {});
+        }
+    }
+
+    window.onWriteReviewTypeChange = function (typeVal) {
+        const wrap = document.getElementById('wrMediaUploadWrap');
+        const input = document.getElementById('wrMediaFileInput');
+        const t = String(typeVal || 'text').toLowerCase();
+        if (!wrap) return;
+        if (t === 'image' || t === 'video') {
+            wrap.style.display = 'block';
+            if (input) input.setAttribute('accept', t === 'video' ? 'video/*' : 'image/*');
+        } else {
+            wrap.style.display = 'none';
+            pendingReviewMediaUrl = '';
+            pendingReviewMediaFile = null;
+            const prev = document.getElementById('wrMediaPreview');
+            if (prev) prev.innerHTML = '';
+        }
+    };
+
+    window.triggerWriteReviewMediaPick = function () {
+        const sel = document.getElementById('wrPostTypeSelect');
+        if (sel && sel.value === 'text') {
+            sel.value = 'image';
+            window.onWriteReviewTypeChange('image');
+        }
+        const input = document.getElementById('wrMediaFileInput');
+        if (input) input.click();
+    };
+
+    window.handleWriteReviewFileChange = function (inputEl) {
+        const file = inputEl?.files?.[0];
+        const prev = document.getElementById('wrMediaPreview');
+        if (!file) {
+            pendingReviewMediaFile = null;
+            pendingReviewMediaUrl = '';
+            if (prev) prev.innerHTML = '';
+            return;
+        }
+        pendingReviewMediaFile = file;
+        const isVideo = file.type.startsWith('video/');
+        const sel = document.getElementById('wrPostTypeSelect');
+        if (sel) sel.value = isVideo ? 'video' : 'image';
+        const objUrl = URL.createObjectURL(file);
+        if (prev) {
+            prev.innerHTML = isVideo
+                ? `<video src="${objUrl}" controls playsinline style="max-width:100%;max-height:180px;border-radius:8px;"></video>`
+                : `<img src="${objUrl}" alt="Preview" style="max-width:100%;max-height:180px;border-radius:8px;object-fit:cover;" />`;
+        }
+    };
+
+    async function uploadReviewMedia(file) {
+        const fd = new FormData();
+        fd.append('file', file);
+        try {
+            const r1 = await fetch('/api/media/upload-file', { method: 'POST', credentials: 'include', body: fd });
+            const j1 = await r1.json().catch(() => ({}));
+            if (r1.ok && j1?.data?.url) return String(j1.data.url);
+            if (r1.ok && j1?.url) return String(j1.url);
+        } catch {}
+        try {
+            const fd2 = new FormData();
+            fd2.append('file', file);
+            fd2.append('folder', 'reviews');
+            const r2 = await fetch('/api/worker/upload', { method: 'POST', credentials: 'include', body: fd2 });
+            const j2 = await r2.json().catch(() => ({}));
+            if (r2.ok && j2?.data?.url) return String(j2.data.url);
+        } catch {}
+        return '';
+    }
+
+    window.openWriteReviewModal = function () {
+        if (activeReviewsIsOwn) {
+            alert('You cannot review your own account.');
+            return;
+        }
+        const modal = document.getElementById('writeReviewModal');
+        const msg = document.getElementById('wrStatusMsg');
+        const txt = document.getElementById('wrTextInput');
+        const sel = document.getElementById('wrPostTypeSelect');
+        const prev = document.getElementById('wrMediaPreview');
+        if (!modal) return;
+        pendingReviewMediaFile = null;
+        pendingReviewMediaUrl = '';
+        if (msg) msg.textContent = '';
+        if (txt) txt.value = '';
+        if (sel) sel.value = 'text';
+        if (prev) prev.innerHTML = '';
+        window.onWriteReviewTypeChange('text');
+        populateWriteReviewSelectors();
+        if (activeReviewsScope === 'website') {
+            const toSel = document.getElementById('wrToAccountSelect');
+            if (toSel) {
+                toSel.innerHTML = '<option value="website" selected>Infinity Website (@companyinfinity)</option>';
+                toSel.value = 'website';
+            }
+        }
+        modal.style.display = 'flex';
+    };
+
+    window.closeWriteReviewModal = function () {
+        const modal = document.getElementById('writeReviewModal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.submitAccountReview = async function () {
+        const msgEl = document.getElementById('wrStatusMsg');
+        const btn = document.getElementById('wrPublishBtn');
+        const postType = String(document.getElementById('wrPostTypeSelect')?.value || 'text').toLowerCase();
+        const authorId = String(document.getElementById('wrAuthorSelect')?.value || '').trim();
+        const meId = String(getSignedInProfile()?.id || '').trim();
+        const toUserId = String(document.getElementById('wrToAccountSelect')?.value || activeReviewsTarget.userId || '').trim();
+        const comment = String(document.getElementById('wrTextInput')?.value || '').trim();
+
+        const isWebsiteMode = activeReviewsScope === 'website';
+        if (!isWebsiteMode && !toUserId && !activeReviewsTarget.username) {
+            if (msgEl) { msgEl.style.color = '#f87171'; msgEl.textContent = 'Select the account you are reviewing.'; }
+            return;
+        }
+        if (!isWebsiteMode && toUserId && (toUserId === authorId || toUserId === meId || activeReviewsIsOwn)) {
+            if (msgEl) { msgEl.style.color = '#f87171'; msgEl.textContent = 'You cannot review your own account.'; }
+            return;
+        }
+        if (!comment && !pendingReviewMediaFile && !pendingReviewMediaUrl) {
+            if (msgEl) { msgEl.style.color = '#f87171'; msgEl.textContent = 'Write your review or attach an image/video.'; }
+            return;
+        }
+        if (btn) btn.disabled = true;
+        if (msgEl) { msgEl.style.color = '#38bdf8'; msgEl.textContent = 'Publishing review...'; }
+        try {
+            let mediaUrl = pendingReviewMediaUrl;
+            if ((postType === 'image' || postType === 'video') && pendingReviewMediaFile && !mediaUrl) {
+                mediaUrl = await uploadReviewMedia(pendingReviewMediaFile);
+                if (!mediaUrl) {
+                    throw new Error('Could not upload media file. Try again or publish as Text.');
+                }
+            }
+            const res = await fetch('/api/reviews', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    scope: isWebsiteMode ? 'website' : 'account',
+                    target_user_id: isWebsiteMode ? 'website' : toUserId,
+                    reviewer_user_id: authorId || meId,
+                    username: isWebsiteMode ? 'companyinfinity' : activeReviewsTarget.username,
+                    post_type: postType,
+                    media_url: mediaUrl,
+                    comment,
+                }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.success) {
+                throw new Error(json?.error?.message || 'Could not publish review.');
+            }
+            window.closeWriteReviewModal();
+            await loadAccountReviews();
+        } catch (err) {
+            if (msgEl) { msgEl.style.color = '#f87171'; msgEl.textContent = err?.message || 'Could not publish review.'; }
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    };
+
+    window.deleteAccountReview = async function (reviewId) {
+        if (!reviewId) return;
+        try {
+            const meDelId = String(getSignedInProfile()?.id || '').trim();
+            const res = await fetch('/api/reviews?id=' + encodeURIComponent(reviewId) + (activeReviewsScope === 'website' ? '&scope=website' : '') + (meDelId ? '&reviewer_user_id=' + encodeURIComponent(meDelId) : ''), {
+                method: 'DELETE',
+                credentials: 'include',
+            });
+            if (res.ok) {
+                await loadAccountReviews();
+            }
+        } catch {}
     };
 })();

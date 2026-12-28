@@ -13,9 +13,6 @@ CREATE TABLE IF NOT EXISTS public.business_profiles (
   listings JSONB NOT NULL DEFAULT '[]'::jsonb,
   delivery_places JSONB NOT NULL DEFAULT '[]'::jsonb,
   social_links JSONB NOT NULL DEFAULT '[]'::jsonb,
-  rating_score TEXT,
-  review_count_text TEXT,
-  reviews JSONB NOT NULL DEFAULT '[]'::jsonb,
   staff_roles JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
