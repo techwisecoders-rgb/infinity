@@ -1,15 +1,15 @@
+
 import type { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://infinity-haisuperhero.vercel.app").replace(/\/$/, "");
   return {
     rules: [
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/", "/admin", "/auth/"],
+        disallow: ["/api/", "/admin", "/auth/", "/login"],
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
+    sitemap: "https://companyinfinity.com/sitemap.xml",
   };
 }

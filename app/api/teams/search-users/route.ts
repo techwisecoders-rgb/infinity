@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     : "";
 
   const admin = createAdminClient();
-  const safe = rawQuery.replace(/[%_\\]/g, "");
+  const safe = rawQuery.replace(/[%_\\,().*]/g, "");
   const flexPattern = safe.replace(/[\s_-]+/g, "%");
 
   let profQuery = admin
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
 
   if (profErr) {
     return NextResponse.json(
-      { success: false, error: { code: "DATABASE_ERROR", message: profErr.message } },
+      { success: false, error: { code: "DATABASE_ERROR", message: "Failed to search users." } },
       { status: 500 }
     );
   }

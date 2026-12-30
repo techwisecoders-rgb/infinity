@@ -1091,7 +1091,7 @@
             max-width: 100% !important;
             margin-top: 15px !important;
             padding: 0 !important;
-            background: #ffffff !important;
+            background: #050508 !important;
             border: none !important;
         }
 
@@ -2550,7 +2550,7 @@
     width: 100%;
     max-width: 100%;
     box-sizing: border-box;
-    overflow-x: hidden;
+    overflow-x: visible;
 }
 
 .post-media-container {
@@ -3481,7 +3481,7 @@ html, body {
   z-index: 4650 !important;
 }
 
-body.viewing-other-profile .fixed-footer:not(#accountFeedFooter) {
+body.viewing-other-profile .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter):not(#queriesDefaultFooter):not(#queriesDefaultFooter) {
   display: none !important;
 }
 #authorProfileOverlay {
@@ -5160,11 +5160,11 @@ body:has(#studentProfilePage[style*="display: flex"] #spInfoSection:not([style*=
     padding-bottom: 75px;
 }
 /* Hide 5-icon footer when ANY account FEED view is visible (owner OR viewing another account) */
-body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter),
-body:has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#spFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter),
-body:has(#authorProfileOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#apFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter),
-body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter),
-body:has(#visitorFeedPage:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter) {
+body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter):not(#queriesDefaultFooter),
+body:has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#spFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter):not(#queriesDefaultFooter),
+body:has(#authorProfileOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#apFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter):not(#queriesDefaultFooter),
+body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:none"])):has(#userFeedSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter):not(#queriesDefaultFooter),
+body:has(#visitorFeedPage:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter):not(#queriesDefaultFooter) {
     display: none !important;
 }
 /* Show 3-icon account feed footer when ANY account FEED view is visible (owner OR viewing another account) */
@@ -5381,7 +5381,12 @@ body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:n
 body:has(#workerProfileOverlay:not([style*="display: none"]):not([style*="display:none"])) #homePinnedWelcomeCard,
 body:has(#marketMatrixPage:not([style*="display: none"]):not([style*="display:none"])) #homePinnedWelcomeCard,
 body:has(#jobsMatrixPage:not([style*="display: none"]):not([style*="display:none"])) #homePinnedWelcomeCard,
-body:has(#homeJobsHubPage:not([style*="display: none"]):not([style*="display:none"])) #homePinnedWelcomeCard {
+body:has(#homeJobsHubPage:not([style*="display: none"]):not([style*="display:none"])) #homePinnedWelcomeCard,
+body:has(#socialFeed.matrix-grid) #homePinnedWelcomeCard,
+body:has(#imageHeaderIcon[style*="display: block"]) #homePinnedWelcomeCard,
+body:has(#imageHeaderIcon[style*="display:block"]) #homePinnedWelcomeCard,
+body:has(#videoHeaderIcon[style*="display: block"]) #homePinnedWelcomeCard,
+body:has(#videoHeaderIcon[style*="display:block"]) #homePinnedWelcomeCard {
     display: none !important;
 }
 
@@ -5391,8 +5396,8 @@ body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:n
 }
 
 /* Hide global IMAGES/VIDEOS/HOME/MENU/SPACE footer on Business INFO so its own Home | Staff | Products | Services | Vacancies footer shows */
-body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#userInfoSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer,
-body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter) {
+body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])):has(#userInfoSection:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#acctReqStandardFooter):not(#reviewsDefaultFooter):not(#queriesDefaultFooter),
+body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:none"])) .fixed-footer:not(#accountFeedFooter):not(#acctReqStandardFooter):not(#reviewsDefaultFooter):not(#queriesDefaultFooter) {
     display: none !important;
 }
 
@@ -5593,33 +5598,56 @@ body:not(.viewing-other-profile):has(#studentProfilePage:not([style*="display: n
     box-shadow: 0 0 14px rgba(239, 68, 68, 0.55) !important;
 }
 
-/* Top-right + SUPPORT button when viewing another account (Image 3) */
-.profile-info-section .profile-inline-support-btn {
+/* Top-right + SUPPORT button fixed across all account types (existing & future) */
+.profile-info-section .profile-contact-icons-row > #workerInfoSupportWrap,
+.profile-info-section .profile-contact-icons-row > #workerSupportWrap {
     position: absolute !important;
-    top: 10px !important;
-    right: 4px !important;
+    top: 0 !important;
+    right: 0 !important;
+    width: 0 !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    pointer-events: none !important;
+}
+
+.profile-info-section .profile-inline-support-btn,
+.profile-info-section .profile-contact-icons-row > .follow-btn,
+.profile-info-section .profile-contact-icons-row > * > .follow-btn {
+    position: absolute !important;
+    top: 2px !important;
+    right: 2px !important;
     z-index: 8 !important;
     margin: 0 !important;
-    padding: 6px 14px !important;
-    border-radius: 4px !important;
-    border: 1.5px solid #00f0ff !important;
+    padding: 3px 8px !important;
+    border-radius: 3px !important;
+    border: 1px solid #00f0ff !important;
     background: rgba(0, 240, 255, 0.08) !important;
     color: #00f0ff !important;
     font-weight: 800 !important;
-    font-size: 0.78rem !important;
-    letter-spacing: 0.04em !important;
+    font-size: 0.62rem !important;
+    line-height: 1.2 !important;
+    letter-spacing: 0.03em !important;
     height: auto !important;
+    min-height: 0 !important;
+    width: auto !important;
+    white-space: nowrap !important;
+    pointer-events: auto !important;
 }
-
 
 /* Never clash: hide ± switcher whenever + SUPPORT is visible in the same profile header */
 .profile-info-section:has(#workerInfoSupportWrap:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
 .profile-info-section:has(#workerSupportWrap:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
-.profile-info-section:has(.profile-inline-support-btn:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger {
+.profile-info-section:has(.profile-inline-support-btn:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
+.profile-info-section:has(.profile-contact-icons-row > .follow-btn:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
+.profile-info-section:has(.profile-contact-icons-row > * > .follow-btn:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger {
     display: none !important;
 }
 
-.profile-info-section .profile-inline-support-btn.following {
+.profile-info-section .profile-inline-support-btn.following,
+.profile-info-section .profile-contact-icons-row > .follow-btn.following,
+.profile-info-section .profile-contact-icons-row > * > .follow-btn.following {
     background: #00f0ff !important;
     color: #05070b !important;
 }
@@ -6070,4 +6098,365 @@ body:not(.viewing-other-profile):has(#studentProfilePage:not([style*="display: n
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+
+/* === BUSINESS INFO BOTTOM FLOATERS: LEFT HOME (ALL) & RIGHT BELL (OWNER ONLY) === */
+.biz-bottom-floaters {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 72px;
+    width: 100%;
+    max-width: 430px;
+    padding: 0 14px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    z-index: 4850;
+}
+
+.biz-home-floater-btn {
+    pointer-events: auto;
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #0d1117;
+    color: #ffffff;
+    font-size: 1.45rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.biz-home-floater-btn:hover {
+    transform: scale(1.06);
+    background: #161d27;
+}
+
+.biz-bell-floater-btn {
+    pointer-events: auto;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    color: #facc15;
+    font-size: 1.65rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    filter: drop-shadow(0 2px 8px rgba(250, 204, 21, 0.45));
+    transition: transform 0.15s ease;
+}
+
+.biz-bell-floater-btn:hover {
+    transform: scale(1.1);
+}
+
+/* Hide yellow requests bell floater when viewing another user's business account (Image 1 format) */
+body.viewing-other-profile .biz-bell-floater-btn,
+[data-readonly="true"] .biz-bell-floater-btn,
+#apInfoSection .biz-bell-floater-btn,
+.readonly-business-info .biz-bell-floater-btn {
+    display: none !important;
+}
+
+/* === GLOBAL OVERSCROLL ISOLATION & TIGHT HEADER/FOOTER PINNING === */
+html,
+body {
+    overscroll-behavior: none !important;
+    overscroll-behavior-y: none !important;
+    background-color: #050508 !important;
+}
+
+/* Pin global fixed footers tightly with opaque background & bottom overscroll skirt */
+.fixed-footer,
+.business-app-footer,
+.app-footer {
+    bottom: 0 !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    height: calc(65px + env(safe-area-inset-bottom, 0px)) !important;
+    background: #0a0a0f !important;
+    box-shadow: 0 -4px 20px rgba(0, 243, 255, 0.14), 0 40px 0 0 #0a0a0f !important;
+    transform: translate3d(-50%, 0, 0) !important;
+    -webkit-transform: translate3d(-50%, 0, 0) !important;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    will-change: transform;
+}
+
+.business-app-footer,
+.app-footer {
+    background: #18181c !important;
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.55), 0 40px 0 0 #18181c !important;
+}
+
+/* Relative footers inside flex-column full-screen overlays stay flush without horizontal shift */
+#reviewsDefaultFooter,
+#reviewsBusinessFooter,
+#queriesDefaultFooter,
+#acctReqStandardFooter,
+#acctReqBusinessFooter {
+    position: relative !important;
+    bottom: auto !important;
+    left: auto !important;
+    transform: none !important;
+    -webkit-transform: none !important;
+    flex-shrink: 0 !important;
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.45), 0 40px 0 0 #0a0a0f !important;
+}
+
+#reviewsBusinessFooter,
+#acctReqBusinessFooter {
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.45), 0 40px 0 0 #18181c !important;
+}
+
+/* Pin top headers tightly with opaque background & top overscroll cap */
+.social-header,
+#mainHeader,
+.company-category-header,
+.reviews-page-header,
+#allInfoHubOverlay > div > header.app-header,
+#productHubOverlay > header.app-header,
+#serviceHubOverlay > header.app-header,
+#vacancyHubOverlay > header.app-header {
+    top: 0 !important;
+    overscroll-behavior: contain !important;
+    background-color: #0b0d12 !important;
+    box-shadow: 0 -40px 0 0 #0b0d12 !important;
+}
+
+/* Stop scroll chaining & rubber-band bleed on ALL full-screen overlays */
+#productHubOverlay,
+#serviceHubOverlay,
+#vacancyHubOverlay,
+#allInfoHubOverlay,
+#userProfilePage,
+#studentProfilePage,
+#workerProfileOverlay,
+#authorProfileOverlay,
+#visitorFeedPage,
+#messageFloaterPage,
+#accountReviewsPageOverlay,
+#accountRequestsOverlay,
+#sendRequestPageOverlay,
+#infinityQueriesOverlay,
+#networkChatOverlay,
+#joinNetworkOverlay,
+#buildTeamsOverlay,
+#joinTeamsOverlay,
+#teamChatOverlay,
+#individualOverlay,
+#individualChatOverlay,
+#myselfOverlay,
+#marketMatrixPage,
+#jobsMatrixPage,
+#postCommentsOverlay,
+#shareAccountsOverlay,
+#userMenuOverlay,
+#orderConfirmationOverlay,
+#serviceConfirmationOverlay {
+    overscroll-behavior: contain !important;
+    overscroll-behavior-y: contain !important;
+    -webkit-overflow-scrolling: touch !important;
+    background-color: #050508 !important;
+}
+
+/* Ensure bottom edge never exposes back page inside chat/reviews/requests scroll containers */
+#accountReviewsScrollBody,
+#acctReqScrollBody,
+#iqChatBody,
+#ncChatBody,
+#tcChatBody,
+#icChatBody,
+#msChatBody {
+    overscroll-behavior: contain !important;
+    overscroll-behavior-y: contain !important;
+}
+
+
+/* === 2x3 Media Grid (Images / Videos pages) — fills viewport above fixed footer === */
+.social-feed.matrix-grid.media-2x3-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    grid-template-rows: none !important;
+    grid-auto-rows: calc((100vh - var(--media-hdr-h, 70px) - 65px) / 2) !important;
+    grid-auto-rows: calc((100dvh - var(--media-hdr-h, 70px) - 65px - env(safe-area-inset-bottom, 0px)) / 2) !important;
+    gap: 2px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    margin-top: 0 !important;
+    padding: 0 0 calc(65px + env(safe-area-inset-bottom, 0px)) 0 !important;
+    background: #050508 !important;
+    border: none !important;
+    box-sizing: border-box !important;
+    align-content: start !important;
+}
+
+.social-feed.matrix-grid.media-2x3-grid .social-post-card {
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #0a0a0f !important;
+    overflow: hidden !important;
+    position: relative !important;
+}
+
+.social-feed.matrix-grid.media-2x3-grid .social-post-card[data-batch-hidden="true"] {
+    display: none !important;
+}
+
+.social-feed.matrix-grid .product-feed-rainbow-frame,
+.social-feed.matrix-grid .product-feed-media-box,
+.social-feed.matrix-grid .repost-outer-frame,
+.social-feed.matrix-grid .repost-origin-content {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    flex: 1 1 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #0a0a0f !important;
+    overflow: hidden !important;
+    position: relative !important;
+}
+
+.social-feed.matrix-grid .post-media-container {
+    position: relative !important;
+    overflow: hidden !important;
+}
+
+.social-feed.matrix-grid .post-media-container > img,
+.social-feed.matrix-grid .post-media-container > video,
+.social-feed.matrix-grid .post-media-container img,
+.social-feed.matrix-grid .post-media-container video {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 100% !important;
+    min-height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    border: none !important;
+    border-radius: 0 !important;
+    display: block !important;
+}
+
+.social-feed.matrix-grid.media-2x3-grid .post-media-container {
+    position: relative !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    flex: 1 1 100% !important;
+    aspect-ratio: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    overflow: hidden !important;
+    background: #0a0a0f !important;
+}
+
+.social-feed.matrix-grid.media-2x3-grid .post-media-container img,
+.social-feed.matrix-grid.media-2x3-grid .post-media-container video {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 100% !important;
+    min-height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    border: none !important;
+    border-radius: 0 !important;
+    display: block !important;
+}
+
+#fullScreenViewer.media-zoom-out {
+    transform: scale(0.32) !important;
+    opacity: 0 !important;
+    transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease !important;
+    pointer-events: none !important;
+}
+
+/* Status pill shown in full-screen viewer while first 6 items load sequentially */
+#mediaBatchLoadingPill {
+    position: fixed;
+    top: calc(14px + env(safe-area-inset-top, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100020;
+    background: rgba(10, 14, 22, 0.88);
+    color: #00f0ff;
+    border: 1px solid rgba(0, 240, 255, 0.45);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+}
+
+/* === POST ACTIONS EDGE SAFE PADDING & FULL UNCLIPPED POST TEXT === */
+.social-feed:not(.matrix-grid) .social-post-card {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    box-sizing: border-box;
+}
+
+.social-feed:not(.matrix-grid) .post-text {
+    width: auto !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
+    white-space: pre-wrap !important;
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    text-overflow: clip !important;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+    box-sizing: border-box;
+}
+
+.social-feed:not(.matrix-grid) .post-actions {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+    box-sizing: border-box !important;
+}
+
+.social-feed:not(.matrix-grid) .post-actions .action-group-left {
+    padding-left: 0 !important;
+    overflow: visible !important;
+}
+
+.social-feed:not(.matrix-grid) .post-actions .action-btn {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
 }

@@ -449,11 +449,21 @@
                 </div>
 
 
+                <!-- BUSINESS INFO FLOATING HOME (LEFT) & REQUESTS BELL (RIGHT, OWNER ONLY) -->
+                <div class="biz-bottom-floaters" aria-label="Quick actions">
+                    <button type="button" class="biz-home-floater-btn" onclick="if (typeof window.enforceExactHomeLayout === 'function') { window.enforceExactHomeLayout(); } else { closeAllAppOverlaysForFooter(); }" title="Home" aria-label="Go to Home">
+                        <i class="fa-solid fa-house"></i>
+                    </button>
+                    <button type="button" class="biz-bell-floater-btn profile-requests-bell-btn" onclick="window.openMyAccountRequests('business')" title="Requests" aria-label="Requests">
+                        <i class="fa-solid fa-bell"></i>
+                    </button>
+                </div>
+
                 <!-- BUSINESS PROFILE FOOTER -->
                 <footer class="business-app-footer">
-                    <button class="business-footer-btn active" id="btn-business-home" onclick="switchBusinessTab('home', this)" title="Home">
-                        <i class="fa-solid fa-house"></i>
-                        <span>Home</span>
+                    <button class="business-footer-btn active" id="btn-business-home" onclick="switchBusinessTab('home', this)" title="Info">
+                        <i class="fa-solid fa-database"></i>
+                        <span>Info</span>
                     </button>
                     <button class="business-footer-btn" id="btn-business-staff" onclick="switchBusinessTab('staff', this)" title="Staff">
                         <i class="fa-solid fa-id-badge"></i>
@@ -521,137 +531,6 @@
 
                 <!-- USER PERSONAL FEED CONTAINING POST, IMAGE, VIDEO, FILE, AUDIO -->
                 <div class="social-feed" id="userFeed" style="margin-top: 15px;">
-                    <!-- 1. User Text Post -->
-                    <div class="social-post-card" data-type="text">
-                        <div class="post-header">
-                            <div class="post-avatar">USER</div>
-                            <div class="post-author-info">
-                                <h4>USER <i class="fa-solid fa-circle-check verified-badge"></i></h4><span>1 OCT 2026</span>
-                            </div>
-                        </div>
-                        <p class="post-text"></p>
-                        <div class="post-actions">
-                            <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="openPostComments(this.closest('.social-post-card'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">0</span></button>
-                            </div>
-                            <div class="action-group-right">
-                                <button class="action-btn" onclick="handlePostContactAction('phone', this)" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('email', this)" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('location', this)" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('whatsapp', this)" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- 2. User Image Post -->
-                    <div class="social-post-card" data-type="image">
-                        <div class="post-header">
-                            <div class="post-avatar">USER</div>
-                            <div class="post-author-info">
-                                <h4>USER <i class="fa-solid fa-circle-check verified-badge"></i></h4><span>1 OCT 2026</span>
-                            </div>
-                        </div>
-                        <p class="post-text"></p>
-                        <div class="post-media-container"></div>
-                        <div class="post-actions">
-                            <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="openPostComments(this.closest('.social-post-card'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">0</span></button>
-                            </div>
-                            <div class="action-group-right">
-                                <button class="action-btn" onclick="handlePostContactAction('phone', this)" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('email', this)" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('location', this)" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('whatsapp', this)" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="social-post-card" data-type="video">
-                        <div class="post-header">
-                            <div class="post-avatar">USER</div>
-                            <div class="post-author-info">
-                                <h4>USER <i class="fa-solid fa-circle-check verified-badge"></i></h4><span>2 OCT 2026</span>
-                            </div>
-                        </div>
-                        <p class="post-text"></p>
-                        <div class="post-media-container">
-                            <video controls playsinline></video>
-                        </div>
-                        <div class="post-actions">
-                            <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="openPostComments(this.closest('.social-post-card'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">0</span></button>
-                            </div>
-                            <div class="action-group-right">
-                                <button class="action-btn" onclick="handlePostContactAction('phone', this)" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('email', this)" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('location', this)" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('whatsapp', this)" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="social-post-card" data-type="audio">
-                        <div class="post-header">
-                            <div class="post-avatar">USER</div>
-                            <div class="post-author-info">
-                                <h4>USER <i class="fa-solid fa-circle-check verified-badge"></i></h4><span>3 OCT 2026</span>
-                            </div>
-                        </div>
-                        <p class="post-text"></p>
-                        <div class="post-media-container">
-                            <audio controls></audio>
-                        </div>
-                        <div class="post-actions">
-                            <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="openPostComments(this.closest('.social-post-card'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">0</span></button>
-                            </div>
-                            <div class="action-group-right">
-                                <button class="action-btn" onclick="handlePostContactAction('phone', this)" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('email', this)" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('location', this)" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('whatsapp', this)" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="social-post-card" data-type="file">
-                        <div class="post-header">
-                            <div class="post-avatar">USER</div>
-                            <div class="post-author-info">
-                                <h4>USER <i class="fa-solid fa-circle-check verified-badge"></i></h4><span>4 OCT 2026</span>
-                            </div>
-                        </div>
-                        <p class="post-text"></p>
-                        <div class="post-media-container"></div>
-                        <div class="post-actions">
-                            <div class="action-group-left">
-                                <button class="action-btn" onclick="toggleLike(this)"><i class="fa-regular fa-heart"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="openPostComments(this.closest('.social-post-card'), this)"><i class="fa-regular fa-comment"></i><span class="action-count">0</span></button>
-                                <button class="action-btn" onclick="toggleRepost(this)"><i class="fa-solid fa-retweet"></i><span class="action-count">0</span></button>
-                            </div>
-                            <div class="action-group-right">
-                                <button class="action-btn" onclick="handlePostContactAction('phone', this)" title="Phone"><i class="fa-solid fa-phone"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('email', this)" title="Mail"><i class="fa-solid fa-envelope"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('location', this)" title="Location"><i class="fa-solid fa-location-dot"></i></button>
-                                <button class="action-btn" onclick="handlePostContactAction('whatsapp', this)" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
-                                <button class="action-btn" onclick="openShareModal(this)" title="Share"><i class="fa-regular fa-paper-plane"></i></button>
-                                <button class="action-btn" onclick="downloadPostMedia(this)" title="Download"><i class="fa-solid fa-download"></i></button>
-                            </div>
-                        </div>
-                    </div>
                 </div>
             </div> <!-- End of FEED Section -->
 
@@ -2249,7 +2128,7 @@
                     <i class="fa-solid fa-comment-dots matrix-icon"></i>
                     <span class="matrix-name">FEEDBACK</span>
                 </div>
-                <div class="matrix-card" onclick="if (typeof window.openMyAccountRequests === 'function') { window.openMyAccountRequests(); } else { alert('Queries page coming soon.'); }">
+                <div class="matrix-card" onclick="if (typeof window.openInfinityQueriesPage === 'function') { window.openInfinityQueriesPage(); } else { alert('Queries page coming soon.'); }">
                     <i class="fa-solid fa-circle-question matrix-icon"></i>
                     <span class="matrix-name">QUERIES</span>
                 </div>
@@ -3068,6 +2947,9 @@
             body {
             width: 100%;
             min-height: 100%;
+            overscroll-behavior: none !important;
+            overscroll-behavior-y: none !important;
+            background: #0d0e11;
             }
 
             body {
@@ -4553,13 +4435,15 @@
 
             .fixed-footer {
             position: fixed;
-            bottom: 0;
+            bottom: 0 !important;
             left: 50%;
-            transform: translateX(-50%);
+            transform: translate3d(-50%, 0, 0) !important;
+            -webkit-transform: translate3d(-50%, 0, 0) !important;
             width: 100%;
             max-width: 430px;
-            height: 65px;
-            background: rgba(10, 10, 15, 0.92);
+            height: calc(65px + env(safe-area-inset-bottom, 0px));
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+            background: #0a0a0f !important;
             backdrop-filter: blur(12px);
             border-top: 1px solid rgba(0, 243, 255, 0.3);
             box-shadow: 0 -4px 20px rgba(0, 243, 255, 0.15);
@@ -5527,7 +5411,7 @@
             .worker-user-feed .post-avatar { display: flex; flex: 0 0 40px; align-items: center; justify-content: center; width: 40px; height: 40px; overflow: hidden; background: linear-gradient(135deg,#00f0ff,#ff007f); color: #fff; font-weight: 700; }
             .worker-user-feed .post-author-info h4 { margin: 0; color: #fff; font-size: 1rem; }
             .worker-user-feed .post-author-info span { color: rgba(255,255,255,.6); font-size: .75rem; }
-            .worker-user-feed .post-text { margin: 0; color: rgba(255,255,255,.9); font-size: 1rem; line-height: 1.4; }
+            .worker-user-feed .post-text { margin: 0; padding-left: 12px; padding-right: 12px; box-sizing: border-box; color: rgba(255,255,255,.9); font-size: 1rem; line-height: 1.4; width: auto; max-width: 100%; height: auto; max-height: none; overflow: visible; overflow-wrap: break-word; word-break: break-word; white-space: pre-wrap; }
             .worker-user-feed .profile-feed-caption[contenteditable="true"] { min-height: 1.4em; border-radius: 4px; outline: none; }
             .worker-user-feed .profile-feed-caption[contenteditable="true"]:focus { box-shadow: 0 0 0 1px rgba(0,240,255,.45); }
             .worker-user-feed .profile-feed-caption[contenteditable="true"]:empty::before { color: rgba(255,255,255,.5); content: attr(data-placeholder); pointer-events: none; }
@@ -5547,9 +5431,9 @@
             .worker-user-feed .profile-feed-media-preview { width: 100%; }
             .worker-user-feed .post-media-container img, .worker-user-feed .post-media-container video { width: 100%; height: auto; display: block; border: 1px solid rgba(255,255,255,.1); }
             .worker-user-feed .post-media-container audio { display: block; width: 100%; }
-            .worker-user-feed .post-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; padding-top: 10px; border-top: none; }
+            .worker-user-feed .post-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; padding: 10px 12px 0 12px; border-top: none; box-sizing: border-box; }
             .worker-user-feed .action-group-left, .worker-user-feed .action-group-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-            .worker-user-feed .action-btn { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: rgba(255,255,255,.8); font-size: 1.1rem; cursor: pointer; transition: all .2s ease; }
+            .worker-user-feed .action-btn { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: rgba(255,255,255,.8); font-size: 1.1rem; cursor: pointer; transition: all .2s ease; }
             .worker-user-feed .action-btn:hover { color: #00f0ff; transform: scale(1.1); }
             .worker-user-feed .action-btn.liked { color: #ff0055; }
             .worker-user-feed .action-btn.bookmarked { color: #ffd700; }
@@ -5687,33 +5571,56 @@
     box-shadow: 0 0 14px rgba(239, 68, 68, 0.55) !important;
 }
 
-/* Top-right + SUPPORT button when viewing another account (Image 3) */
+/* Top-right + SUPPORT button fixed across all account types (existing & future) */
+.profile-info-section .profile-contact-icons-row > #workerInfoSupportWrap,
+.profile-info-section .profile-contact-icons-row > #workerSupportWrap {
+    position: absolute !important;
+    top: 0 !important;
+    right: 0 !important;
+    width: 0 !important;
+    height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    pointer-events: none !important;
+}
 
 /* Never clash: hide ± switcher whenever + SUPPORT is visible in the same profile header */
 .profile-info-section:has(#workerInfoSupportWrap:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
 .profile-info-section:has(#workerSupportWrap:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
-.profile-info-section:has(.profile-inline-support-btn:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger {
+.profile-info-section:has(.profile-inline-support-btn:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
+.profile-info-section:has(.profile-contact-icons-row > .follow-btn:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger,
+.profile-info-section:has(.profile-contact-icons-row > * > .follow-btn:not([style*="display:none"]):not([style*="display: none"])) .account-switcher-trigger {
     display: none !important;
 }
 
-.profile-info-section .profile-inline-support-btn {
+.profile-info-section .profile-inline-support-btn,
+.profile-info-section .profile-contact-icons-row > .follow-btn,
+.profile-info-section .profile-contact-icons-row > * > .follow-btn {
     position: absolute !important;
-    top: 10px !important;
-    right: 4px !important;
+    top: 2px !important;
+    right: 2px !important;
     z-index: 8 !important;
     margin: 0 !important;
-    padding: 6px 14px !important;
-    border-radius: 4px !important;
-    border: 1.5px solid #00f0ff !important;
+    padding: 3px 8px !important;
+    border-radius: 3px !important;
+    border: 1px solid #00f0ff !important;
     background: rgba(0, 240, 255, 0.08) !important;
     color: #00f0ff !important;
     font-weight: 800 !important;
-    font-size: 0.78rem !important;
-    letter-spacing: 0.04em !important;
+    font-size: 0.62rem !important;
+    line-height: 1.2 !important;
+    letter-spacing: 0.03em !important;
     height: auto !important;
+    min-height: 0 !important;
+    width: auto !important;
+    white-space: nowrap !important;
+    pointer-events: auto !important;
 }
 
-.profile-info-section .profile-inline-support-btn.following {
+.profile-info-section .profile-inline-support-btn.following,
+.profile-info-section .profile-contact-icons-row > .follow-btn.following,
+.profile-info-section .profile-contact-icons-row > * > .follow-btn.following {
     background: #00f0ff !important;
     color: #05070b !important;
 }
@@ -6641,128 +6548,6 @@
 
             &lt;!-- USER PERSONAL FEED CONTAINING POST, IMAGE, VIDEO, FILE, AUDIO --&gt;
             &lt;div class="social-feed" id="workerUserFeed" style="margin-top: 15px;"&gt;
-            &lt;!-- 1. User Text Post --&gt;
-            &lt;div class="social-post-card" data-type="text"&gt;
-            &lt;div class="post-header"&gt;
-            &lt;div class="post-avatar" data-worker-avatar&gt;W&lt;/div&gt;
-            &lt;div class="post-author-info"&gt;
-            &lt;h4&gt;&lt;span data-worker-name&gt;NAME&lt;/span&gt; &lt;svg class="worker-feed-verified-badge" viewBox="0 0 20 20" aria-hidden="true"&gt;&lt;circle cx="10" cy="10" r="9" fill="currentColor"/&gt;&lt;path d="m5.5 10 3 3 6-6" stroke="#050508" stroke-width="2" fill="none"/&gt;&lt;/svg&gt;&lt;/h4&gt;&lt;span&gt;1 OCT 2026&lt;/span&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;p class="post-text"&gt;&lt;/p&gt;
-            &lt;div class="post-actions"&gt;
-            &lt;div class="action-group-left"&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerSocialLike(this)"&gt;&lt;svg class="worker-feed-icon" data-icon="heart" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20.8 8.6c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.8 2.4Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openPostComments(this.closest('.social-post-card'), this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8.8 8.8 0 0 1-3.5-.7L4 20l1.2-3.6A7.1 7.1 0 0 1 4 11.5 7.5 7.5 0 0 1 12 4a7.5 7.5 0 0 1 8 7.5Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerRepost(this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m17 3 4 4-4 4M3 7h18M7 21l-4-4 4-4m14 4H3"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;div class="action-group-right"&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('phone', this)" title="Phone"&gt;&lt;i class="fa-solid fa-phone"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('email', this)" title="Mail"&gt;&lt;i class="fa-solid fa-envelope"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('location', this)" title="Location"&gt;&lt;i class="fa-solid fa-location-dot"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('whatsapp', this)" title="WhatsApp"&gt;&lt;i class="fa-brands fa-whatsapp"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openShareModal(this)" title="Share"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/&gt;&lt;path d="M9.7 13.3 21 3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.downloadPostMedia(this)" title="Download"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 3v12m-5-5 5 5 5-5M4 18v3h16v-3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-
-            &lt;!-- 2. User Image Post --&gt;
-            &lt;div class="social-post-card" data-type="image"&gt;
-            &lt;div class="post-header"&gt;
-            &lt;div class="post-avatar" data-worker-avatar&gt;W&lt;/div&gt;
-            &lt;div class="post-author-info"&gt;
-            &lt;h4&gt;&lt;span data-worker-name&gt;NAME&lt;/span&gt; &lt;svg class="worker-feed-verified-badge" viewBox="0 0 20 20" aria-hidden="true"&gt;&lt;circle cx="10" cy="10" r="9" fill="currentColor"/&gt;&lt;path d="m5.5 10 3 3 6-6" stroke="#050508" stroke-width="2" fill="none"/&gt;&lt;/svg&gt;&lt;/h4&gt;&lt;span&gt;1 OCT 2026&lt;/span&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;p class="post-text"&gt;&lt;/p&gt;
-            &lt;div class="post-media-container"&gt;&lt;/div&gt;
-            &lt;div class="post-actions"&gt;
-            &lt;div class="action-group-left"&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerSocialLike(this)"&gt;&lt;svg class="worker-feed-icon" data-icon="heart" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20.8 8.6c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.8 2.4Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openPostComments(this.closest('.social-post-card'), this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8.8 8.8 0 0 1-3.5-.7L4 20l1.2-3.6A7.1 7.1 0 0 1 4 11.5 7.5 7.5 0 0 1 12 4a7.5 7.5 0 0 1 8 7.5Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerRepost(this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m17 3 4 4-4 4M3 7h18M7 21l-4-4 4-4m14 4H3"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;div class="action-group-right"&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('phone', this)" title="Phone"&gt;&lt;i class="fa-solid fa-phone"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('email', this)" title="Mail"&gt;&lt;i class="fa-solid fa-envelope"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('location', this)" title="Location"&gt;&lt;i class="fa-solid fa-location-dot"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('whatsapp', this)" title="WhatsApp"&gt;&lt;i class="fa-brands fa-whatsapp"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openShareModal(this)" title="Share"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/&gt;&lt;path d="M9.7 13.3 21 3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.downloadPostMedia(this)" title="Download"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 3v12m-5-5 5 5 5-5M4 18v3h16v-3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;div class="social-post-card" data-type="video"&gt;
-            &lt;div class="post-header"&gt;
-            &lt;div class="post-avatar" data-worker-avatar&gt;W&lt;/div&gt;
-            &lt;div class="post-author-info"&gt;&lt;h4&gt;&lt;span data-worker-name&gt;NAME&lt;/span&gt;&lt;/h4&gt;&lt;span&gt;2 OCT 2026&lt;/span&gt;&lt;/div&gt;
-            &lt;/div&gt;
-            &lt;p class="post-text"&gt;&lt;/p&gt;
-            &lt;div class="post-media-container"&gt;&lt;video controls playsinline&gt;&lt;/video&gt;&lt;/div&gt;
-            &lt;div class="post-actions"&gt;
-            &lt;div class="action-group-left"&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerSocialLike(this)"&gt;&lt;svg class="worker-feed-icon" data-icon="heart" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20.8 8.6c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.8 2.4Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openPostComments(this.closest('.social-post-card'), this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8.8 8.8 0 0 1-3.5-.7L4 20l1.2-3.6A7.1 7.1 0 0 1 4 11.5 7.5 7.5 0 0 1 12 4a7.5 7.5 0 0 1 8 7.5Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerRepost(this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m17 3 4 4-4 4M3 7h18M7 21l-4-4 4-4m14 4H3"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;div class="action-group-right"&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('phone', this)" title="Phone"&gt;&lt;i class="fa-solid fa-phone"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('email', this)" title="Mail"&gt;&lt;i class="fa-solid fa-envelope"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('location', this)" title="Location"&gt;&lt;i class="fa-solid fa-location-dot"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('whatsapp', this)" title="WhatsApp"&gt;&lt;i class="fa-brands fa-whatsapp"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openShareModal(this)" title="Share"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/&gt;&lt;path d="M9.7 13.3 21 3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.downloadPostMedia(this)" title="Download"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 3v12m-5-5 5 5 5-5M4 18v3h16v-3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;div class="social-post-card" data-type="audio"&gt;
-            &lt;div class="post-header"&gt;
-            &lt;div class="post-avatar" data-worker-avatar&gt;W&lt;/div&gt;
-            &lt;div class="post-author-info"&gt;&lt;h4&gt;&lt;span data-worker-name&gt;NAME&lt;/span&gt;&lt;/h4&gt;&lt;span&gt;3 OCT 2026&lt;/span&gt;&lt;/div&gt;
-            &lt;/div&gt;
-            &lt;p class="post-text"&gt;&lt;/p&gt;
-            &lt;div class="post-media-container"&gt;&lt;audio controls&gt;&lt;/audio&gt;&lt;/div&gt;
-            &lt;div class="post-actions"&gt;
-            &lt;div class="action-group-left"&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerSocialLike(this)"&gt;&lt;svg class="worker-feed-icon" data-icon="heart" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20.8 8.6c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.8 2.4Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openPostComments(this.closest('.social-post-card'), this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8.8 8.8 0 0 1-3.5-.7L4 20l1.2-3.6A7.1 7.1 0 0 1 4 11.5 7.5 7.5 0 0 1 12 4a7.5 7.5 0 0 1 8 7.5Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerRepost(this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m17 3 4 4-4 4M3 7h18M7 21l-4-4 4-4m14 4H3"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;div class="action-group-right"&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('phone', this)" title="Phone"&gt;&lt;i class="fa-solid fa-phone"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('email', this)" title="Mail"&gt;&lt;i class="fa-solid fa-envelope"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('location', this)" title="Location"&gt;&lt;i class="fa-solid fa-location-dot"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('whatsapp', this)" title="WhatsApp"&gt;&lt;i class="fa-brands fa-whatsapp"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openShareModal(this)" title="Share"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/&gt;&lt;path d="M9.7 13.3 21 3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.downloadPostMedia(this)" title="Download"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 3v12m-5-5 5 5 5-5M4 18v3h16v-3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;div class="social-post-card" data-type="file"&gt;
-            &lt;div class="post-header"&gt;
-            &lt;div class="post-avatar" data-worker-avatar&gt;W&lt;/div&gt;
-            &lt;div class="post-author-info"&gt;&lt;h4&gt;&lt;span data-worker-name&gt;NAME&lt;/span&gt;&lt;/h4&gt;&lt;span&gt;4 OCT 2026&lt;/span&gt;&lt;/div&gt;
-            &lt;/div&gt;
-            &lt;p class="post-text"&gt;&lt;/p&gt;
-            &lt;div class="post-media-container"&gt;&lt;/div&gt;
-            &lt;div class="post-actions"&gt;
-            &lt;div class="action-group-left"&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerSocialLike(this)"&gt;&lt;svg class="worker-feed-icon" data-icon="heart" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20.8 8.6c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.8 2.4Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openPostComments(this.closest('.social-post-card'), this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8.8 8.8 0 0 1-3.5-.7L4 20l1.2-3.6A7.1 7.1 0 0 1 4 11.5 7.5 7.5 0 0 1 12 4a7.5 7.5 0 0 1 8 7.5Z"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="toggleWorkerRepost(this)"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m17 3 4 4-4 4M3 7h18M7 21l-4-4 4-4m14 4H3"/&gt;&lt;/svg&gt;&lt;span class="action-count"&gt;0&lt;/span&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;div class="action-group-right"&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('phone', this)" title="Phone"&gt;&lt;i class="fa-solid fa-phone"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('email', this)" title="Mail"&gt;&lt;i class="fa-solid fa-envelope"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('location', this)" title="Location"&gt;&lt;i class="fa-solid fa-location-dot"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.handlePostContactAction('whatsapp', this)" title="WhatsApp"&gt;&lt;i class="fa-brands fa-whatsapp"&gt;&lt;/i&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.openShareModal(this)" title="Share"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="m21 3-7.5 18-3.8-7.7L2 9.5 21 3Z"/&gt;&lt;path d="M9.7 13.3 21 3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;button class="action-btn" onclick="window.parent.downloadPostMedia(this)" title="Download"&gt;&lt;svg class="worker-feed-icon" viewBox="0 0 24 24" aria-hidden="true"&gt;&lt;path d="M12 3v12m-5-5 5 5 5-5M4 18v3h16v-3"/&gt;&lt;/svg&gt;&lt;/button&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-            &lt;/div&gt;
-
             &lt;!-- End of FEED Section --&gt;
             &lt;/div&gt;
 
@@ -6774,6 +6559,7 @@
             "use strict";
 
             const STORAGE_KEY = "hai_superhero_worker_profile";
+            const DEFAULT_YELLOW_COVER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='400'%3E%3Crect width='100%25' height='100%25' fill='%23f5d538'/%3E%3C/svg%3E";
 
             const defaultProfile = {
             name: "",
@@ -6788,78 +6574,15 @@
             profileImage: "",
             backgroundImage: "",
             workAvailable: true,
-            skills: [
-            "Add your skill",
-            "Add the service",
-            "Describe your skill",
-            "Describe the service that you provides"
-            ],
+            skills: [],
             sections: {
-            social: {
-            links: [{
-            label: "Location",
-            url: "https://maps.google.com/"
-            },
-            {
-            label: "App",
-            url: "#"
-            },
-            {
-            label: "Website",
-            url: "https://example.com/"
-            },
-            {
-            label: "YouTube",
-            url: "https://youtube.com/"
-            },
-            {
-            label: "Twitter",
-            url: "https://twitter.com/"
-            },
-            {
-            label: "Facebook",
-            url: "https://facebook.com/"
-            },
-            {
-            label: "LinkedIn",
-            url: "https://linkedin.com/"
-            },
-            {
-            label: "Instagram",
-            url: "https://instagram.com/"
-            },
-            {
-            label: "Telegram",
-            url: "https://telegram.org/"
-            },
-            {
-            label: "Justdial",
-            url: "https://www.justdial.com/"
-            },
-            {
-            label: "WhatsApp Channel",
-            url: "https://www.whatsapp.com/"
-            }
-            ]
-            },
-            about: {
-            text: "Write about yourself"
-            },
-            describeWork: {
-            text: "Describe the work you do"
-            },
-            areaOfRegion: {
-            text: "Add service coverage region"
-            },
-            resume: {
-            images: []
-            },
-            featured: {
-            items: ["Example:"]
-            },
-            works: {
-            items: []
-            } // Supports both images and paragraphs safely
+            social: { links: [] },
+            about: { text: "" },
+            describeWork: { text: "" },
+            areaOfRegion: { text: "" },
+            resume: { images: [] },
+            featured: { items: [] },
+            works: { items: [] }
             }
             };
 
@@ -6938,8 +6661,8 @@
             );
             profileData.professions = dbProfList;
             profileData.profession = dbProfList.length ? dbProfList.join(",") : "Select";
-            if (row.profile_image !== undefined &amp;&amp; row.profile_image !== null) profileData.profileImage = row.profile_image;
-            if (row.background_image !== undefined &amp;&amp; row.background_image !== null) profileData.backgroundImage = row.background_image;
+            profileData.profileImage = row.profile_image ? String(row.profile_image) : "";
+            profileData.backgroundImage = row.background_image ? String(row.background_image) : "";
             if (row.work_available !== undefined &amp;&amp; row.work_available !== null) profileData.workAvailable = Boolean(row.work_available);
             if (Array.isArray(row.skills)) profileData.skills = row.skills;
             if (row.sections &amp;&amp; typeof row.sections === "object") {
@@ -6947,83 +6670,86 @@
             }
             if (!profileData.sections) profileData.sections = { ...defaultProfile.sections };
             if (!profileData.sections.works) profileData.sections.works = { items: [] };
-            if (!profileData.sections.describeWork) profileData.sections.describeWork = { text: "Describe the work you do" };
-            if (!profileData.sections.areaOfRegion) profileData.sections.areaOfRegion = { text: "Add service coverage region" };
+            if (!profileData.sections.describeWork) profileData.sections.describeWork = { text: "" };
+            if (!profileData.sections.areaOfRegion) profileData.sections.areaOfRegion = { text: "" };
             }
 
             async function initData() {
-            try {
-            const stored = localStorage.getItem(getWorkerStorageKey()) || localStorage.getItem(STORAGE_KEY);
-            if (stored) {
-            profileData = { ...defaultProfile, ...JSON.parse(stored) };
-            const lsProfs = normalizeProfessionsList(
-            Array.isArray(profileData.professions) ? profileData.professions : (profileData.sections &amp;&amp; Array.isArray(profileData.sections.professions) ? profileData.sections.professions : null),
-            profileData.profession
-            );
-            profileData.professions = lsProfs;
-            profileData.profession = lsProfs.length ? lsProfs.join(",") : "Select";
-            if (!profileData.sections) profileData.sections = { ...defaultProfile.sections };
-            if (!profileData.sections.works) profileData.sections.works = { items: [] };
-            if (!profileData.sections.describeWork) profileData.sections.describeWork = { text: "Describe the work you do" };
-            if (!profileData.sections.areaOfRegion) profileData.sections.areaOfRegion = { text: "Add service coverage region" };
-            }
-            } catch (e) {
-            console.error("Error reading localStorage", e);
-            }
+            profileData = JSON.parse(JSON.stringify(defaultProfile));
             if (window.__INFINITY_READONLY_WORKER__ &amp;&amp; window.__INFINITY_READONLY_PREFILL__) {
                 const pf = window.__INFINITY_READONLY_PREFILL__;
-                if (pf.displayName &amp;&amp; !profileData.name) profileData.name = pf.displayName;
-                if (pf.avatarUrl &amp;&amp; !profileData.profileImage) profileData.profileImage = pf.avatarUrl;
+                if (pf.displayName) profileData.name = pf.displayName;
+                if (pf.avatarUrl) profileData.profileImage = pf.avatarUrl;
             }
             if (window.__INFINITY_PRELOADED_WORKER_PROFILE__) {
                 applyDbWorkerRow(window.__INFINITY_PRELOADED_WORKER_PROFILE__);
+                renderProfile();
+                if (window.__INFINITY_PRELOADED_WORKER_CONTACT__) {
+                    applyWorkerContactData(window.__INFINITY_PRELOADED_WORKER_CONTACT__);
+                }
+                if (window.__INFINITY_PRELOADED_WORKER_AVATAR__ &amp;&amp; !profileData.profileImage) {
+                    const wiImg = document.getElementById("workerInfoAvatarImg");
+                    if (wiImg) { wiImg.src = window.__INFINITY_PRELOADED_WORKER_AVATAR__; wiImg.style.display = "block"; }
+                }
+                if (typeof loadWorkerDbPosts === 'function') { void loadWorkerDbPosts(); }
+                return;
+            }
+            const uid = getActiveWorkerUserId();
+            let loadedFromDb = false;
+            try {
+                const url = uid ? "/api/worker/profile?user_id=" + encodeURIComponent(uid) : "/api/worker/profile";
+                const res = await fetch(url, { credentials: "include", cache: "no-store" });
+                if (res.ok) {
+                    const json = await res.json();
+                    if (json &amp;&amp; json.success &amp;&amp; json.data) {
+                        applyDbWorkerRow(json.data);
+                        loadedFromDb = true;
+                        try {
+                            if (!window.__INFINITY_READONLY_WORKER__ &amp;&amp; uid) {
+                                localStorage.setItem(STORAGE_KEY + "_" + uid, JSON.stringify(profileData));
+                            }
+                        } catch (err) {}
+                    }
+                }
+            } catch (e) {
+                console.error("Error loading worker profile from database", e);
+            }
+            if (!loadedFromDb &amp;&amp; !window.__INFINITY_READONLY_WORKER__ &amp;&amp; uid) {
+                try {
+                    const stored = localStorage.getItem(STORAGE_KEY + "_" + uid);
+                    if (stored) {
+                        profileData = { ...defaultProfile, ...JSON.parse(stored) };
+                        const lsProfs = normalizeProfessionsList(
+                            Array.isArray(profileData.professions) ? profileData.professions : (profileData.sections &amp;&amp; Array.isArray(profileData.sections.professions) ? profileData.sections.professions : null),
+                            profileData.profession
+                        );
+                        profileData.professions = lsProfs;
+                        profileData.profession = lsProfs.length ? lsProfs.join(",") : "Select";
+                    }
+                } catch (e) {}
             }
             renderProfile();
-            if (window.__INFINITY_PRELOADED_WORKER_CONTACT__) {
-                applyWorkerContactData(window.__INFINITY_PRELOADED_WORKER_CONTACT__);
-            }
-            if (window.__INFINITY_PRELOADED_WORKER_AVATAR__ &amp;&amp; !profileData.profileImage) {
-                const wiImg = document.getElementById("workerInfoAvatarImg");
-                if (wiImg) { wiImg.src = window.__INFINITY_PRELOADED_WORKER_AVATAR__; wiImg.style.display = "block"; }
+            if (uid) {
+                fetch("/api/profile/contact?user_id=" + encodeURIComponent(uid), { credentials: "include", cache: "no-store" })
+                    .then(r =&gt; r.ok ? r.json() : null)
+                    .then(j =&gt; { if (j &amp;&amp; j.success &amp;&amp; j.data) applyWorkerContactData(j.data); })
+                    .catch(() =&gt; {});
+                if (!profileData.profileImage) {
+                    fetch("/api/profile/avatar?user_id=" + encodeURIComponent(uid), { credentials: "include", cache: "no-store" })
+                        .then(r =&gt; r.ok ? r.json() : null)
+                        .then(j =&gt; { if (j &amp;&amp; j.success &amp;&amp; j.data &amp;&amp; j.data.avatar_url) { const wiImg = document.getElementById("workerInfoAvatarImg"); if (wiImg) { wiImg.src = j.data.avatar_url; wiImg.style.display = "block"; } } })
+                        .catch(() =&gt; {});
+                }
             }
             if (typeof loadWorkerDbPosts === 'function') { void loadWorkerDbPosts(); }
-            if (window.__INFINITY_PRELOADED_WORKER_PROFILE__) { return; }
-            try {
-            const uid = getActiveWorkerUserId();
-            const url = uid ? "/api/worker/profile?user_id=" + encodeURIComponent(uid) : "/api/worker/profile";
-            const res = await fetch(url, { credentials: "include", cache: "no-store" });
-            if (res.ok) {
-            const json = await res.json();
-            if (json &amp;&amp; json.success &amp;&amp; json.data) {
-            applyDbWorkerRow(json.data);
-            try {
-            localStorage.setItem(getWorkerStorageKey(), JSON.stringify(profileData));
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(profileData));
-            } catch (err) {}
-            renderProfile();
-            }
-            }
-            if (uid) {
-            fetch("/api/profile/contact?user_id=" + encodeURIComponent(uid), { credentials: "include", cache: "no-store" })
-                .then(r =&gt; r.ok ? r.json() : null)
-                .then(j =&gt; { if (j &amp;&amp; j.success &amp;&amp; j.data) applyWorkerContactData(j.data); })
-                .catch(() =&gt; {});
-            if (!profileData.profileImage) {
-            fetch("/api/profile/avatar?user_id=" + encodeURIComponent(uid), { credentials: "include", cache: "no-store" })
-                .then(r =&gt; r.ok ? r.json() : null)
-                .then(j =&gt; { if (j &amp;&amp; j.success &amp;&amp; j.data &amp;&amp; j.data.avatar_url) { const wiImg = document.getElementById("workerInfoAvatarImg"); if (wiImg) { wiImg.src = j.data.avatar_url; wiImg.style.display = "block"; } } })
-                .catch(() =&gt; {});
-            }
-            }
-            } catch (e) {
-            console.error("Error loading worker profile from database", e);
-            }
             }
 
             async function saveData() {
             try {
-            localStorage.setItem(getWorkerStorageKey(), JSON.stringify(profileData));
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(profileData));
+            const _saveUid = getActiveWorkerUserId();
+            if (!window.__INFINITY_READONLY_WORKER__ &amp;&amp; _saveUid) {
+                localStorage.setItem(STORAGE_KEY + "_" + _saveUid, JSON.stringify(profileData));
+            }
             } catch (e) {
             console.error("Error saving to localStorage", e);
             }
@@ -7070,9 +6796,9 @@
             if (profileData.profileImage) {
             document.getElementById("headerPortrait").src = profileData.profileImage;
             }
-            if (profileData.backgroundImage) {
+            {
             const _covImg = document.getElementById("workerCoverImg");
-            if (_covImg) { _covImg.src = profileData.backgroundImage; }
+            if (_covImg) { _covImg.src = profileData.backgroundImage || DEFAULT_YELLOW_COVER; }
             }
 
             const toggleEl = document.getElementById("workStatusToggle");
@@ -7087,7 +6813,10 @@
             const wiHandleEl = document.getElementById("workerInfoHandle");
             if (wiHandleEl) { let u = ""; try { const s = JSON.parse(localStorage.getItem("infinityAccountSessions") || "{}") || {}; const ud = JSON.parse(localStorage.getItem("userData") || "null"); u = (!window.__INFINITY_READONLY_WORKER__ ? (s.creator?.profile?.username || ud?.profile?.username || "") : (window.__INFINITY_READONLY_TARGET_USERNAME__ || "")); } catch (e) {} wiHandleEl.textContent = String(u || wiName.toLowerCase().trim().replace(/\s+/g, "_")).replace(/^(?:♾️|♾|∞|@)+/u, ""); }
             const wiImg = document.getElementById("workerInfoAvatarImg");
-            if (wiImg &amp;&amp; profileData.profileImage) { wiImg.src = profileData.profileImage; wiImg.style.display = "block"; }
+            if (wiImg) {
+                if (profileData.profileImage) { wiImg.src = profileData.profileImage; wiImg.style.display = "block"; }
+                else { wiImg.removeAttribute("src"); wiImg.style.display = "none"; }
+            }
             const wiLabel = document.getElementById("workerInfoAvatarLabel");
             const wiBadge = document.getElementById("workerInfoAvatarBadge");
             const wiInput = document.getElementById("workerInfoAvatarInput");
@@ -7098,16 +6827,25 @@
                 el.style.display = window.__INFINITY_READONLY_WORKER__ ? "none" : "";
             });
             if (window.__INFINITY_READONLY_WORKER__) {
+                const wiTargetId = String((typeof getActiveWorkerUserId === "function" ? getActiveWorkerUserId() : "") || "").trim();
+                const wiViewerId = String((window.parent &amp;&amp; typeof window.parent.getActiveAccountIdentity === "function" ? window.parent.getActiveAccountIdentity()?.id : "") || (window.parent &amp;&amp; typeof window.parent.getCurrentViewerUserId === "function" ? window.parent.getCurrentViewerUserId() : "") || "").trim();
+                const wiIsSelf = Boolean(wiTargetId &amp;&amp; wiViewerId &amp;&amp; wiTargetId === wiViewerId);
                 if (wiLabel) wiLabel.classList.add("readonly");
                 if (wiBadge) wiBadge.style.display = "none";
                 if (wiInput) wiInput.disabled = true;
                 if (wiSwitcher) wiSwitcher.style.setProperty("display", "none", "important");
-                if (wiSupWrap) wiSupWrap.style.display = "flex";
-                if (wiSupBtn) {
-                    wiSupBtn.dataset.author = wiName;
-                    wiSupBtn.dataset.authorId = (typeof getActiveWorkerUserId === "function" ? getActiveWorkerUserId() : "") || "";
-                    if (window.parent &amp;&amp; typeof window.parent.syncSupportButtonElement === "function") {
-                        window.parent.syncSupportButtonElement(wiSupBtn);
+                if (wiIsSelf) {
+                    if (wiSupWrap) wiSupWrap.style.setProperty("display", "none", "important");
+                    if (wiSupBtn) wiSupBtn.style.setProperty("display", "none", "important");
+                } else {
+                    if (wiSupWrap) wiSupWrap.style.display = "flex";
+                    if (wiSupBtn) {
+                        wiSupBtn.style.removeProperty("display");
+                        wiSupBtn.dataset.author = wiName;
+                        wiSupBtn.dataset.authorId = wiTargetId;
+                        if (window.parent &amp;&amp; typeof window.parent.syncSupportButtonElement === "function") {
+                            window.parent.syncSupportButtonElement(wiSupBtn);
+                        }
                     }
                 }
             } else {
@@ -8091,6 +7829,9 @@
                         const btnEl = footerBtns[idxMap[target] ?? 2] || null;
                         p.filterFeed(target, btnEl);
                     }
+                    if (target === 'all' && typeof p.enforceExactHomeLayout === 'function') {
+                        p.enforceExactHomeLayout();
+                    }
                 }
             }
 
@@ -8268,16 +8009,25 @@
             const wfSupWrap = document.getElementById('workerSupportWrap');
             const wfSupBtn = document.getElementById('workerSupportBtn');
             if (window.__INFINITY_READONLY_WORKER__) {
+                const wfTargetId = String((typeof getActiveWorkerUserId === 'function' ? getActiveWorkerUserId() : '') || '').trim();
+                const wfViewerId = String((window.parent &amp;&amp; typeof window.parent.getActiveAccountIdentity === 'function' ? window.parent.getActiveAccountIdentity()?.id : '') || (window.parent &amp;&amp; typeof window.parent.getCurrentViewerUserId === 'function' ? window.parent.getCurrentViewerUserId() : '') || '').trim();
+                const wfIsSelf = Boolean(wfTargetId &amp;&amp; wfViewerId &amp;&amp; wfTargetId === wfViewerId);
                 if (wfLabel) wfLabel.classList.add('readonly');
                 if (wfBadge) wfBadge.style.display = 'none';
                 if (wfInput) wfInput.disabled = true;
                 if (wfSwitcher) wfSwitcher.style.setProperty('display', 'none', 'important');
-                if (wfSupWrap) wfSupWrap.style.display = 'flex';
-                if (wfSupBtn) {
-                    wfSupBtn.dataset.author = name;
-                    wfSupBtn.dataset.authorId = (typeof getActiveWorkerUserId === 'function' ? getActiveWorkerUserId() : '') || '';
-                    if (window.parent &amp;&amp; typeof window.parent.syncSupportButtonElement === 'function') {
-                        window.parent.syncSupportButtonElement(wfSupBtn);
+                if (wfIsSelf) {
+                    if (wfSupWrap) wfSupWrap.style.setProperty('display', 'none', 'important');
+                    if (wfSupBtn) wfSupBtn.style.setProperty('display', 'none', 'important');
+                } else {
+                    if (wfSupWrap) wfSupWrap.style.display = 'flex';
+                    if (wfSupBtn) {
+                        wfSupBtn.style.removeProperty('display');
+                        wfSupBtn.dataset.author = name;
+                        wfSupBtn.dataset.authorId = wfTargetId;
+                        if (window.parent &amp;&amp; typeof window.parent.syncSupportButtonElement === 'function') {
+                            window.parent.syncSupportButtonElement(wfSupBtn);
+                        }
                     }
                 }
             } else {
@@ -8332,11 +8082,11 @@
             }
             const isRo = Boolean(window.__INFINITY_READONLY_WORKER__);
             const map = {
-                all: { title: 'No posts yet', ownSub: 'Publish your first post', roSub: 'No posts published yet.', btn: 'Publish Post' },
-                image: { title: 'No image posts yet', ownSub: 'Publish your first image post', roSub: 'No image posts published yet.', btn: 'Publish Image Post' },
-                video: { title: 'No video posts yet', ownSub: 'Publish your first video post', roSub: 'No video posts published yet.', btn: 'Publish Video Post' },
-                audio: { title: 'No audio posts yet', ownSub: 'Publish your first audio post', roSub: 'No audio posts published yet.', btn: 'Publish Audio Post' },
-                file: { title: 'No file posts yet', ownSub: 'Publish your first file post', roSub: 'No file posts published yet.', btn: 'Publish File Post' }
+                all: { title: 'Not Yet Published', btn: 'Publish Post' },
+                image: { title: 'Not Yet Published', btn: 'Publish Image Post' },
+                video: { title: 'Not Yet Published', btn: 'Publish Video Post' },
+                audio: { title: 'Not Yet Published', btn: 'Publish Audio Post' },
+                file: { title: 'Not Yet Published', btn: 'Publish File Post' }
             };
             const cfg = map[t] || map.all;
             feed.style.setProperty('display', 'none', 'important');
@@ -8344,7 +8094,6 @@
             emptyEl.innerHTML =
                 '&lt;div class="profile-feed-empty-icon"&gt;&lt;svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"&gt;&lt;rect x="4" y="4" width="16" height="16" rx="2"/&gt;&lt;path d="M12 4v16M4 12h16"/&gt;&lt;/svg&gt;&lt;/div&gt;' +
                 '&lt;h3 class="profile-feed-empty-title"&gt;' + cfg.title + '&lt;/h3&gt;' +
-                '&lt;p class="profile-feed-empty-subtitle"&gt;' + (isRo ? cfg.roSub : cfg.ownSub) + '&lt;/p&gt;' +
                 (isRo ? '' : '&lt;button type="button" class="profile-feed-empty-btn"&gt;' + cfg.btn + '&lt;/button&gt;');
             const _eb = emptyEl.querySelector('.profile-feed-empty-btn');
             if (_eb) _eb.onclick = function () { if (window.parent &amp;&amp; window.parent.openPostCreatorForType) window.parent.openPostCreatorForType(t); };
@@ -8570,9 +8319,9 @@
             </div>
             <!-- FOOTER TABS -->
             <footer class="app-footer" style="position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; height: 60px; background: #18181c; border-top: 1px solid #2a2a35; display: flex; z-index: 4700;">
-                <button class="footer-btn" id="btn-info-tab-home" onclick="exitAllInfoHubToBusinessTab('home')" style="flex: 1; border: none; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 600; color: #777788; cursor: pointer; gap: 4px; white-space: nowrap; padding: 0 2px;">
-                    <i class="fa-solid fa-house"></i>
-                    <span>Home</span>
+                <button class="footer-btn" id="btn-info-tab-home" onclick="exitAllInfoHubToBusinessTab('home')" style="flex: 1; border: none; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 600; color: #777788; cursor: pointer; gap: 4px; white-space: nowrap; padding: 0 2px;" title="Info">
+                    <i class="fa-solid fa-database"></i>
+                    <span>Info</span>
                 </button>
                 <button class="footer-btn" id="btn-info-tab-staff" onclick="exitAllInfoHubToBusinessTab('staff')" style="flex: 1; border: none; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 600; color: #777788; cursor: pointer; gap: 4px; white-space: nowrap; padding: 0 2px;">
                     <i class="fa-solid fa-id-badge"></i>
@@ -8990,9 +8739,9 @@
 
         <!-- BUSINESS 5-ICON FOOTER (HOME / STAFF / PRODUCTS / SERVICES / VACANCIES) -->
         <footer class="business-app-footer" id="acctReqBusinessFooter" style="display:none; position:relative; bottom:auto; left:auto; transform:none; width:100%; max-width:100%; height:65px; flex-shrink:0; z-index:2;">
-            <button type="button" class="business-footer-btn active" onclick="window.navigateFromAccountRequestsBusinessFooter('home')" title="Home">
-                <i class="fa-solid fa-house"></i>
-                <span>Home</span>
+            <button type="button" class="business-footer-btn active" onclick="window.navigateFromAccountRequestsBusinessFooter('home')" title="Info">
+                <i class="fa-solid fa-database"></i>
+                <span>Info</span>
             </button>
             <button type="button" class="business-footer-btn" onclick="window.navigateFromAccountRequestsBusinessFooter('staff')" title="Staff">
                 <i class="fa-solid fa-id-badge"></i>
@@ -9139,9 +8888,9 @@
         <div class="footer-item" onclick="window.closeAccountReviews(); navigateFromOverlayFooter('space');"><i class="fa-solid fa-rocket footer-icon"></i><span class="footer-label">SPACE</span></div>
     </footer>
     <footer id="reviewsBusinessFooter" class="business-app-footer" style="display:none;position:relative;bottom:auto;left:auto;transform:none;width:100%;max-width:100%;height:65px;flex-shrink:0;z-index:2;">
-        <button type="button" class="business-footer-btn active" onclick="window.navigateFromAccountReviewsBusinessFooter('home')" title="Home">
-            <i class="fa-solid fa-house"></i>
-            <span>Home</span>
+        <button type="button" class="business-footer-btn active" onclick="window.navigateFromAccountReviewsBusinessFooter('home')" title="Info">
+            <i class="fa-solid fa-database"></i>
+            <span>Info</span>
         </button>
         <button type="button" class="business-footer-btn" onclick="window.navigateFromAccountReviewsBusinessFooter('staff')" title="Staff">
             <i class="fa-solid fa-id-badge"></i>
@@ -9207,4 +8956,36 @@
             </button>
         </div>
     </div>
+</div>
+
+<!-- INFINITY TEAM QUERIES CHAT OVERLAY (UNIQUE PER ACCOUNT) -->
+<div id="infinityQueriesOverlay" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;width:100%;max-width:430px;margin:0 auto;box-sizing:border-box;z-index:9520;background:#0a0b0d;color:#ffffff;flex-direction:column;overflow:hidden;box-shadow:0 0 0 100vmax #050508;">
+    <header style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:#141518;border-bottom:1px solid rgba(255,255,255,0.08);flex-shrink:0;">
+        <button type="button" onclick="window.closeInfinityQueriesPage()" aria-label="Back" style="background:none;border:none;color:#ffffff;font-size:1.35rem;cursor:pointer;padding:6px 4px;line-height:1;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <i class="fa-solid fa-chevron-left"></i>
+        </button>
+        <div style="width:46px;height:46px;border-radius:4px;background:#ffffff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;padding:3px;box-sizing:border-box;">
+            <img src="/infinity-mark.svg" alt="Infinity" style="width:100%;height:100%;object-fit:contain;display:block;" />
+        </div>
+        <div style="display:flex;flex-direction:column;min-width:0;flex:1;justify-content:center;">
+            <div style="font-family:Georgia,'Times New Roman',serif;font-size:1.2rem;font-weight:900;color:#ffffff;letter-spacing:0.6px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">&ldquo;INFINITY&rdquo; TEAM</div>
+            <div style="font-family:Georgia,'Times New Roman',serif;font-size:0.78rem;color:#d1d5db;letter-spacing:0.4px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">www.companyinfinity.com</div>
+        </div>
+    </header>
+    <div id="iqChatBody" class="nc-chat-body" style="flex:1 1 auto;min-height:0;overflow-y:auto;padding:16px 12px;display:flex;flex-direction:column;gap:10px;background:#0a0b0d;-webkit-overflow-scrolling:touch;">
+        <div class="nc-date-label" style="align-self:center;background:#1e2024;color:#9ca3af;font-size:0.7rem;font-weight:700;letter-spacing:0.6px;padding:5px 14px;border-radius:999px;margin-bottom:4px;">TODAY</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:#0f1014;border-top:1px solid rgba(255,255,255,0.06);flex-shrink:0;">
+        <input type="text" id="iqMessageInput" class="nc-message-input" placeholder="Message..." autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();window.sendInfinityQueryMessage();}" style="flex:1;min-width:0;padding:11px 16px;border-radius:999px;border:1px solid #2c2f36;background:#23252a;color:#ffffff;font-size:0.95rem;outline:none;" />
+        <button type="button" id="iqSendBtn" onclick="window.sendInfinityQueryMessage()" aria-label="Send" style="width:44px;height:44px;border-radius:50%;border:none;background:#22c55e;color:#052e16;font-size:1.1rem;font-weight:900;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;box-shadow:0 2px 10px rgba(34,197,94,0.35);">
+            <i class="fa-solid fa-paper-plane"></i>
+        </button>
+    </div>
+    <footer id="queriesDefaultFooter" class="fixed-footer" style="position:relative;bottom:auto;left:auto;transform:none;width:100%;max-width:100%;height:65px;flex-shrink:0;z-index:2;">
+        <div class="footer-item" onclick="window.closeInfinityQueriesPage(); navigateFromOverlayFooter('image');"><i class="fa-solid fa-images footer-icon"></i><span class="footer-label">IMAGES</span></div>
+        <div class="footer-item" onclick="window.closeInfinityQueriesPage(); navigateFromOverlayFooter('video');"><i class="fa-solid fa-video footer-icon"></i><span class="footer-label">VIDEOS</span></div>
+        <div class="footer-item active" onclick="window.closeInfinityQueriesPage(); navigateFromOverlayFooter('all');"><i class="fa-solid fa-house footer-icon"></i><span class="footer-label">HOME</span></div>
+        <div class="footer-item" onclick="window.closeInfinityQueriesPage(); navigateFromOverlayFooter('menu');"><i class="fa-solid fa-briefcase footer-icon"></i><span class="footer-label">MENU</span></div>
+        <div class="footer-item" onclick="window.closeInfinityQueriesPage(); navigateFromOverlayFooter('space');"><i class="fa-solid fa-rocket footer-icon"></i><span class="footer-label">SPACE</span></div>
+    </footer>
 </div>

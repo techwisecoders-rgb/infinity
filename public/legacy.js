@@ -1149,11 +1149,63 @@
             return author.toLowerCase();
         }
 
+        function normalizeSupportHandle(v) {
+            return String(v || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim().toLowerCase();
+        }
+
+        function isOwnSupportButton(btn) {
+            if (!btn) return false;
+            try {
+                const activeIdentity = typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity() : null;
+                const activeUid = String(activeIdentity?.id || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : '') || '').trim();
+                const postAuthorId = getFollowButtonAuthorId(btn);
+                const header = btn.closest('.post-header');
+                const post = btn.closest('.social-post-card');
+                const isNestedOrigin = Boolean(header?.classList.contains('repost-origin-header'));
+                const isInOwnWorkerFeed = Boolean(!isNestedOrigin && post && post.closest('#workerUserFeed') && !btn.ownerDocument?.defaultView?.__INFINITY_READONLY_WORKER__);
+                const isInOwnUserFeed = Boolean(!isNestedOrigin && post && post.closest('#userFeed'));
+                if (activeUid && postAuthorId) {
+                    return activeUid === String(postAuthorId);
+                }
+                if (isInOwnUserFeed || isInOwnWorkerFeed) return true;
+                const activeName = String(activeIdentity?.display_name || '').trim().toLowerCase();
+                const activeHandle = normalizeSupportHandle(activeIdentity?.username);
+                const activeEmail = String(activeIdentity?.email || '').trim().toLowerCase();
+                const targetKey = getFollowButtonTargetKey(btn);
+                const postAuthorHandle = normalizeSupportHandle(btn?.dataset?.author || targetKey);
+                const handleEl = btn.closest('.profile-info-section')?.querySelector('.profile-handle');
+                const profileHandle = handleEl ? normalizeSupportHandle(handleEl.textContent) : '';
+                if (activeUid && (
+                    (activeName && targetKey && activeName === targetKey) ||
+                    (activeEmail && targetKey && activeEmail === targetKey) ||
+                    (activeHandle && postAuthorHandle && activeHandle === postAuthorHandle) ||
+                    (activeHandle && profileHandle && activeHandle === profileHandle)
+                )) {
+                    return true;
+                }
+            } catch {}
+            return false;
+        }
+        window.isOwnSupportButton = isOwnSupportButton;
+
+        function hideOwnSupportButton(btn) {
+            if (!btn) return;
+            btn.classList.remove('following');
+            btn.dataset.selfHidden = '1';
+            btn.style.setProperty('display', 'none', 'important');
+            const wrap = btn.closest('#workerInfoSupportWrap, #workerSupportWrap');
+            if (wrap) wrap.style.setProperty('display', 'none', 'important');
+        }
+
         function applySupportStateToAllButtons(targetKey, isSupported, targetAuthorId) {
             const normKey = String(targetKey || '').trim().toLowerCase();
             const normId = String(targetAuthorId || '').trim();
             if (!normKey && !normId) return;
             getAllSupportButtons().forEach(b => {
+                if (isOwnSupportButton(b)) {
+                    hideOwnSupportButton(b);
+                    return;
+                }
                 const bKey = getFollowButtonTargetKey(b);
                 const bId = getFollowButtonAuthorId(b);
                 const matchById = Boolean(normId && bId && normId === bId);
@@ -1182,6 +1234,10 @@
                 supportedSet.forEach(k => { store.followsByAccount[acctKey][k] = true; });
                 supportedIdSet.forEach(id => { store.followsByAccount[acctKey]['id:' + id] = true; });
                 getAllSupportButtons().forEach(b => {
+                    if (isOwnSupportButton(b)) {
+                        hideOwnSupportButton(b);
+                        return;
+                    }
                     const key = getFollowButtonTargetKey(b);
                     const bId = getFollowButtonAuthorId(b);
                     if (!key && !bId) return;
@@ -1199,6 +1255,14 @@
         window.toggleFollow = toggleFollow;
         window.syncSupportButtonElement = function (btn) {
             if (!btn) return;
+            if (isOwnSupportButton(btn)) {
+                hideOwnSupportButton(btn);
+                return;
+            }
+            if (btn.dataset.selfHidden === '1') {
+                delete btn.dataset.selfHidden;
+                btn.style.removeProperty('display');
+            }
             const key = getFollowButtonTargetKey(btn);
             const bId = getFollowButtonAuthorId(btn);
             if (!key && !bId) return;
@@ -1215,31 +1279,12 @@
 
         async function toggleFollow(btn) {
             if (!btn) return;
-            const post = btn.closest('.social-post-card');
-            const header = btn.closest('.post-header');
-            const isNestedOrigin = Boolean(header?.classList.contains('repost-origin-header'));
             const activeIdentity = typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity() : null;
             const activeUid = activeIdentity?.id || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : null);
             const postAuthorId = getFollowButtonAuthorId(btn);
-            const normalizeHandle = (v) => String(v || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim().toLowerCase();
-            const activeName = String(activeIdentity?.display_name || '').trim().toLowerCase();
-            const activeHandle = normalizeHandle(activeIdentity?.username);
             const targetKey = getFollowButtonTargetKey(btn);
-            const postAuthorHandle = normalizeHandle(btn?.dataset?.author || targetKey);
-            const isInOwnWorkerFeed = Boolean(!isNestedOrigin && post && post.closest('#workerUserFeed') && !btn.ownerDocument?.defaultView?.__INFINITY_READONLY_WORKER__);
-            const isInOwnUserFeed = Boolean(!isNestedOrigin && post && post.closest('#userFeed'));
-            let isOwnPost = false;
-            if (activeUid && postAuthorId) {
-                isOwnPost = (String(activeUid) === String(postAuthorId));
-            } else {
-                isOwnPost = Boolean(
-                    isInOwnUserFeed ||
-                    isInOwnWorkerFeed ||
-                    (activeUid && activeName && targetKey && activeName === targetKey) ||
-                    (activeUid && activeHandle && postAuthorHandle && activeHandle === postAuthorHandle)
-                );
-            }
-            if (isOwnPost) {
+            if (isOwnSupportButton(btn)) {
+                hideOwnSupportButton(btn);
                 alert('You cannot support your own account.');
                 return;
             }
@@ -1481,13 +1526,11 @@
             const footer = document.querySelector('.fixed-footer');
 
             if (activeView === 'user') {
-                activeView = 'home';
-                try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
                 userPage.style.display = 'none';
                 if (companyPage) companyPage.style.display = 'none';
-                homeFeed.style.display = 'flex';
-                footer.style.display = 'flex';
-                header.classList.remove('hidden');
+                if (typeof window.enforceExactHomeLayout === 'function') {
+                    window.enforceExactHomeLayout();
+                }
             } else {
                 activeView = 'user';
                 try { localStorage.setItem('infinityActivePageView', 'business'); } catch {}
@@ -1621,7 +1664,14 @@
                 'postCreatorModal',
                 'shareModalOverlay',
                 'businessEditModal',
-                'authorProfileOverlay'
+                'authorProfileOverlay',
+                'studentProfilePage',
+                'messageFloaterPage',
+                'infinityQueriesOverlay',
+                'accountReviewsPageOverlay',
+                'accountRequestsOverlay',
+                'sendRequestPageOverlay',
+                'writeReviewModal'
             ];
             overlayIds.forEach(id => {
                 const el = document.getElementById(id);
@@ -1638,6 +1688,56 @@
             if (typeof window.closeNetworkRecipientMenu === 'function') window.closeNetworkRecipientMenu();
         }
 
+
+        window.enforceExactHomeLayout = function (skipUrlReset) {
+            if (typeof closeAllAppOverlaysForFooter === 'function') {
+                closeAllAppOverlaysForFooter();
+            }
+            document.body.classList.remove('viewing-other-profile', 'worker-feed-mode');
+            activeView = 'home';
+            isMarketOpen = false;
+            isJobsOpen = false;
+
+            const _mp = document.getElementById('marketMatrixPage');
+            if (_mp) _mp.style.display = 'none';
+            const _jp = document.getElementById('jobsMatrixPage');
+            if (_jp) _jp.style.display = 'none';
+
+            const _sp = document.getElementById('socialMediaPage');
+            if (_sp) _sp.style.display = 'flex';
+
+            const _mh = document.getElementById('mainHeader');
+            if (_mh) {
+                _mh.classList.remove('hidden');
+                _mh.style.display = 'flex';
+            }
+
+            const _sf = document.getElementById('socialFeed');
+            if (_sf) _sf.style.display = 'flex';
+
+            if (typeof setHomeFeedFloatingActionsVisible === 'function') {
+                setHomeFeedFloatingActionsVisible(true);
+            } else {
+                document.querySelectorAll('.home-feed-floating-action').forEach(btn => {
+                    btn.style.display = 'flex';
+                });
+            }
+
+            const _mainFooter = document.querySelector('#socialMediaPage > .fixed-footer') || document.querySelector('.fixed-footer');
+            if (_mainFooter) {
+                _mainFooter.style.display = 'flex';
+                const _items = _mainFooter.querySelectorAll('.footer-item');
+                if (_items && _items[2]) {
+                    _items.forEach(item => item.classList.remove('active'));
+                    _items[2].classList.add('active');
+                }
+            }
+
+            try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
+            if (!skipUrlReset && typeof window.resetInfinityUrlToHome === 'function') {
+                window.resetInfinityUrlToHome();
+            }
+        };
 
         let homeHeaderSelectedType = 'all';
         let homeHeaderSearchQuery = '';
@@ -2041,17 +2141,32 @@
             const card = document.getElementById('homePinnedWelcomeCard');
             const feed = document.getElementById('socialFeed');
             if (!card || !feed) return;
+            const isShownEl = (el) => {
+                if (!el) return false;
+                const cs = window.getComputedStyle(el);
+                return cs.display !== 'none' && cs.visibility !== 'hidden';
+            };
             const spaceHdrOpen = document.getElementById('spaceCategoryHeader')?.style.display === 'flex';
             const isMatrix = feed.classList.contains('matrix-grid');
+            const imgIcon = document.getElementById('imageHeaderIcon');
+            const vidIcon = document.getElementById('videoHeaderIcon');
+            const inMediaFilter = isMatrix || (imgIcon && imgIcon.style.display === 'block') || (vidIcon && vidIcon.style.display === 'block');
             const typeFiltered = typeof homeHeaderSelectedType !== 'undefined' && homeHeaderSelectedType !== 'all';
             const hasSearch = typeof homeHeaderSearchQuery !== 'undefined' && Boolean(homeHeaderSearchQuery);
-            const show = (typeof activeView === 'undefined' || activeView === 'home') && !spaceHdrOpen && !isMatrix && !typeFiltered && !hasSearch;
-            card.style.display = show ? 'flex' : 'none';
+            const anyAccountOrOverlayOpen =
+                isShownEl(document.getElementById('userProfilePage')) ||
+                isShownEl(document.getElementById('allInfoHubOverlay')) ||
+                isShownEl(document.getElementById('studentProfilePage')) ||
+                isShownEl(document.getElementById('authorProfileOverlay')) ||
+                isShownEl(document.getElementById('visitorFeedPage')) ||
+                isShownEl(document.getElementById('workerProfileOverlay')) ||
+                isShownEl(document.getElementById('marketMatrixPage')) ||
+                isShownEl(document.getElementById('jobsMatrixPage')) ||
+                isShownEl(document.getElementById('homeJobsHubPage'));
+            const show = (typeof activeView === 'undefined' || activeView === 'home') && !spaceHdrOpen && !inMediaFilter && !typeFiltered && !hasSearch && !anyAccountOrOverlayOpen;
+            card.style.setProperty('display', show ? 'flex' : 'none', 'important');
             const jobsBlinkEl = document.getElementById('homeJobsBlinkText');
             if (jobsBlinkEl) {
-                const imgIcon = document.getElementById('imageHeaderIcon');
-                const vidIcon = document.getElementById('videoHeaderIcon');
-                const inMediaFilter = isMatrix || (imgIcon && imgIcon.style.display === 'block') || (vidIcon && vidIcon.style.display === 'block');
                 jobsBlinkEl.style.display = inMediaFilter ? 'none' : '';
             }
         };
@@ -2127,7 +2242,7 @@
                     emptyEl.textContent = 'Loading posts...';
                     emptyEl.style.display = 'block';
                 } else {
-                    emptyEl.textContent = isFiltering ? 'No matching posts found.' : 'No posts yet.';
+                    emptyEl.textContent = homeHeaderSearchQuery ? 'No matching posts found.' : 'Not Yet Published';
                     emptyEl.style.display = 'block';
                 }
             } else if (emptyEl) {
@@ -2148,7 +2263,8 @@
             const _mp = document.getElementById('marketMatrixPage'); if (_mp) _mp.style.display = 'none';
             const _jp = document.getElementById('jobsMatrixPage'); if (_jp) _jp.style.display = 'none';
             const _sp = document.getElementById('socialMediaPage'); if (_sp) _sp.style.display = 'flex';
-            const _mh = document.getElementById('mainHeader'); if (_mh) _mh.classList.remove('hidden');
+            const _mh = document.getElementById('mainHeader'); if (_mh) { _mh.classList.remove('hidden'); _mh.style.display = 'flex'; }
+            if (typeof setHomeFeedFloatingActionsVisible === 'function') setHomeFeedFloatingActionsVisible(true);
             restoreFeedOriginalOrder(document.getElementById('socialFeed'));
             if (type === 'all') {
                 homeHeaderSelectedType = 'all';
@@ -2193,6 +2309,9 @@
             // Close profile containers if open
             document.getElementById('userProfilePage').style.display = 'none';
             const _spClose = document.getElementById('studentProfilePage'); if (_spClose) _spClose.style.display = 'none';
+            if (typeof window.enforceExactHomeLayout === 'function') {
+                window.enforceExactHomeLayout();
+            }
             (document.getElementById('personalProfilePage') || { style: {} }).style.display = 'none';
             document.getElementById('socialFeed').style.display = 'flex';
 
@@ -2226,7 +2345,10 @@
 
             const posts = feedContainer.querySelectorAll('.social-post-card');
 
-            // TOGGLE 3x4 MATRIX GRID FOR MEDIA TYPES (Both images and videos use grid layout when filtered)
+            // TOGGLE 2x3 MATRIX GRID FOR MEDIA TYPES (Images / Videos footer tabs)
+            if (typeof window.cancelMediaBatchFlow === 'function') {
+                window.cancelMediaBatchFlow();
+            }
             if (type !== 'all') {
                 feedContainer.classList.add('matrix-grid');
             } else {
@@ -2250,10 +2372,15 @@
             if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
             if (typeof window.syncProgressiveHomeFeed === 'function') window.syncProgressiveHomeFeed();
 
-            window.scrollTo({
-                top: 0,
-                behavior: 'smooth'
-            });
+            if (activeView === 'home' && (type === 'image' || type === 'video') && typeof window.startMediaBatchFlow === 'function') {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+                window.startMediaBatchFlow(feedContainer, type);
+            } else {
+                window.scrollTo({
+                    top: 0,
+                    behavior: 'smooth'
+                });
+            }
             if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
         }
 
@@ -2430,7 +2557,7 @@
                 feed.after(emptyMessage);
             }
             const anyShown = posts.some(post => postCardMatchesType(post, subType));
-            emptyMessage.textContent = anyShown ? '' : `No ${title.toLowerCase()} posts yet.`;
+            emptyMessage.textContent = anyShown ? '' : 'Not Yet Published';
             emptyMessage.style.display = anyShown ? 'none' : 'block';
             feed.style.display = 'flex';
             document.querySelector('.fixed-footer').style.display = 'flex';
@@ -2896,7 +3023,7 @@
                 emptyMessage.style.cssText = 'padding:24px 16px;color:#aaa;text-align:center;';
                 feed.after(emptyMessage);
             }
-            emptyMessage.textContent = posts.some(post => postCardMatchesType(post, type)) ? '' : `No ${title.toLowerCase()} posts yet.`;
+            emptyMessage.textContent = posts.some(post => postCardMatchesType(post, type)) ? '' : 'Not Yet Published';
             emptyMessage.style.display = posts.some(post => postCardMatchesType(post, type)) ? 'none' : 'block';
             feed.style.display = 'flex';
             document.querySelector('.fixed-footer').style.display = 'flex';
@@ -3003,7 +3130,7 @@
                 emptyMessage.style.cssText = 'padding:24px 16px;color:#aaa;text-align:center;';
                 feed.after(emptyMessage);
             }
-            emptyMessage.textContent = shownCount > 0 ? '' : 'No posts from supporting accounts yet.';
+            emptyMessage.textContent = shownCount > 0 ? '' : 'Not Yet Published';
             emptyMessage.style.display = shownCount > 0 ? 'none' : 'block';
             feed.style.display = 'flex';
             document.querySelector('.fixed-footer').style.display = 'flex';
@@ -3080,7 +3207,7 @@
 
             const emptyMessage = document.getElementById('spaceCategoryEmpty');
             if (emptyMessage) {
-                emptyMessage.textContent = posts.length > 0 ? '' : 'No posts yet.';
+                emptyMessage.textContent = posts.length > 0 ? '' : 'Not Yet Published';
                 emptyMessage.style.display = posts.length > 0 ? 'none' : 'block';
             }
 
@@ -3149,6 +3276,26 @@
             return m ? m[1].toLowerCase() : 'all';
         };
 
+        window.pruneDemoPostCardsIfPublished = function (feedEl) {
+            if (!feedEl || !feedEl.querySelectorAll) return;
+            Array.from(feedEl.querySelectorAll('.social-post-card')).forEach(card => {
+                if (card.dataset && (card.dataset.postId || card.dataset.dbId || card.id)) return;
+                const textEl = card.querySelector('.post-text');
+                const hasText = Boolean(textEl && String(textEl.textContent || '').trim());
+                const mediaEl = card.querySelector('.post-media-container');
+                const hasMediaSrc = Boolean(mediaEl && (
+                    Array.from(mediaEl.querySelectorAll('img, video, audio, source, iframe')).some(el => {
+                        const s = el.getAttribute('src') || '';
+                        return s.trim() !== '' && s.trim() !== '#';
+                    }) ||
+                    mediaEl.querySelector('a[href], .file-attachment-card, .pdf-preview-card, .post-file-card')
+                ));
+                if (!hasText && !hasMediaSrc) {
+                    card.remove();
+                }
+            });
+        };
+
         window.syncProfileFeedEmptyState = function (feedOrId, tabType, isReadOnly) {
             const feedEl = typeof feedOrId === 'string' ? document.getElementById(feedOrId) : feedOrId;
             if (!feedEl) return;
@@ -3178,37 +3325,27 @@
             const copyMap = {
                 all: {
                     icon: 'fa-solid fa-border-all',
-                    title: 'No posts yet',
-                    ownSub: 'Publish your first post',
-                    roSub: 'No posts published yet.',
+                    title: 'Not Yet Published',
                     btn: 'Publish Post'
                 },
                 image: {
                     icon: 'fa-regular fa-images',
-                    title: 'No image posts yet',
-                    ownSub: 'Publish your first image post',
-                    roSub: 'No image posts published yet.',
+                    title: 'Not Yet Published',
                     btn: 'Publish Image Post'
                 },
                 video: {
                     icon: 'fa-solid fa-video',
-                    title: 'No video posts yet',
-                    ownSub: 'Publish your first video post',
-                    roSub: 'No video posts published yet.',
+                    title: 'Not Yet Published',
                     btn: 'Publish Video Post'
                 },
                 audio: {
                     icon: 'fa-solid fa-music',
-                    title: 'No audio posts yet',
-                    ownSub: 'Publish your first audio post',
-                    roSub: 'No audio posts published yet.',
+                    title: 'Not Yet Published',
                     btn: 'Publish Audio Post'
                 },
                 file: {
                     icon: 'fa-regular fa-file-lines',
-                    title: 'No file posts yet',
-                    ownSub: 'Publish your first file post',
-                    roSub: 'No file posts published yet.',
+                    title: 'Not Yet Published',
                     btn: 'Publish File Post'
                 }
             };
@@ -3219,7 +3356,6 @@
             emptyEl.innerHTML =
                 '<div class="profile-feed-empty-icon"><i class="' + cfg.icon + '"></i></div>' +
                 '<h3 class="profile-feed-empty-title">' + cfg.title + '</h3>' +
-                '<p class="profile-feed-empty-subtitle">' + (isReadOnly ? cfg.roSub : cfg.ownSub) + '</p>' +
                 (isReadOnly
                     ? ''
                     : '<button type="button" class="profile-feed-empty-btn" onclick="window.openPostCreatorForType(\'' + type + '\')">' + cfg.btn + '</button>');
@@ -3325,6 +3461,10 @@
             renderFullScreenMedia();
 
             const viewer = document.getElementById('fullScreenViewer');
+            viewer.classList.remove('media-zoom-out');
+            viewer.style.transform = '';
+            viewer.style.opacity = '';
+            viewer.style.transition = '';
             viewer.style.display = 'flex';
             viewer.style.touchAction = 'none';
             viewer.ontouchstart = null;
@@ -3486,16 +3626,273 @@
             rail.ontouchend = event => event.stopPropagation();
         }
 
-        function closeFullScreenViewer() {
+        function closeFullScreenViewer(options) {
             const viewer = document.getElementById('fullScreenViewer');
             const content = document.getElementById('fullScreenContent');
+            const fromAutoZoom = Boolean(options && options.zoomOut);
+            if (!fromAutoZoom && window.__mediaBatchState && window.__mediaBatchState.active) {
+                window.__mediaBatchState.userClosedViewer = true;
+            }
+            const pill = document.getElementById('mediaBatchLoadingPill');
+            if (pill) pill.remove();
             const vid = content?.querySelector('video');
             if (vid) { try { vid.pause(); } catch {} }
-            viewer.style.display = 'none';
+            if (viewer) {
+                viewer.classList.remove('media-zoom-out');
+                viewer.style.transform = '';
+                viewer.style.opacity = '';
+                viewer.style.transition = '';
+                viewer.style.display = 'none';
+            }
             if (content) content.innerHTML = '';
             document.getElementById('fullScreenActionRail')?.replaceChildren();
             document.body.style.overflow = '';
         }
+
+        function setMediaBatchPill(text) {
+            const viewer = document.getElementById('fullScreenViewer');
+            if (!viewer || viewer.style.display === 'none') {
+                const old = document.getElementById('mediaBatchLoadingPill');
+                if (old) old.remove();
+                return;
+            }
+            let pill = document.getElementById('mediaBatchLoadingPill');
+            if (!text) {
+                if (pill) pill.remove();
+                return;
+            }
+            if (!pill) {
+                pill = document.createElement('div');
+                pill.id = 'mediaBatchLoadingPill';
+                viewer.appendChild(pill);
+            }
+            pill.textContent = text;
+        }
+
+        function waitForCardMediaLoad(card, timeoutMs = 2500) {
+            return new Promise(resolve => {
+                if (!card) return resolve();
+                const mediaEl = card.querySelector('.post-media-container img, .post-media-container video');
+                if (!mediaEl) return resolve();
+                const isVideo = mediaEl.tagName === 'VIDEO';
+                try {
+                    if (isVideo) {
+                        mediaEl.preload = 'metadata';
+                        if (mediaEl.readyState >= 2) return resolve();
+                    } else {
+                        mediaEl.loading = 'eager';
+                        mediaEl.decoding = 'async';
+                        if (mediaEl.complete) return resolve();
+                    }
+                } catch {}
+                let done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(timer);
+                    mediaEl.removeEventListener('load', finish);
+                    mediaEl.removeEventListener('loadeddata', finish);
+                    mediaEl.removeEventListener('error', finish);
+                    resolve();
+                };
+                const timer = setTimeout(finish, timeoutMs);
+                mediaEl.addEventListener('load', finish, { once: true });
+                mediaEl.addEventListener('loadeddata', finish, { once: true });
+                mediaEl.addEventListener('error', finish, { once: true });
+            });
+        }
+
+        window.cancelMediaBatchFlow = function () {
+            if (window.__mediaBatchState) {
+                window.__mediaBatchState.active = false;
+            }
+            if (window.__mediaBatchZoomTimer) {
+                clearTimeout(window.__mediaBatchZoomTimer);
+                window.__mediaBatchZoomTimer = null;
+            }
+            const pill = document.getElementById('mediaBatchLoadingPill');
+            if (pill) pill.remove();
+            const feed = document.getElementById('socialFeed');
+            if (feed) {
+                feed.classList.remove('media-2x3-grid');
+                feed.querySelectorAll('.social-post-card[data-batch-hidden]').forEach(c => {
+                    delete c.dataset.batchHidden;
+                });
+            }
+            if (window.__mediaBatchScrollHandler) {
+                window.removeEventListener('scroll', window.__mediaBatchScrollHandler);
+                const smp = document.getElementById('socialMediaPage');
+                if (smp) smp.removeEventListener('scroll', window.__mediaBatchScrollHandler);
+                window.__mediaBatchScrollHandler = null;
+            }
+            if (window.__mediaBatchTouchStartHandler) {
+                window.removeEventListener('touchstart', window.__mediaBatchTouchStartHandler);
+                window.__mediaBatchTouchStartHandler = null;
+            }
+            if (window.__mediaBatchTouchEndHandler) {
+                window.removeEventListener('touchend', window.__mediaBatchTouchEndHandler);
+                window.__mediaBatchTouchEndHandler = null;
+            }
+        };
+
+        window.startMediaBatchFlow = function (feedContainer, mediaType) {
+            window.cancelMediaBatchFlow();
+            if (!feedContainer || (mediaType !== 'image' && mediaType !== 'video')) return;
+
+            if (typeof hideFeedShimmerOverlay === 'function') {
+                hideFeedShimmerOverlay();
+            }
+
+            const matchingCards = Array.from(feedContainer.querySelectorAll('.social-post-card')).filter(card => {
+                if (card.dataset.voiImageFeed === 'true' && mediaType !== 'image') return false;
+                return postCardMatchesType(card, mediaType);
+            });
+
+            if (matchingCards.length === 0) return;
+
+            // Measure header height dynamically so exactly 6 tiles (3 cols x 2 rows) fit viewport height
+            const mainHdr = document.getElementById('mainHeader');
+            const hdrHeight = (mainHdr && mainHdr.getBoundingClientRect().height > 20)
+                ? Math.round(mainHdr.getBoundingClientRect().height)
+                : 70;
+            feedContainer.style.setProperty('--media-hdr-h', hdrHeight + 'px');
+            feedContainer.classList.add('media-2x3-grid');
+
+            const firstBatchSize = Math.min(6, matchingCards.length);
+            const token = Date.now() + '-' + Math.random();
+
+            // Show first 6 slots in the 2x3 grid; hide 7+ until user scrolls down
+            matchingCards.forEach((card, idx) => {
+                if (idx < firstBatchSize) {
+                    delete card.dataset.batchHidden;
+                    card.style.display = 'flex';
+                } else {
+                    card.dataset.batchHidden = 'true';
+                    card.style.display = 'none';
+                }
+            });
+
+            const state = {
+                type: mediaType,
+                allCards: matchingCards,
+                loadedCount: firstBatchSize,
+                targetFirstBatch: firstBatchSize,
+                loadingNextBatch: false,
+                active: true,
+                userClosedViewer: false,
+                token
+            };
+            window.__mediaBatchState = state;
+
+            // Step 1: Immediately open the 1st item directly in full-screen viewer (Image 1 format)
+            const hasFirstMedia = Boolean(matchingCards[0].querySelector('.post-media-container img, .post-media-container video, .post-media-container iframe'));
+            if (hasFirstMedia) {
+                openFullScreenViewer(matchingCards[0]);
+                // Keep mediaListItems aligned strictly to loaded sequence starting with 1st card
+                mediaListItems = [matchingCards[0]];
+                currentMediaIndex = 0;
+                updateFullScreenNavButtons();
+                setMediaBatchPill('Loading 1/' + firstBatchSize + '...');
+            }
+
+            // Step 2: Sequentially load 1 -> 2 -> 3 -> 4 -> 5 -> 6 in strict order
+            (async () => {
+                for (let i = 0; i < firstBatchSize; i++) {
+                    if (!state.active || state.token !== token) return;
+                    const card = matchingCards[i];
+                    if (i > 0) {
+                        setMediaBatchPill('Loading ' + (i + 1) + '/' + firstBatchSize + '...');
+                    }
+                    await waitForCardMediaLoad(card, 3500);
+                    if (!state.active || state.token !== token) return;
+                    if (i > 0 && Boolean(card.querySelector('.post-media-container img, .post-media-container video, .post-media-container iframe'))) {
+                        if (!mediaListItems.includes(card)) {
+                            mediaListItems.push(card);
+                        }
+                        updateFullScreenNavButtons();
+                    }
+                }
+                if (!state.active || state.token !== token) return;
+                setMediaBatchPill('');
+                // Step 3: Immediately zoom out to the 6-image (3x2) viewport grid (Image 2 format)
+                if (!state.userClosedViewer) {
+                    const viewer = document.getElementById('fullScreenViewer');
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                    if (viewer && viewer.style.display !== 'none') {
+                        viewer.classList.add('media-zoom-out');
+                        window.__mediaBatchZoomTimer = setTimeout(() => {
+                            window.__mediaBatchZoomTimer = null;
+                            if (!state.active || state.token !== token) return;
+                            closeFullScreenViewer({ zoomOut: true });
+                            window.scrollTo({ top: 0, behavior: 'auto' });
+                        }, 360);
+                    } else {
+                        closeFullScreenViewer({ zoomOut: true });
+                    }
+                }
+            })();
+
+            // Step 4: Load next 6 items in order when user scrolls down (or swipes up at bottom)
+            const loadNextSixBatch = () => {
+                if (!state.active || state.token !== token) return;
+                if (state.loadingNextBatch) return;
+                if (state.loadedCount >= state.allCards.length) return;
+                state.loadingNextBatch = true;
+                const nextStart = state.loadedCount;
+                const nextEnd = Math.min(state.allCards.length, nextStart + 6);
+                state.loadedCount = nextEnd;
+                (async () => {
+                    for (let j = nextStart; j < nextEnd; j++) {
+                        if (!state.active || state.token !== token) return;
+                        const c = state.allCards[j];
+                        delete c.dataset.batchHidden;
+                        c.style.display = 'flex';
+                        await waitForCardMediaLoad(c, 3500);
+                    }
+                    state.loadingNextBatch = false;
+                })();
+            };
+
+            let scrollTicking = false;
+            const onScroll = () => {
+                if (!state.active || state.token !== token) return;
+                if (scrollTicking) return;
+                scrollTicking = true;
+                requestAnimationFrame(() => {
+                    scrollTicking = false;
+                    if (!state.active || state.token !== token) return;
+                    const docBottom = (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - 260);
+                    const smp = document.getElementById('socialMediaPage');
+                    const smpBottom = smp ? ((smp.clientHeight + smp.scrollTop) >= (smp.scrollHeight - 260)) : false;
+                    if (!docBottom && !smpBottom) return;
+                    loadNextSixBatch();
+                });
+            };
+            window.__mediaBatchScrollHandler = onScroll;
+            window.addEventListener('scroll', onScroll, { passive: true });
+            const smpEl = document.getElementById('socialMediaPage');
+            if (smpEl) smpEl.addEventListener('scroll', onScroll, { passive: true });
+
+            // Swipe-up fallback so scrolling works even when the first 6 fit exactly in 100dvh
+            let batchTouchStartY = 0;
+            const onTouchStart = (e) => {
+                if (e.touches && e.touches[0]) batchTouchStartY = e.touches[0].clientY;
+            };
+            const onTouchEnd = (e) => {
+                if (!state.active || state.token !== token) return;
+                const viewer = document.getElementById('fullScreenViewer');
+                if (viewer && viewer.style.display !== 'none') return;
+                if (!e.changedTouches || !e.changedTouches[0]) return;
+                const dy = batchTouchStartY - e.changedTouches[0].clientY;
+                if (dy > 45 && (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - 260)) {
+                    loadNextSixBatch();
+                }
+            };
+            window.__mediaBatchTouchStartHandler = onTouchStart;
+            window.__mediaBatchTouchEndHandler = onTouchEnd;
+            window.addEventListener('touchstart', onTouchStart, { passive: true });
+            window.addEventListener('touchend', onTouchEnd, { passive: true });
+        };
 
         window.openFullScreenViewer = openFullScreenViewer;
         window.nextMediaItem = nextMediaItem;
@@ -7218,10 +7615,11 @@
         }
 
         function closeWorkerProfilePage() {
-            document.getElementById('workerProfileOverlay').style.display = 'none';
-            document.body.classList.remove('viewing-other-profile'); const _ff = document.querySelector('.fixed-footer'); if (_ff) _ff.style.display = 'flex';
-            try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
-            if (typeof window.resetInfinityUrlToHome === 'function') window.resetInfinityUrlToHome();
+            const _wp = document.getElementById('workerProfileOverlay');
+            if (_wp) _wp.style.display = 'none';
+            if (typeof window.enforceExactHomeLayout === 'function') {
+                window.enforceExactHomeLayout();
+            }
         }
 
 
@@ -11175,13 +11573,16 @@
 
     function applyBusinessDataToDom(data) {
         if (!data) return;
-        if (data.banner_url) {
-            const img = document.getElementById('display-profile-banner-img');
-            if (img) {
+        const _defaultYellowBanner = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='400'%3E%3Crect width='100%25' height='100%25' fill='%23f5d538'/%3E%3C/svg%3E";
+        const _bizBannerImg = document.getElementById('display-profile-banner-img');
+        if (_bizBannerImg) {
+            if (data.banner_url) {
                 const isData = String(data.banner_url).startsWith('data:');
-                img.src = (!isData && typeof normalizeExternalMediaUrl === 'function')
+                _bizBannerImg.src = (!isData && typeof normalizeExternalMediaUrl === 'function')
                     ? normalizeExternalMediaUrl(data.banner_url)
                     : data.banner_url;
+            } else {
+                _bizBannerImg.src = _defaultYellowBanner;
             }
         }
         const authBizDom = getAuthBusinessIdentity();
@@ -13940,8 +14341,14 @@
                 : (readonlyScript + rawHtml);
 
             document.body.classList.add('viewing-other-profile'); const _ff = document.querySelector('.fixed-footer'); if (_ff) _ff.style.display = 'none';
-            overlay.dataset.activeAuthorId = String(authorId || '');
+            overlay.dataset.activeAuthorId = targetUidStr;
             workerProfileFrame.dataset.readonlyMode = 'true';
+            workerProfileFrame.style.visibility = 'hidden';
+            workerProfileFrame.onload = function () {
+                if (overlay.dataset.activeAuthorId === targetUidStr) {
+                    workerProfileFrame.style.visibility = 'visible';
+                }
+            };
             workerProfileFrame.srcdoc = patchedHtml;
             overlay.style.display = 'block';
         };
@@ -13993,10 +14400,14 @@
             const tabInfoBtn = document.getElementById('apTabInfo');
             const tabFeedBtn = document.getElementById('apTabFeed');
             if (!overlay || !feedEl) return;
+            const apReqToken = (window.__apProfileReqToken = (window.__apProfileReqToken || 0) + 1);
             overlay.dataset.activeAuthorId = authorId || '';
 
-            if (nameEl) nameEl.innerHTML = escapeHtml(displayName || 'User') + ' <i class="fa-solid fa-circle-check verified-badge"></i>';
-            if (handleEl) handleEl.textContent = handleLabel;
+            if (nameEl) nameEl.innerHTML = displayName ? (escapeHtml(displayName) + ' <i class="fa-solid fa-circle-check verified-badge"></i>') : '';
+            if (handleEl) handleEl.textContent = handleLabel || '';
+            if (typeof window.applyProfileContactToDom === 'function') {
+                window.applyProfileContactToDom({}, ['apFeedSection']);
+            }
             const apAvatarImg = document.getElementById('apAuthorAvatarImg');
             if (apAvatarImg) {
                 const cachedAvatar = String(postCard.dataset.authorAvatar || '').trim();
@@ -14007,23 +14418,22 @@
                     apAvatarImg.removeAttribute('src');
                     apAvatarImg.style.display = 'none';
                 }
-                if (authorId && UUID_REGEX.test(authorId)) {
-                    if (typeof window.applyProfileContactToDom === 'function') {
-                    window.applyProfileContactToDom({}, ['apFeedSection']);
-                }
-                if (authorId && UUID_REGEX.test(authorId)) {
-                    fetch('/api/profile/contact?user_id=' + encodeURIComponent(authorId), { credentials: 'include', cache: 'no-store' })
+            }
+            if (authorId && UUID_REGEX.test(authorId)) {
+                fetch('/api/profile/contact?user_id=' + encodeURIComponent(authorId), { credentials: 'include', cache: 'no-store' })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(j => {
+                        if (window.__apProfileReqToken !== apReqToken || overlay.dataset.activeAuthorId !== authorId) return;
+                        if (j?.success && j.data && typeof window.applyProfileContactToDom === 'function') {
+                            window.applyProfileContactToDom(j.data, ['apFeedSection']);
+                        }
+                    })
+                    .catch(() => {});
+                if (apAvatarImg) {
+                    fetch('/api/profile/avatar?user_id=' + encodeURIComponent(authorId), { credentials: 'include', cache: 'no-store' })
                         .then(r => r.ok ? r.json() : null)
                         .then(j => {
-                            if (j?.success && j.data && typeof window.applyProfileContactToDom === 'function') {
-                                window.applyProfileContactToDom(j.data, ['apFeedSection']);
-                            }
-                        })
-                        .catch(() => {});
-                }
-                fetch('/api/profile/avatar?user_id=' + encodeURIComponent(authorId), { credentials: 'include', cache: 'no-store' })
-                        .then(r => r.ok ? r.json() : null)
-                        .then(j => {
+                            if (window.__apProfileReqToken !== apReqToken || overlay.dataset.activeAuthorId !== authorId) return;
                             if (j?.success && j.data?.avatar_url) {
                                 apAvatarImg.src = j.data.avatar_url;
                                 apAvatarImg.style.display = 'block';
@@ -14032,8 +14442,8 @@
                         .catch(() => {});
                 }
             }
-            if (infoNameEl) infoNameEl.innerHTML = escapeHtml(displayName || 'User') + ' <i class="fa-solid fa-circle-check verified-badge"></i>';
-            if (infoHandleEl) infoHandleEl.textContent = handleLabel;
+            if (infoNameEl) infoNameEl.innerHTML = displayName ? (escapeHtml(displayName) + ' <i class="fa-solid fa-circle-check verified-badge"></i>') : '';
+            if (infoHandleEl) infoHandleEl.textContent = handleLabel || '';
 
             const allCards = Array.from(document.querySelectorAll('#socialFeed .social-post-card'));
             const matching = allCards.filter(card => {
@@ -14067,16 +14477,35 @@
             if (likesEl) likesEl.textContent = formatCommentCount(totalLikes);
             if (commentsEl) commentsEl.textContent = formatCommentCount(totalComments);
             if (repostsEl) repostsEl.textContent = formatCommentCount(totalReposts);
+            const _apActiveId = typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity() : null;
+            const _apActiveUid = String(_apActiveId?.id || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : '') || '').trim();
+            const _apActiveHandle = normalizeSupportHandle(_apActiveId?.username);
+            const _apActiveName = String(_apActiveId?.display_name || '').trim().toLowerCase();
+            const _apTargetHandle = normalizeSupportHandle(authorHandle || handleLabel);
+            const _apTargetName = String(displayName || '').trim().toLowerCase();
+            const isSelfProfile = Boolean(
+                (_apActiveUid && authorId && _apActiveUid === String(authorId).trim()) ||
+                (_apActiveUid && _apActiveHandle && _apTargetHandle && _apActiveHandle === _apTargetHandle) ||
+                (_apActiveUid && _apActiveName && _apTargetName && _apActiveName === _apTargetName)
+            );
             const apSupportBtn = document.getElementById('apSupportBtn');
             if (apSupportBtn) {
                 const targetAuthor = (displayName || authorHandle || '').trim();
                 apSupportBtn.dataset.author = targetAuthor;
                 apSupportBtn.dataset.authorId = authorId || '';
-                if (typeof window.syncSupportButtonElement === 'function') {
-                    window.syncSupportButtonElement(apSupportBtn);
-                }
-                if (typeof window.syncTargetSupportsFromDatabase === 'function') {
-                    void window.syncTargetSupportsFromDatabase();
+                if (isSelfProfile) {
+                    hideOwnSupportButton(apSupportBtn);
+                } else {
+                    if (apSupportBtn.dataset.selfHidden === '1') {
+                        delete apSupportBtn.dataset.selfHidden;
+                        apSupportBtn.style.removeProperty('display');
+                    }
+                    if (typeof window.syncSupportButtonElement === 'function') {
+                        window.syncSupportButtonElement(apSupportBtn);
+                    }
+                    if (typeof window.syncTargetSupportsFromDatabase === 'function') {
+                        void window.syncTargetSupportsFromDatabase();
+                    }
                 }
             }
 
@@ -14110,8 +14539,19 @@
                     el.dataset.origId = el.id;
                     el.removeAttribute('id');
                 });
-                if (cloneNameEl) cloneNameEl.textContent = displayName || (authorHandle ? '∞' + authorHandle : 'Profile');
-                if (cloneTaglineEl) cloneTaglineEl.textContent = handleLabel;
+                if (cloneNameEl) cloneNameEl.textContent = displayName || '';
+                if (cloneUsernameEl) cloneUsernameEl.textContent = handleLabel || '';
+                if (cloneTaglineEl) cloneTaglineEl.textContent = handleLabel || '';
+                const cloneBannerEl = infoClone.querySelector('[data-orig-id="display-profile-banner-img"]');
+                if (cloneBannerEl) { cloneBannerEl.removeAttribute('src'); cloneBannerEl.style.display = 'none'; }
+                ['display-prof-about','display-prof-owner','display-prof-phone','display-prof-location','display-prof-region','display-prof-mail','display-prof-hours','display-prof-avatar'].forEach(oid => {
+                    const el = infoClone.querySelector('[data-orig-id="' + oid + '"]');
+                    if (el) el.textContent = '';
+                });
+                infoClone.querySelectorAll('[data-contact-kind]').forEach(btn => {
+                    delete btn.dataset.contactValue;
+                    btn.classList.add('empty-readonly');
+                });
                 const cloneAvatarWrap = infoClone.querySelector('.profile-feed-avatar-wrap');
                 if (cloneAvatarWrap) {
                     cloneAvatarWrap.classList.add('readonly');
@@ -14128,25 +14568,24 @@
                 if (cloneContactRow) cloneContactRow.dataset.readonly = 'true';
                 const cloneSwitcher = infoClone.querySelector('.account-switcher-trigger');
                 if (cloneSwitcher) {
-                    const supWrap = document.createElement('div');
-                    supWrap.className = 'stat-item';
-                    supWrap.style.cssText = 'display:flex;align-items:center;justify-content:center;';
-                    const supBtn = document.createElement('button');
-                    supBtn.type = 'button';
-                    supBtn.className = 'follow-btn';
-                    supBtn.textContent = '+ SUPPORT';
-                    supBtn.style.cssText = 'padding:6px 12px;border-radius:16px;font-size:0.75rem;font-weight:700;cursor:pointer;';
-                    supBtn.dataset.author = displayName || authorHandle || '';
-                    supBtn.dataset.authorId = authorId || '';
-                    supBtn.setAttribute('onclick', 'toggleFollow(this)');
-                    supWrap.appendChild(supBtn);
-                    cloneSwitcher.replaceWith(supWrap);
-                    if (typeof window.syncSupportButtonElement === 'function') {
-                        window.syncSupportButtonElement(supBtn);
+                    if (isSelfProfile) {
+                        cloneSwitcher.remove();
+                    } else {
+                        const supBtn = document.createElement('button');
+                        supBtn.type = 'button';
+                        supBtn.className = 'follow-btn profile-inline-support-btn';
+                        supBtn.textContent = '+ SUPPORT';
+                        supBtn.dataset.author = displayName || authorHandle || '';
+                        supBtn.dataset.authorId = authorId || '';
+                        supBtn.setAttribute('onclick', 'toggleFollow(this)');
+                        cloneSwitcher.replaceWith(supBtn);
+                        if (typeof window.syncSupportButtonElement === 'function') {
+                            window.syncSupportButtonElement(supBtn);
+                        }
                     }
                 }
-                if (cloneAboutEl) cloneAboutEl.textContent = 'No business description added yet.';
-                if (cloneOwnerEl) cloneOwnerEl.textContent = 'No owner details added yet.';
+                if (cloneAboutEl) cloneAboutEl.textContent = '';
+                if (cloneOwnerEl) cloneOwnerEl.textContent = '';
 
                 // Wire Home / Staff / Info footer tabs inside cloned INFO view
                 const homeContent = infoClone.querySelector('.business-profile-content-body');
@@ -14189,23 +14628,25 @@
                 if (btnServices) btnServices.addEventListener('click', () => { openAllInfoHub({ userId: authorId, readonly: true, initialTab: 'info-view-services' }); });
                 if (btnVacancies) btnVacancies.addEventListener('click', () => { openAllInfoHub({ userId: authorId, readonly: true, initialTab: 'info-view-vacancies' }); });
 
-                apInfoSec.appendChild(infoClone);
-
-                // Reset cloned sections before populating from DB for this specific author
+                infoClone.querySelectorAll('.biz-bell-floater-btn, .profile-requests-bell-btn').forEach(el => { el.style.setProperty('display', 'none', 'important'); });
                 const rstList = infoClone.querySelector('[data-orig-id="listings-display"]');
                 const rstDeliv = infoClone.querySelector('[data-orig-id="delivery-display"]');
                 const rstSoc = infoClone.querySelector('[data-orig-id="social-display"]');
                 const rstStaff = infoClone.querySelector('[data-orig-id="staff-roles-container"]');
-                if (rstList) rstList.innerHTML = '<div style="color:#888;font-size:12px;">No listings added.</div>';
-                if (rstDeliv) rstDeliv.innerHTML = '<div style="color:#888;font-size:12px;">No delivery locations added.</div>';
-                if (rstSoc) rstSoc.innerHTML = '<div style="color:#888;font-size:12px;">No social links added.</div>';
-                if (rstStaff) rstStaff.innerHTML = '<div style="color:#888;font-size:12px;">No staff roles added.</div>';
+                if (rstList) rstList.innerHTML = '';
+                if (rstDeliv) rstDeliv.innerHTML = '';
+                if (rstSoc) rstSoc.innerHTML = '';
+                if (rstStaff) rstStaff.innerHTML = '';
+                if (allItemsSec) allItemsSec.innerHTML = '';
 
                 if (authorId && UUID_REGEX.test(authorId)) {
+                    infoClone.style.visibility = 'hidden';
+                    apInfoSec.appendChild(infoClone);
                     Promise.all([
                         fetch('/api/business/profile?user_id=' + encodeURIComponent(authorId), { credentials: 'include', cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null),
                         fetch('/api/business/catalog?user_id=' + encodeURIComponent(authorId), { credentials: 'include', cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null)
                     ]).then(([profJson, catJson]) => {
+                        if (window.__apProfileReqToken !== apReqToken || overlay.dataset.activeAuthorId !== authorId) return;
                         const prof = profJson?.success ? profJson.data : null;
                         if (prof) {
                             const nEl = infoClone.querySelector('[data-orig-id="display-prof-name"]');
@@ -14220,51 +14661,62 @@
                                 uCloneEl.textContent = typeof formatHandle === 'function' ? formatHandle(prof.username) : (String(prof.username).startsWith('∞') ? String(prof.username) : '∞' + String(prof.username).replace(/^@+/, ''));
                             }
                             if (tEl && prof.tagline) tEl.textContent = prof.tagline;
-                            if (bEl && prof.banner_url) bEl.src = prof.banner_url;
-                            if (aEl && prof.about_business) aEl.textContent = prof.about_business;
-                            if (oEl && prof.about_owner) oEl.textContent = prof.about_owner;
+                            if (bEl) {
+                                if (prof.banner_url) { bEl.src = prof.banner_url; bEl.style.display = 'block'; }
+                                else { bEl.removeAttribute('src'); bEl.style.display = 'none'; }
+                            }
+                            if (aEl) aEl.textContent = prof.about_business || '';
+                            if (oEl) oEl.textContent = prof.about_owner || '';
                             const bizAvEl = infoClone.querySelector('[data-orig-id="display-prof-avatar"]');
-                            if (bizAvEl) bizAvEl.textContent = prof.business_avatar || 'Not provided';
+                            if (bizAvEl) bizAvEl.textContent = prof.business_avatar || '';
                             const phEl = infoClone.querySelector('[data-orig-id="display-prof-phone"]');
                             const locEl = infoClone.querySelector('[data-orig-id="display-prof-location"]');
                             const regEl = infoClone.querySelector('[data-orig-id="display-prof-region"]');
                             const mailEl = infoClone.querySelector('[data-orig-id="display-prof-mail"]');
-                            if (phEl) phEl.textContent = prof.phone_number || 'Not provided';
-                            if (locEl) locEl.textContent = prof.location || 'Not provided';
-                            if (regEl) regEl.textContent = prof.area_of_region || 'Not provided';
-                            if (mailEl) mailEl.textContent = prof.mail || 'Not provided';
+                            if (phEl) phEl.textContent = prof.phone_number || '';
+                            if (locEl) locEl.textContent = prof.location || '';
+                            if (regEl) regEl.textContent = prof.area_of_region || '';
+                            if (mailEl) mailEl.textContent = prof.mail || '';
                             const cP = infoClone.querySelector('[data-contact-kind="phone"]');
                             const cE = infoClone.querySelector('[data-contact-kind="email"]');
                             const cL = infoClone.querySelector('[data-contact-kind="location"]');
-                            if (cP && !cP.dataset.contactValue && prof.phone_number) { cP.dataset.contactValue = prof.phone_number; cP.classList.remove('empty-readonly'); }
-                            if (cE && !cE.dataset.contactValue && prof.mail) { cE.dataset.contactValue = prof.mail; cE.classList.remove('empty-readonly'); }
-                            if (cL && !cL.dataset.contactValue && prof.location) { cL.dataset.contactValue = prof.location; cL.classList.remove('empty-readonly'); }
-                            if (hrsEl && (prof.working_hours_weekday || prof.working_hours_sunday)) {
-                                hrsEl.innerHTML = '<b style="color:#fff;">Monday – Saturday:</b> ' + escapeHtml(prof.working_hours_weekday || '8:00 AM – 9:00 PM') + '<br><b style="color:#fff;">Sunday:</b> ' + escapeHtml(prof.working_hours_sunday || '9:00 AM – 2:00 PM');
+                            if (cP) { cP.dataset.contactValue = prof.phone_number || ''; cP.classList.toggle('empty-readonly', !prof.phone_number); }
+                            if (cE) { cE.dataset.contactValue = prof.mail || ''; cE.classList.toggle('empty-readonly', !prof.mail); }
+                            if (cL) { cL.dataset.contactValue = prof.location || ''; cL.classList.toggle('empty-readonly', !prof.location); }
+                            if (hrsEl) {
+                                const hParts = [];
+                                if (prof.working_hours_weekday) hParts.push('<b style="color:#fff;">Monday – Saturday:</b> ' + escapeHtml(prof.working_hours_weekday));
+                                if (prof.working_hours_sunday) hParts.push('<b style="color:#fff;">Sunday:</b> ' + escapeHtml(prof.working_hours_sunday));
+                                hrsEl.innerHTML = hParts.join('<br>');
                             }
                             if (rstList && Array.isArray(prof.listings) && prof.listings.length > 0) {
-                                rstList.innerHTML = prof.listings.map(l => '<a href="' + escapeHtml(l.url || '#') + '" target="_blank" rel="noopener noreferrer" class="business-listing-chip" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#161b22;border:1px solid #2b323b;color:#39e8f4;text-decoration:none;font-size:12px;margin:4px 4px 0 0;">' + escapeHtml(l.name || l.url || 'Link') + '</a>').join('');
+                                rstList.innerHTML = prof.listings.map(l => '<a href="' + escapeHtml(l.url || '#') + '" target="_blank" rel="noopener noreferrer" class="business-listing-chip" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#161b22;border:1px solid #2b323b;color:#39e8f4;text-decoration:none;font-size:12px;margin:4px 4px 0 0;">' + escapeHtml(l.name || l.url || '') + '</a>').join('');
                             }
                             if (rstDeliv && Array.isArray(prof.delivery_places) && prof.delivery_places.length > 0) {
                                 rstDeliv.innerHTML = prof.delivery_places.map(p => '<span style="display:inline-block;padding:5px 10px;border-radius:14px;background:#161b22;border:1px solid #2b323b;color:#e9edef;font-size:12px;margin:4px 4px 0 0;">' + escapeHtml(p) + '</span>').join('');
                             }
                             if (rstSoc && Array.isArray(prof.social_links) && prof.social_links.length > 0) {
-                                rstSoc.innerHTML = prof.social_links.map(s => '<a href="' + escapeHtml(s.url || '#') + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#161b22;border:1px solid #2b323b;color:#00ff66;text-decoration:none;font-size:12px;margin:4px 4px 0 0;">' + escapeHtml(s.name || s.url || 'Link') + '</a>').join('');
+                                rstSoc.innerHTML = prof.social_links.map(s => '<a href="' + escapeHtml(s.url || '#') + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#161b22;border:1px solid #2b323b;color:#00ff66;text-decoration:none;font-size:12px;margin:4px 4px 0 0;">' + escapeHtml(s.name || s.url || '') + '</a>').join('');
                             }
                             if (rstStaff && Array.isArray(prof.staff_roles) && prof.staff_roles.length > 0) {
-                                rstStaff.innerHTML = prof.staff_roles.map(st => '<div class="business-staff-role-card"><div class="business-staff-avatar">' + escapeHtml((String(st.name || 'S').charAt(0) || 'S').toUpperCase()) + '</div><div class="business-staff-info"><div class="business-staff-name">' + escapeHtml(st.name || '') + '</div><div class="business-staff-role-title">' + escapeHtml(st.role || '') + '</div></div><div class="business-staff-actions"><span class="business-staff-count-badge">' + escapeHtml(st.count || '1') + '</span></div></div>').join('');
+                                rstStaff.innerHTML = prof.staff_roles.map(st => '<div class="business-staff-role-card"><div class="business-staff-avatar">' + escapeHtml((String(st.name || '').charAt(0) || '').toUpperCase()) + '</div><div class="business-staff-info"><div class="business-staff-name">' + escapeHtml(st.name || '') + '</div><div class="business-staff-role-title">' + escapeHtml(st.role || '') + '</div></div><div class="business-staff-actions"><span class="business-staff-count-badge">' + escapeHtml(st.count || '') + '</span></div></div>').join('');
                             }
-                            }
+                        }
                         const catItems = (catJson?.success && Array.isArray(catJson.data)) ? catJson.data : [];
                         if (allItemsSec) {
                             allItemsSec.innerHTML = catItems.length > 0
                                 ? ('<div style="padding:4px 0;"><div style="font-size:13px;font-weight:700;color:#00f0ff;margin-bottom:10px;">Products, Services &amp; Vacancies (' + catItems.length + ')</div>' +
                                    '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">' +
-                                   catItems.map(it => '<div style="background:#161920;border:1px solid #2a2f3a;border-radius:10px;overflow:hidden;"><img src="' + escapeHtml(it.image_url || 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80') + '" alt="" style="width:100%;height:90px;object-fit:cover;"><div style="padding:8px;"><div style="font-size:10px;color:#00f0ff;text-transform:uppercase;">' + escapeHtml(it.item_type || '') + '</div><div style="font-size:12px;font-weight:700;color:#fff;margin-top:2px;">' + escapeHtml(it.title || '') + '</div><div style="font-size:11px;color:#aaa;margin-top:2px;">' + escapeHtml(it.subtitle || '') + '</div></div></div>').join('') +
+                                   catItems.map(it => '<div style="background:#161920;border:1px solid #2a2f3a;border-radius:10px;overflow:hidden;">' + (it.image_url ? '<img src="' + escapeHtml(it.image_url) + '" alt="" style="width:100%;height:90px;object-fit:cover;">' : '') + '<div style="padding:8px;"><div style="font-size:10px;color:#00f0ff;text-transform:uppercase;">' + escapeHtml(it.item_type || '') + '</div><div style="font-size:12px;font-weight:700;color:#fff;margin-top:2px;">' + escapeHtml(it.title || '') + '</div><div style="font-size:11px;color:#aaa;margin-top:2px;">' + escapeHtml(it.subtitle || '') + '</div></div></div>').join('') +
                                    '</div></div>')
-                                : '<div style="padding:24px 12px;text-align:center;color:#888;font-size:13px;">No products, services, or vacancies added yet.</div>';
+                                : '';
                         }
+                        infoClone.style.visibility = 'visible';
+                    }).catch(() => {
+                        if (window.__apProfileReqToken === apReqToken) infoClone.style.visibility = 'visible';
                     });
+                } else {
+                    apInfoSec.appendChild(infoClone);
                 }
             } else if (apInfoSec) {
                 apInfoSec.innerHTML = '';
@@ -14283,6 +14735,7 @@
                 fetch('/api/posts/feed?feed_type=author&author_id=' + encodeURIComponent(authorId) + '&limit=all', { credentials: 'include', cache: 'no-store' })
                     .then(r => r.ok ? r.json() : null)
                     .then(j => {
+                        if (window.__apProfileReqToken !== apReqToken || overlay.dataset.activeAuthorId !== authorId) return;
                         if (!j?.success || !Array.isArray(j.data) || j.data.length === 0) return;
                         let dbLikes = 0, dbComments = 0, dbReposts = 0;
                         feedEl.innerHTML = '';
@@ -15027,14 +15480,9 @@
         window.setStudentProfileReadOnly(false);
         const homeFeed = document.getElementById('socialFeed');
         const socialPage = document.getElementById('socialMediaPage');
-        const mh = document.getElementById('mainHeader');
-        const ff = document.querySelector('.fixed-footer');
-        if (socialPage) socialPage.style.display = 'block';
-        if (homeFeed) homeFeed.style.display = 'flex';
-        if (mh) mh.classList.remove('hidden');
-        if (ff) ff.style.display = 'flex';
-        activeView = 'home';
-        try { localStorage.setItem('infinityActivePageView', 'home'); } catch {}
+        if (typeof window.enforceExactHomeLayout === 'function') {
+            window.enforceExactHomeLayout();
+        }
     };
 
     window.openReadOnlyStudentProfile = async function (authorId, fallbackInfo) {
@@ -15062,26 +15510,38 @@
         const ff = document.querySelector('.fixed-footer');
         if (ff) ff.style.display = 'flex';
 
-        window.setStudentProfileReadOnly(true);
-        sp.dataset.readonlyAuthorId = authorId;
+        const _spActiveId = typeof getActiveAccountIdentity === 'function' ? getActiveAccountIdentity() : null;
+        const _spActiveUid = String(_spActiveId?.id || (typeof getCurrentViewerUserId === 'function' ? getCurrentViewerUserId() : '') || '').trim();
+        const isSelfStudent = Boolean(_spActiveUid && authorId && _spActiveUid === String(authorId).trim());
+        window.setStudentProfileReadOnly(!isSelfStudent);
+        sp.dataset.readonlyAuthorId = isSelfStudent ? '' : authorId;
         const spSupBtn = document.getElementById('spSupportBtn');
         if (spSupBtn) {
             spSupBtn.dataset.author = String(fallbackInfo?.displayName || fallbackInfo?.username || fallbackInfo?.handleLabel || 'STUDENT').trim();
             spSupBtn.dataset.authorId = authorId;
-            if (typeof window.syncSupportButtonElement === 'function') {
-                window.syncSupportButtonElement(spSupBtn);
-            }
-            if (typeof window.syncTargetSupportsFromDatabase === 'function') {
-                void window.syncTargetSupportsFromDatabase([spSupBtn]);
+            if (isSelfStudent) {
+                hideOwnSupportButton(spSupBtn);
+            } else {
+                if (spSupBtn.dataset.selfHidden === '1') {
+                    delete spSupBtn.dataset.selfHidden;
+                }
+                spSupBtn.style.setProperty('display', 'inline-flex', 'important');
+                if (typeof window.syncSupportButtonElement === 'function') {
+                    window.syncSupportButtonElement(spSupBtn);
+                }
+                if (typeof window.syncTargetSupportsFromDatabase === 'function') {
+                    void window.syncTargetSupportsFromDatabase([spSupBtn]);
+                }
             }
         }
-        sp.style.display = 'flex';
+        const spReqToken = (window.__spProfileReqToken = (window.__spProfileReqToken || 0) + 1);
+        sp.style.display = 'none';
         activeView = 'student-readonly';
 
         const nameEl = document.getElementById('spDisplayName');
-        if (nameEl) nameEl.textContent = fallbackInfo?.displayName || 'STUDENT';
+        if (nameEl) nameEl.textContent = fallbackInfo?.displayName || '';
         const handleEl = document.getElementById('spHandle');
-        if (handleEl) handleEl.textContent = fallbackInfo?.handleLabel || '∞student';
+        if (handleEl) handleEl.textContent = fallbackInfo?.handleLabel || '';
         const avImg = document.getElementById('spAvatarImg');
         if (avImg) {
             if (fallbackInfo?.avatarUrl) {
@@ -15094,7 +15554,7 @@
         }
 
         applyStudentInfoPostsToDom([], { skipCache: true });
-        applyStudentProfileToDom({ name: fallbackInfo?.displayName || '' }, { skipCache: true });
+        applyStudentProfileToDom({ name: '' }, { skipCache: true });
         if (typeof window.applyProfileContactToDom === 'function') {
             window.applyProfileContactToDom({}, ['studentProfilePage']);
         }
@@ -15110,6 +15570,7 @@
                 fetch('/api/profile/contact' + uidQs, { credentials: 'include', cache: 'no-store' }),
                 fetch('/api/profile/avatar' + uidQs, { credentials: 'include', cache: 'no-store' }),
             ]);
+            if (window.__spProfileReqToken !== spReqToken) return;
             let profileData = null;
             if (r.ok) {
                 const j = await r.json();
@@ -15138,6 +15599,8 @@
                 }
             }
         } catch {}
+        if (window.__spProfileReqToken !== spReqToken) return;
+        sp.style.display = 'flex';
 
         if (typeof window.renderDbFeedInto === 'function') {
             await window.renderDbFeedInto('spPostsFeed', 'author', authorId);
@@ -16226,6 +16689,10 @@
         if (srOverlay) srOverlay.style.display = 'none';
         const arOverlay = document.getElementById('accountRequestsOverlay');
         if (arOverlay) arOverlay.style.display = 'none';
+        const iqOverlay = document.getElementById('infinityQueriesOverlay');
+        if (iqOverlay) iqOverlay.style.display = 'none';
+        const revOverlay = document.getElementById('accountReviewsPageOverlay');
+        if (revOverlay) { revOverlay.style.display = 'none'; revOverlay.classList.remove('open'); }
         const wpOverlay = document.getElementById('workerProfileOverlay');
         if (wpOverlay) wpOverlay.style.display = 'none';
         const spOverlay = document.getElementById('studentProfilePage');
@@ -16982,19 +17449,31 @@
                 isShown(visitorFeed)
             );
 
-        const pinnedCard = document.getElementById('homePinnedWelcomeCard');
-        if (pinnedCard) {
-            const anyAccountOrOverlayOpen =
-                isShown(userPage) ||
-                isShown(infoHub) ||
-                isShown(studentPage) ||
-                isShown(authorOverlay) ||
-                isShown(visitorFeed) ||
-                isShown(document.getElementById('workerProfileOverlay')) ||
-                isShown(document.getElementById('marketMatrixPage')) ||
-                isShown(document.getElementById('jobsMatrixPage')) ||
-                isShown(document.getElementById('homeJobsHubPage'));
-            pinnedCard.style.setProperty('display', anyAccountOrOverlayOpen ? 'none' : 'flex', 'important');
+        if (typeof window.syncPinnedWelcomeVisibility === 'function') {
+            window.syncPinnedWelcomeVisibility();
+        } else {
+            const pinnedCard = document.getElementById('homePinnedWelcomeCard');
+            if (pinnedCard) {
+                const socialFeedEl = document.getElementById('socialFeed');
+                const imgIconEl = document.getElementById('imageHeaderIcon');
+                const vidIconEl = document.getElementById('videoHeaderIcon');
+                const inMediaView = Boolean(
+                    (socialFeedEl && socialFeedEl.classList.contains('matrix-grid')) ||
+                    (imgIconEl && imgIconEl.style.display === 'block') ||
+                    (vidIconEl && vidIconEl.style.display === 'block')
+                );
+                const anyAccountOrOverlayOpen =
+                    isShown(userPage) ||
+                    isShown(infoHub) ||
+                    isShown(studentPage) ||
+                    isShown(authorOverlay) ||
+                    isShown(visitorFeed) ||
+                    isShown(document.getElementById('workerProfileOverlay')) ||
+                    isShown(document.getElementById('marketMatrixPage')) ||
+                    isShown(document.getElementById('jobsMatrixPage')) ||
+                    isShown(document.getElementById('homeJobsHubPage'));
+                pinnedCard.style.setProperty('display', (anyAccountOrOverlayOpen || inMediaView) ? 'none' : 'flex', 'important');
+            }
         }
 
         if (showAccountFeedFooter) {
@@ -18815,5 +19294,163 @@ window.openPostCommentsById = async function (postId) {
                 await loadAccountReviews();
             }
         } catch {}
+    };
+})();
+
+/* === INFINITY TEAM QUERIES CHAT (UNIQUE PER ACCOUNT, DB-BACKED) === */
+(function () {
+    function iqEscape(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function iqDateLabel(iso) {
+        const d = iso ? new Date(iso) : new Date();
+        if (isNaN(d.getTime())) return 'TODAY';
+        const now = new Date();
+        const isSameDay = (a, b) =>
+            a.getFullYear() === b.getFullYear() &&
+            a.getMonth() === b.getMonth() &&
+            a.getDate() === b.getDate();
+        if (isSameDay(d, now)) return 'TODAY';
+        const yest = new Date(now);
+        yest.setDate(now.getDate() - 1);
+        if (isSameDay(d, yest)) return 'YESTERDAY';
+        return d.toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase();
+    }
+
+    function iqDatePillHtml(label) {
+        return '<div class="nc-date-label" style="align-self:center;background:#1e2024;color:#9ca3af;font-size:0.7rem;font-weight:700;letter-spacing:0.6px;padding:5px 14px;border-radius:999px;margin:4px 0;">' + iqEscape(label) + '</div>';
+    }
+
+    function iqAppendMessage(bodyEl, msg) {
+        if (!bodyEl || !msg) return;
+        const isSent = msg.sender !== 'team';
+        const timeStr = msg.created_at
+            ? new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : '';
+        const wrap = document.createElement('div');
+        wrap.className = 'nc-message ' + (isSent ? 'nc-sent' : 'nc-received');
+        wrap.dataset.queryId = msg.id || '';
+        wrap.style.cssText = isSent
+            ? 'align-self:flex-end;max-width:82%;background:#005c4b;color:#e9edef;padding:8px 11px 6px;border-radius:10px 2px 10px 10px;font-size:0.9rem;line-height:1.4;word-break:break-word;box-shadow:0 1px 2px rgba(0,0,0,0.35);'
+            : 'align-self:flex-start;max-width:82%;background:#202c33;color:#e9edef;padding:8px 11px 6px;border-radius:2px 10px 10px 10px;font-size:0.9rem;line-height:1.4;word-break:break-word;box-shadow:0 1px 2px rgba(0,0,0,0.35);';
+        wrap.innerHTML =
+            (!isSent ? '<div style="font-size:0.72rem;font-weight:800;color:#00f0ff;margin-bottom:3px;">\u201cINFINITY\u201d TEAM</div>' : '') +
+            '<div style="white-space:pre-wrap;">' + iqEscape(msg.content) + '</div>' +
+            '<div style="font-size:0.65rem;color:rgba(255,255,255,0.62);text-align:right;margin-top:3px;">' + iqEscape(timeStr) + '</div>';
+        bodyEl.appendChild(wrap);
+    }
+
+    function iqGetActiveAccountType() {
+        try {
+            const activeType = localStorage.getItem('activeAccountType') || '';
+            if (activeType) return activeType;
+            const ud = JSON.parse(localStorage.getItem('userData') || 'null');
+            return String(ud?.profile?.account_type || 'personal');
+        } catch {
+            return 'personal';
+        }
+    }
+
+    window.openInfinityQueriesPage = async function () {
+        const overlay = document.getElementById('infinityQueriesOverlay');
+        const bodyEl = document.getElementById('iqChatBody');
+        const inputEl = document.getElementById('iqMessageInput');
+        if (!overlay || !bodyEl) return;
+
+        overlay.style.display = 'flex';
+        bodyEl.innerHTML = iqDatePillHtml('TODAY');
+
+        try {
+            const res = await fetch('/api/queries', {
+                credentials: 'include',
+                cache: 'no-store'
+            });
+            const json = await res.json().catch(() => ({}));
+            if (res.status === 401) {
+                bodyEl.innerHTML =
+                    iqDatePillHtml('TODAY') +
+                    '<div style="align-self:center;margin-top:18px;padding:10px 14px;border-radius:10px;background:rgba(248,113,113,0.12);border:1px solid rgba(248,113,113,0.35);color:#fca5a5;font-size:0.82rem;text-align:center;">Please sign in to send and view your queries.</div>';
+                return;
+            }
+            const msgs = (res.ok && json && json.success && json.data && Array.isArray(json.data.messages))
+                ? json.data.messages
+                : [];
+            if (msgs.length === 0) {
+                bodyEl.innerHTML = iqDatePillHtml('TODAY');
+            } else {
+                bodyEl.innerHTML = '';
+                let lastLabel = '';
+                msgs.forEach(function (m) {
+                    const lbl = iqDateLabel(m.created_at);
+                    if (lbl !== lastLabel) {
+                        bodyEl.insertAdjacentHTML('beforeend', iqDatePillHtml(lbl));
+                        lastLabel = lbl;
+                    }
+                    iqAppendMessage(bodyEl, m);
+                });
+            }
+            bodyEl.scrollTop = bodyEl.scrollHeight;
+        } catch {
+            bodyEl.innerHTML = iqDatePillHtml('TODAY');
+        }
+        if (inputEl) setTimeout(function () { inputEl.focus(); }, 100);
+    };
+
+    window.closeInfinityQueriesPage = function () {
+        const overlay = document.getElementById('infinityQueriesOverlay');
+        if (overlay) overlay.style.display = 'none';
+    };
+
+    window.sendInfinityQueryMessage = async function () {
+        const inputEl = document.getElementById('iqMessageInput');
+        const sendBtn = document.getElementById('iqSendBtn');
+        const bodyEl = document.getElementById('iqChatBody');
+        if (!inputEl || !bodyEl) return;
+
+        const content = (inputEl.value || '').trim();
+        if (!content) return;
+
+        inputEl.value = '';
+        if (sendBtn) sendBtn.disabled = true;
+
+        try {
+            const res = await fetch('/api/queries', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    content: content,
+                    account_type: iqGetActiveAccountType()
+                })
+            });
+            const json = await res.json().catch(() => ({}));
+            if (res.status === 401) {
+                inputEl.value = content;
+                alert('Please sign in first to send a query.');
+                return;
+            }
+            if (!res.ok || !json || !json.success || !json.data) {
+                inputEl.value = content;
+                alert((json && json.error && json.error.message) || 'Could not save your query. Please try again.');
+                return;
+            }
+            const dateLabels = bodyEl.querySelectorAll('.nc-date-label');
+            const lastDateText = dateLabels.length ? dateLabels[dateLabels.length - 1].textContent.trim() : '';
+            if (lastDateText !== 'TODAY') {
+                bodyEl.insertAdjacentHTML('beforeend', iqDatePillHtml('TODAY'));
+            }
+            iqAppendMessage(bodyEl, json.data);
+            bodyEl.scrollTop = bodyEl.scrollHeight;
+        } catch {
+            inputEl.value = content;
+            alert('Network error. Could not send your query.');
+        } finally {
+            if (sendBtn) sendBtn.disabled = false;
+        }
     };
 })();
