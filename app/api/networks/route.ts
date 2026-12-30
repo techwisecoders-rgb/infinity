@@ -27,7 +27,8 @@ function normalizeImageUrl(value: unknown): string | null {
 function normalizeNetworkUsername(value: unknown): string {
   const cleaned = String(value ?? "")
     .trim()
-    .replace(/^@+/, "")
+    .replace(/^(?:♾️|♾|∞|@)+/u, "")
+    .replace(/\s+/g, "")
     .toLowerCase();
   return cleaned ? `∞${cleaned}` : "";
 }
@@ -150,21 +151,28 @@ export async function GET(request: Request) {
         } catch {}
       }
       if (Array.isArray(allProfiles) && allProfiles.length > 0) {
-        const existingOwnerKeys = new Set(
-          (networks ?? []).map((n: any) => `${n.owner_id}:${String(n.account_type || "personal").toLowerCase()}`)
-        );
-        const existingHandles = new Set(
+        const existingUsernames = new Set(
           (networks ?? []).map((n: any) => normalizeNetworkUsername(n.username)).filter(Boolean)
         );
+        const existingOwnerIds = new Set(
+          (networks ?? []).map((n: any) => String(n.owner_id || "")).filter(Boolean)
+        );
         const missing = allProfiles.filter((p: any) => {
-          const key = `${p.id}:${normalizeAccountType(p.account_type) || "personal"}`;
+          const acctType = normalizeAccountType(p.account_type) || "personal";
+          if (acctType === "company") return false;
           const handle = normalizeNetworkUsername(p.username || p.display_name);
-          return !existingOwnerKeys.has(key) && (!handle || !existingHandles.has(handle));
+          if (!p?.id || !handle) return false;
+          return !existingUsernames.has(handle) && !existingOwnerIds.has(String(p.id));
         });
         if (missing.length > 0) {
           for (const p of missing) {
             const created = await ensureUserNetwork(admin, p);
-            if (created) networks = [created, ...(networks ?? [])];
+            if (created) {
+              const ch = normalizeNetworkUsername(created.username);
+              if (ch) existingUsernames.add(ch);
+              if (p.id) existingOwnerIds.add(String(p.id));
+              networks = [created, ...(networks ?? [])];
+            }
           }
         }
       }
@@ -251,10 +259,16 @@ export async function GET(request: Request) {
       if (ownerId) mergedSupporters.delete(ownerId);
       const count = mergedSupporters.size > 0 ? mergedSupporters.size : Number(n.supporters_count ?? 0);
       const netBio = ownerBioMap.get(ownerId) || cleanBioText(n.description) || "";
-      const netAcctType = String(n.account_type || ownerAccountTypeMap.get(ownerId) || "personal").trim().toLowerCase();
+      const authoritativeType = ownerAccountTypeMap.get(ownerId) || "";
+      const storedType = String(n.account_type || "").trim().toLowerCase();
+      const netAcctType = (authoritativeType || storedType || "personal").trim().toLowerCase();
+      if (authoritativeType && storedType !== authoritativeType && n.id) {
+        void admin.from("networks").update({ account_type: authoritativeType }).eq("id", n.id);
+      }
       const isCompanySeed = netAcctType === "company";
       return {
         ...n,
+        account_type: netAcctType,
         bio: netBio,
         is_company_seed: isCompanySeed,
         image_url: ownerAvatarMap.get(ownerId) || handleAvatarMap.get(normalizeNetworkUsername(n.username)) || (isRealImageUrl(n.image_url) ? n.image_url : null),
@@ -263,9 +277,30 @@ export async function GET(request: Request) {
       };
     });
 
+    // Strictly deduplicate: 1 unique network per normalized username (fallback to owner_id if empty)
+    const dedupedMap = new Map<string, any>();
+    for (const n of enriched) {
+      const normHandle = normalizeNetworkUsername(n.username);
+      const ownerKey = normHandle ? `handle:${normHandle}` : (n.owner_id ? `owner:${String(n.owner_id)}` : "");
+      if (!ownerKey) continue;
+      const existing = dedupedMap.get(ownerKey);
+      if (!existing) {
+        dedupedMap.set(ownerKey, n);
+      } else {
+        const prevCount = Number(existing.supporters_count ?? 0);
+        const currCount = Number(n.supporters_count ?? 0);
+        const prevTime = existing.created_at ? new Date(existing.created_at).getTime() || 0 : 0;
+        const currTime = n.created_at ? new Date(n.created_at).getTime() || 0 : 0;
+        if (currCount > prevCount || (currCount === prevCount && currTime > prevTime)) {
+          dedupedMap.set(ownerKey, n);
+        }
+      }
+    }
+    const deduped = Array.from(dedupedMap.values());
+
     const filtered = accountTypeFilter
-      ? enriched.filter((n: any) => String(n.account_type || "").trim().toLowerCase() === accountTypeFilter)
-      : enriched;
+      ? deduped.filter((n: any) => String(n.account_type || "").trim().toLowerCase() === accountTypeFilter)
+      : deduped.filter((n: any) => !n.is_company_seed && String(n.account_type || "").trim().toLowerCase() !== "company");
     return NextResponse.json({ success: true, data: filtered });
   }
 
@@ -400,7 +435,7 @@ export async function POST(request: Request) {
   const username = normalizeNetworkUsername(body?.username);
   const description = String(body?.description ?? "").trim();
   const category = String(body?.category ?? "General").trim() || "General";
-  const accountType = normalizeAccountType(body?.account_type) || "personal";
+  let accountType = normalizeAccountType(body?.account_type) || "personal";
   const rawImageUrl = body?.image_url ?? body?.image ?? "";
   const image_url = normalizeImageUrl(rawImageUrl);
 
@@ -440,6 +475,15 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
+  try {
+    const { data: ownerProf } = await admin
+      .from("profiles")
+      .select("account_type")
+      .eq("id", user.id)
+      .maybeSingle();
+    const profType = normalizeAccountType(ownerProf?.account_type);
+    if (profType) accountType = profType;
+  } catch {}
   let { data: existing, error: checkError } = await admin
     .from("networks")
     .select("id")

@@ -77,7 +77,7 @@
                 <!-- Profile Banner Image -->
                 <div class="business-profile-img-container">
                     <button type="button" onclick="goHomeFromBusinessProfile()" title="Back to Home" aria-label="Back to Home" style="position: absolute; top: 12px; left: 12px; z-index: 5; width: 38px; height: 38px; border-radius: 50%; background: rgba(10, 10, 15, 0.78); backdrop-filter: blur(6px); border: 1px solid rgba(0, 240, 255, 0.45); color: #ffffff; font-size: 1rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);"><i class="fa-solid fa-arrow-left"></i></button>
-                    <img id="display-profile-banner-img" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='400'%3E%3Crect width='100%25' height='100%25' fill='%23f5d538'/%3E%3C/svg%3E" alt="Business Header Image" style="background:#f5d538;">
+                    <img id="display-profile-banner-img" alt="Business Header Image" style="display:none;">
                     <button class="business-profile-banner-edit-btn" onclick="openBusinessEditor('banner')">
                         <i class="fa-solid fa-pen-to-square"></i>
                     </button>
@@ -96,8 +96,8 @@
                                 <input type="file" accept="image/*" hidden onchange="window.handleProfileFeedAvatarUpload(this)" />
                             </label>
                             <div class="profile-info-text-col">
-                                <h2 class="profile-name-title" style="padding-right:42px;"><span id="display-prof-name">BUSINESS NAME</span> <i class="fa-solid fa-circle-check verified-badge"></i></h2>
-                                <div class="profile-handle" id="display-prof-username">∞username</div><div id="display-prof-tagline" style="display:none;"></div>
+                                <h2 class="profile-name-title" style="padding-right:42px;"><span id="display-prof-name"></span> <i class="fa-solid fa-circle-check verified-badge"></i></h2>
+                                <div class="profile-handle" id="display-prof-username"></div><div id="display-prof-tagline" style="display:none;"></div>
                                 <div class="profile-about-tag">About:</div>
                                 <div class="profile-contact-icons-row">
 <button type="button" class="profile-contact-icon-btn" data-contact-kind="phone" onclick="window.handleProfileContactIconClick('phone', this)" title="Phone" aria-label="Phone"><i class="fa-solid fa-phone"></i></button>
@@ -498,7 +498,7 @@
                             </label>
                             <div class="profile-info-text-col">
                                 <h2 class="profile-name-title">Name <i class="fa-solid fa-circle-check verified-badge"></i></h2>
-                                <div class="profile-handle">∞username</div>
+                                <div class="profile-handle"></div>
                                 <div class="profile-about-tag">About:</div>
                                 <div class="profile-contact-icons-row">
 <button type="button" class="profile-contact-icon-btn" data-contact-kind="phone" onclick="window.handleProfileContactIconClick('phone', this)" title="Phone" aria-label="Phone"><i class="fa-solid fa-phone"></i></button>
@@ -578,7 +578,7 @@
             </div>
         </div>
         <div class="social-feed" id="socialFeed">
-                <button type="button" class="comments-fab home-feed-floating-action" style="display: none; border: none; outline: none; background: transparent; box-shadow: none; filter: none;" onclick="openMessageFloaterPage()" title="Open Messages Page" aria-label="Open Messages Page">
+                <button type="button" class="comments-fab home-feed-floating-action" style="display: none; border: none; outline: none; background: transparent; box-shadow: none; filter: none;" onclick="window.open('https://www.haisuperhero.com', '_blank', 'noopener,noreferrer')" title="Open haisuperhero.com" aria-label="Open haisuperhero.com">
                     <i class="fa-solid fa-comments matrix-icon" style="color: #fff; text-shadow: none; filter: none;"></i>
                 </button>
                 <button type="button" class="create-post-fab home-feed-floating-action" style="display: none; border: none; outline: none; background: transparent; box-shadow: none; filter: none;" onclick="openPostCreatorModal()" title="Create Post" aria-label="Create Post">
@@ -643,11 +643,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" id="spPostAvatar" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 id="spPostStudentName" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 id="spPostStudentName" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span id="spPostDob">D.O.B</span>
                                 <span id="spPostStudyingIn">STUDYING IN</span>
-                                <span id="spPostInstitute">INSTITUTE NAME</span>
+                                <span id="spPostInstitute"></span>
                             </div>
                         </div>
                         
@@ -675,11 +675,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" id="spResumePostAvatar" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 id="spResumePostStudentName" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 id="spResumePostStudentName" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span id="spResumePostDob">D.O.B</span>
                                 <span id="spResumePostStudyingIn">STUDYING IN</span>
-                                <span id="spResumePostInstitute">INSTITUTE NAME</span>
+                                <span id="spResumePostInstitute"></span>
                             </div>
                         </div>
                         
@@ -714,11 +714,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -746,11 +746,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -778,11 +778,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -810,11 +810,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -842,11 +842,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -874,11 +874,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -913,11 +913,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -945,11 +945,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -977,11 +977,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1009,11 +1009,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1041,11 +1041,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1073,11 +1073,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1105,11 +1105,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1137,11 +1137,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1169,11 +1169,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1201,11 +1201,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1233,11 +1233,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1265,11 +1265,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1314,11 +1314,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1363,11 +1363,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1396,11 +1396,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -1429,11 +1429,11 @@
                     <div class="post-header" style="align-items: center;">
                         <div class="post-avatar" data-sp-card-avatar="1" style="border-radius: 6px; overflow: hidden;"><img src="/default-avatar.png" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>
                         <div class="post-author-info" style="flex: 1; min-width: 0;">
-                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;">NAME OF THE STUDENT</h4>
+                            <h4 data-sp-card-name="1" style="font-family: 'Times New Roman', serif; font-size: 1.25rem; font-weight: 800; letter-spacing: 0.4px; color: #fff; margin: 0;"></h4>
                             <div style="display: flex; flex-wrap: wrap; gap: 10px; font-family: 'Times New Roman', serif; font-size: 0.78rem; font-weight: 700; color: rgba(255,255,255,0.85); margin-top: 2px;">
                                 <span data-sp-card-dob="1">D.O.B</span>
                                 <span data-sp-card-study="1">STUDYING IN</span>
-                                <span data-sp-card-institute="1">INSTITUTE NAME</span>
+                                <span data-sp-card-institute="1"></span>
                             </div>
                         </div>
                         
@@ -2514,36 +2514,6 @@
 
             </div>
             <div id="productCodBanner" style="width: 100%; text-align: center; padding: 7px 12px; background: linear-gradient(90deg, rgba(37, 211, 102, 0.14), rgba(0, 240, 255, 0.12)); border-top: 1px solid #2a2a35; color: #4ade80; font-size: 0.82rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;"><i class="fa-solid fa-money-bill-wave" style="margin-right: 6px;"></i>CASH ON DELIVARY</div>
-            <div id="productHubCategoryBar" class="product-hub-category-bar" role="tablist" aria-label="Product categories">
-                <button type="button" class="product-hub-cat-btn active" data-category="all" onclick="selectProductHubCategory('all', this)">
-                    <span class="product-hub-cat-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M6 8h12l1 12H5L6 8z" stroke="#111827" stroke-width="1.7" fill="#fff"/><path d="M9 8V6a3 3 0 0 1 6 0v2" stroke="#111827" stroke-width="1.7"/><path d="M9.5 11.5a2.5 2.5 0 0 0 5 0" stroke="#facc15" stroke-width="2.2" stroke-linecap="round"/></svg></span>
-                    <span class="product-hub-cat-label">For You</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="jewellery" onclick="selectProductHubCategory('jewellery', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-gem" style="color:#eab308;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Jewellery</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="home" onclick="selectProductHubCategory('home', this)">
-                    <span class="product-hub-cat-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M7 11l2-6h6l2 6H7z" stroke="#111827" stroke-width="1.6" fill="#facc15"/><path d="M12 11v8M8 19h8" stroke="#111827" stroke-width="1.7" stroke-linecap="round"/></svg></span>
-                    <span class="product-hub-cat-label">Home</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="medicine" onclick="selectProductHubCategory('medicine', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-capsules" style="color:#ef4444;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Medicine</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="tiffin" onclick="selectProductHubCategory('tiffin', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-utensils" style="color:#f97316;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Tiffin</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="sweets" onclick="selectProductHubCategory('sweets', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-cookie-bite" style="color:#d97706;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Sweets</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="collections" onclick="selectProductHubCategory('collections', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-layer-group" style="color:#8b5cf6;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Collections</span>
-                </button>
-            </div>
         </header>
 
         <!-- PRODUCT MAIN CONTAINER -->
@@ -2664,48 +2634,6 @@
 
             </div>
             <div id="serviceFeesBanner" style="width: 100%; text-align: center; padding: 7px 12px; background: linear-gradient(90deg, rgba(37, 211, 102, 0.14), rgba(0, 240, 255, 0.12)); border-top: 1px solid #2a2a35; color: #4ade80; font-size: 0.82rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;"><i class="fa-solid fa-money-bill-wave" style="margin-right: 6px;"></i>FEES AFTER SERVICE DONE</div>
-            <div id="serviceHubCategoryBar" class="product-hub-category-bar" role="tablist" aria-label="Service categories">
-                <button type="button" class="product-hub-cat-btn active" data-category="all" onclick="selectServiceHubCategory('all', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-screwdriver-wrench" style="color:#111827;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">For You</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="electrical" onclick="selectServiceHubCategory('electrical', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-bolt" style="color:#eab308;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Electrical</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="plumbing" onclick="selectServiceHubCategory('plumbing', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-faucet-drip" style="color:#0284c7;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Plumbing</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="cleaning" onclick="selectServiceHubCategory('cleaning', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-broom" style="color:#16a34a;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Cleaning</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="appliance" onclick="selectServiceHubCategory('appliance', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-snowflake" style="color:#0ea5e9;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Appliance</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="painting" onclick="selectServiceHubCategory('painting', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-paint-roller" style="color:#ec4899;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Painting</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="carpentry" onclick="selectServiceHubCategory('carpentry', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-hammer" style="color:#b45309;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Carpentry</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="delivery" onclick="selectServiceHubCategory('delivery', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-truck-fast" style="color:#7c3aed;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Delivery</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="tech" onclick="selectServiceHubCategory('tech', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-laptop-code" style="color:#2563eb;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Tech &amp; IT</span>
-                </button>
-                <button type="button" class="product-hub-cat-btn" data-category="beauty" onclick="selectServiceHubCategory('beauty', this)">
-                    <span class="product-hub-cat-icon"><i class="fa-solid fa-scissors" style="color:#db2777;font-size:1.15rem;"></i></span>
-                    <span class="product-hub-cat-label">Beauty</span>
-                </button>
-            </div>
         </header>
 
         <!-- SERVICE MAIN CONTAINER -->
@@ -5378,11 +5306,11 @@
             .worker-user-feed .profile-info-section { padding: 16px 0 0; }
             .worker-user-feed .profile-info-top-row { display: flex; align-items: center; gap: 14px; }
             .worker-user-feed .profile-info-text-col { flex: 1; min-width: 0; }
-            .worker-user-feed .profile-feed-avatar-wrap { position: relative; width: 76px; height: 76px; border-radius: 50%; background: #ffffff; border: 2px solid rgba(0,240,255,0.55); box-shadow: 0 0 14px rgba(0,240,255,0.25); flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
+            .worker-user-feed .profile-feed-avatar-wrap { position: relative; width: 76px; height: 76px; border-radius: 50%; background: transparent; border: 2px solid rgba(0,240,255,0.55); box-shadow: 0 0 14px rgba(0,240,255,0.25); flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; }
             .worker-user-feed .profile-feed-avatar-wrap.readonly { cursor: default; }
-            .worker-user-feed .profile-feed-avatar-wrap { background: #ffffff !important; }
+            .worker-user-feed .profile-feed-avatar-wrap { background: transparent !important; }
             .worker-user-feed .profile-feed-avatar-img { width: 100%; height: 100%; object-fit: cover; display: none; }
-            .cover-container { background: #f5d538; min-height: 0; height: auto; overflow: hidden; }
+            .cover-container { background: transparent; min-height: 0; height: auto; overflow: hidden; }
             .worker-user-feed .profile-contact-icons-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
             .worker-user-feed .profile-contact-icon-btn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(0,240,255,0.45); background: rgba(0,240,255,0.1); color: #00f0ff; display: inline-flex; align-items: center; justify-content: center; font-size: 0.85rem; cursor: pointer; transition: transform 0.15s ease, background 0.15s ease; }
             .worker-user-feed .profile-contact-icon-btn:hover { transform: scale(1.08); background: rgba(0,240,255,0.22); }
@@ -5407,7 +5335,7 @@
             .profile-feed-empty-btn { margin-top: 8px; padding: 10px 22px; border-radius: 999px; border: none; background: linear-gradient(135deg, #00ff66, #00f0ff); color: #050508; font-size: 0.88rem; font-weight: 800; cursor: pointer; }
             .worker-user-feed .social-feed { display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 100%; margin-top: 15px; padding: 0; }
             .worker-user-feed .social-post-card { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border: 0; border-bottom: 1px solid rgba(255,255,255,.15); background: transparent; }
-            .worker-user-feed .post-header { display: flex; align-items: center; gap: 10px; }
+            .worker-user-feed .post-header { display: flex; align-items: center; gap: 10px; padding-left: 12px; padding-right: 12px; box-sizing: border-box; }
             .worker-user-feed .post-avatar { display: flex; flex: 0 0 40px; align-items: center; justify-content: center; width: 40px; height: 40px; overflow: hidden; background: linear-gradient(135deg,#00f0ff,#ff007f); color: #fff; font-weight: 700; }
             .worker-user-feed .post-author-info h4 { margin: 0; color: #fff; font-size: 1rem; }
             .worker-user-feed .post-author-info span { color: rgba(255,255,255,.6); font-size: .75rem; }
@@ -5742,7 +5670,7 @@
 
             &lt;!-- COVER IMAGE TOP AREA --&gt;
             &lt;div class="cover-container" id="coverContainer"&gt;
-            &lt;img id="workerCoverImg" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='400'%3E%3Crect width='100%25' height='100%25' fill='%23f5d538'/%3E%3C/svg%3E" alt="Cover" style="width:100%;height:auto;display:block;object-fit:cover;background:#f5d538;"&gt;
+            &lt;img id="workerCoverImg" alt="Cover" style="width:100%;height:auto;display:none;object-fit:cover;"&gt;
             &lt;button class="header-back" type="button" onclick="window.parent.postMessage('close-worker-profile', '*')" title="Go back"&gt;←&lt;/button&gt;
             &lt;div class="header-image-actions"&gt;
             &lt;button class="header-image-btn" type="button" onclick="document.getElementById('profileImageInput').click()"&gt;🖼️ Profile&lt;/button&gt;
@@ -5762,8 +5690,8 @@
             &lt;input type="file" id="workerInfoAvatarInput" accept="image/*" hidden onchange="handleWorkerFeedAvatarUpload(this)" /&gt;
             &lt;/label&gt;
             &lt;div class="profile-info-text-col"&gt;
-            &lt;h2 class="profile-name-title"&gt;&lt;span id="workerInfoActivityName"&gt;NAME&lt;/span&gt;&lt;svg class="worker-feed-verified-badge" viewBox="0 0 20 20" aria-hidden="true"&gt;&lt;circle cx="10" cy="10" r="9" fill="currentColor"/&gt;&lt;path d="m5.5 10 3 3 6-6" stroke="#050508" stroke-width="2" fill="none"/&gt;&lt;/svg&gt;&lt;/h2&gt;
-            &lt;div class="profile-handle"&gt;∞&lt;span id="workerInfoHandle"&gt;worker&lt;/span&gt;&lt;/div&gt;
+            &lt;h2 class="profile-name-title"&gt;&lt;span id="workerInfoActivityName"&gt;&lt;/span&gt;&lt;svg class="worker-feed-verified-badge" viewBox="0 0 20 20" aria-hidden="true"&gt;&lt;circle cx="10" cy="10" r="9" fill="currentColor"/&gt;&lt;path d="m5.5 10 3 3 6-6" stroke="#050508" stroke-width="2" fill="none"/&gt;&lt;/svg&gt;&lt;/h2&gt;
+            &lt;div class="profile-handle"&gt;∞&lt;span id="workerInfoHandle"&gt;&lt;/span&gt;&lt;/div&gt;
             &lt;div class="profile-about-tag"&gt;About:&lt;/div&gt;
             &lt;div class="profile-contact-icons-row" id="workerInfoContactIconsRow"&gt;
             &lt;button type="button" class="profile-contact-icon-btn" id="wiContactPhoneBtn" data-contact-kind="phone" onclick="handleWorkerContactIconClick('phone', this)" title="Phone" aria-label="Phone"&gt;&lt;i class="fa-solid fa-phone"&gt;&lt;/i&gt;&lt;/button&gt;
@@ -5789,7 +5717,7 @@
             &lt;!-- PROFILE DETAILS SECTION (BELOW COVER) --&gt;
             &lt;div class="profile-body-section" style="padding-top:12px;"&gt;
             &lt;div class="portrait-wrapper" style="margin-top:0;margin-bottom:0;justify-content:flex-end;"&gt;
-            &lt;img class="header-portrait" id="headerPortrait" src="profile.jpg" alt="NAME" style="display:none;"&gt;
+            &lt;img class="header-portrait" id="headerPortrait" alt="NAME" style="display:none;"&gt;
             &lt;button class="edit-button" onclick="editWorker()" title="Edit Profile" aria-label="Edit Profile"&gt;✎&lt;/button&gt;
             &lt;/div&gt;
 
@@ -6510,8 +6438,8 @@
             &lt;input type="file" id="workerFeedAvatarInput" accept="image/*" hidden onchange="handleWorkerFeedAvatarUpload(this)" /&gt;
             &lt;/label&gt;
             &lt;div class="profile-info-text-col"&gt;
-            &lt;h2 class="profile-name-title"&gt;&lt;span id="workerFeedActivityName"&gt;NAME&lt;/span&gt;&lt;svg class="worker-feed-verified-badge" viewBox="0 0 20 20" aria-hidden="true"&gt;&lt;circle cx="10" cy="10" r="9" fill="currentColor"/&gt;&lt;path d="m5.5 10 3 3 6-6" stroke="#050508" stroke-width="2" fill="none"/&gt;&lt;/svg&gt;&lt;/h2&gt;
-            &lt;div class="profile-handle"&gt;∞&lt;span id="workerFeedHandle"&gt;worker&lt;/span&gt;&lt;/div&gt;
+            &lt;h2 class="profile-name-title"&gt;&lt;span id="workerFeedActivityName"&gt;&lt;/span&gt;&lt;svg class="worker-feed-verified-badge" viewBox="0 0 20 20" aria-hidden="true"&gt;&lt;circle cx="10" cy="10" r="9" fill="currentColor"/&gt;&lt;path d="m5.5 10 3 3 6-6" stroke="#050508" stroke-width="2" fill="none"/&gt;&lt;/svg&gt;&lt;/h2&gt;
+            &lt;div class="profile-handle"&gt;∞&lt;span id="workerFeedHandle"&gt;&lt;/span&gt;&lt;/div&gt;
             &lt;div class="profile-about-tag"&gt;About:&lt;/div&gt;
             &lt;div class="profile-contact-icons-row" id="workerContactIconsRow"&gt;
 &lt;button type="button" class="profile-contact-icon-btn" id="wfContactPhoneBtn" data-contact-kind="phone" onclick="handleWorkerContactIconClick('phone', this)" title="Phone" aria-label="Phone"&gt;&lt;i class="fa-solid fa-phone"&gt;&lt;/i&gt;&lt;/button&gt;
@@ -6559,7 +6487,7 @@
             "use strict";
 
             const STORAGE_KEY = "hai_superhero_worker_profile";
-            const DEFAULT_YELLOW_COVER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='400'%3E%3Crect width='100%25' height='100%25' fill='%23f5d538'/%3E%3C/svg%3E";
+            const DEFAULT_YELLOW_COVER = "";
 
             const defaultProfile = {
             name: "",
@@ -6798,7 +6726,7 @@
             }
             {
             const _covImg = document.getElementById("workerCoverImg");
-            if (_covImg) { _covImg.src = profileData.backgroundImage || DEFAULT_YELLOW_COVER; }
+            if (_covImg) { if (profileData.backgroundImage) { _covImg.src = profileData.backgroundImage; _covImg.style.display = "block"; } else { _covImg.removeAttribute("src"); _covImg.style.display = "none"; } }
             }
 
             const toggleEl = document.getElementById("workStatusToggle");

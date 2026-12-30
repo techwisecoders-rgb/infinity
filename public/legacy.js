@@ -1781,6 +1781,118 @@
         window.__homeHeaderMatchedAuthorIds = window.__homeHeaderMatchedAuthorIds || new Set();
         window.__homeHeaderMatchedHandles = window.__homeHeaderMatchedHandles || new Set();
         window.__homeHeaderSearchLoading = false;
+        window.__homeHeaderSearchCache = window.__homeHeaderSearchCache || new Map();
+        window.__homeHeaderAllUsersCache = window.__homeHeaderAllUsersCache || [];
+
+        function highlightMatchedText(text, query) {
+            const raw = String(text || '');
+            const q = String(query || '').trim();
+            if (!q || !raw) return escapeHtml(raw);
+            const idx = raw.toLowerCase().indexOf(q.toLowerCase());
+            if (idx === -1) return escapeHtml(raw);
+            return escapeHtml(raw.slice(0, idx))
+                + '<mark style="background:rgba(0,240,255,0.28);color:#fff;padding:0 1px;border-radius:2px;">'
+                + escapeHtml(raw.slice(idx, idx + q.length))
+                + '</mark>'
+                + escapeHtml(raw.slice(idx + q.length));
+        }
+
+        function filterCachedSearchUsers(querySnapshot) {
+            const list = Array.isArray(window.__homeHeaderAllUsersCache) ? window.__homeHeaderAllUsersCache : [];
+            if (!list.length || !querySnapshot) return [];
+            const qLow = querySnapshot.toLowerCase();
+            const qNorm = qLow.replace(/(?:♾️|♾|∞|@)/gu, '').replace(/[\s_-]+/g, '');
+            const scored = [];
+            for (let i = 0; i < list.length; i++) {
+                const u = list[i];
+                if (!u) continue;
+                const dName = String(u.display_name || '').toLowerCase();
+                const uName = String(u.username || '').replace(/^(?:♾️|♾|∞|@)+/u, '').toLowerCase();
+                const aTag = String(u.avatar_tag || '').toLowerCase();
+                const region = String(u.area_of_region || '').toLowerCase();
+                const dNorm = dName.replace(/[\s_-]+/g, '');
+                const uNorm = uName.replace(/[\s_-]+/g, '');
+                const aNorm = aTag.replace(/^@+/, '').replace(/[\s_-]+/g, '');
+                let score = -1;
+                if (aNorm.startsWith(qNorm) || aTag.startsWith('@' + qLow)) score = 0;
+                else if (uNorm.startsWith(qNorm) || uName.startsWith(qLow)) score = 1;
+                else if (dNorm.startsWith(qNorm) || dName.startsWith(qLow)) score = 2;
+                else if (dName.includes(qLow) || uName.includes(qLow) || aTag.includes(qLow) || region.includes(qLow) || (qNorm && (dNorm.includes(qNorm) || uNorm.includes(qNorm) || aNorm.includes(qNorm)))) score = 3;
+                if (score >= 0) scored.push({ u, score });
+            }
+            scored.sort((a, b) => a.score - b.score);
+            return scored.map(x => x.u);
+        }
+
+        function renderHomeHeaderUserResults(users, querySnapshot) {
+            const resultsEl = document.getElementById('homeHeaderUserResults');
+            const _notHomeHeader = document.getElementById('mainHeader')?.classList.contains('hidden') || document.getElementById('spaceCategoryHeader')?.style.display === 'flex';
+            if (!resultsEl || !homeHeaderSearchQuery || querySnapshot !== homeHeaderSearchQuery || _notHomeHeader) return;
+            if (!Array.isArray(users) || users.length === 0) {
+                resultsEl.innerHTML = '';
+                resultsEl.style.display = 'none';
+                return;
+            }
+            const frag = document.createDocumentFragment();
+            users.forEach(u => {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;background:#11131a;border:1px solid rgba(0,240,255,0.28);border-radius:10px;cursor:pointer;';
+                const displayName = String(u.display_name || u.username || 'User').trim();
+                const username = String(u.username || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
+                const initial = displayName.charAt(0).toUpperCase() || 'U';
+                const avatarHtml = u.avatar_url
+                    ? `<img src="${escapeHtml(u.avatar_url)}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;" />`
+                    : `<div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#00f0ff,#ff007f);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${escapeHtml(initial)}</div>`;
+                const avatarTag = String(u.avatar_tag || '@AVATAR').trim();
+                const allAvatars = Array.isArray(u.avatars) ? u.avatars : [];
+                const hasMulti = Boolean(u.has_multiple_avatars || allAvatars.length > 1);
+                const plusHtml = hasMulti
+                    ? `<button type="button" onclick="event.stopPropagation(); var ex=this.parentElement.nextElementSibling; if(ex){ex.style.display=ex.style.display==='flex'?'none':'flex';}" title="View all avatars" aria-label="View all avatars" style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:5px;border-radius:4px;border:1px solid rgba(250,204,21,0.55);background:rgba(250,204,21,0.14);color:#facc15;font-size:0.78rem;font-weight:900;line-height:1;cursor:pointer;vertical-align:middle;">+</button>`
+                    : '';
+                const extraAvatarsHtml = hasMulti
+                    ? `<div style="display:none;flex-wrap:wrap;gap:4px;margin-top:4px;">${allAvatars.map(a => `<span style="padding:1px 6px;border-radius:999px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.35);color:#facc15;font-size:0.7rem;font-weight:700;">${escapeHtml(a)}</span>`).join('')}</div>`
+                    : '';
+                const areaOfRegion = String(u.area_of_region || '').trim();
+                const regionHtml = areaOfRegion
+                    ? `<div style="color:#d1d5db;font-size:0.76rem;display:flex;align-items:center;gap:5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><i class="fa-solid fa-map-location-dot" style="color:#cbd5e1;flex-shrink:0;"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${highlightMatchedText(areaOfRegion, querySnapshot)}</span></div>`
+                    : '';
+                row.innerHTML = `${avatarHtml}<div style="min-width:0;flex:1;"><div style="color:#fff;font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${highlightMatchedText(displayName, querySnapshot)}</div><div style="color:rgba(0,240,255,0.85);font-size:0.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">∞${highlightMatchedText(username, querySnapshot)}</div><div style="color:#facc15;font-weight:700;font-size:0.78rem;display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span>${highlightMatchedText(avatarTag, querySnapshot)}</span>${plusHtml}</div>${extraAvatarsHtml}${regionHtml}</div>`;
+                row.addEventListener('click', () => {
+                    const resultsDropdown = document.getElementById('homeHeaderUserResults');
+                    if (resultsDropdown) {
+                        resultsDropdown.style.display = 'none';
+                        resultsDropdown.innerHTML = '';
+                    }
+                    if (typeof window.openProfileFromAccountEntity === 'function') {
+                        window.openProfileFromAccountEntity({
+                            id: String(u.id || ''),
+                            owner_id: String(u.id || ''),
+                            username: username,
+                            display_name: displayName,
+                            avatar_url: u.avatar_url || '',
+                            account_type: String(u.account_type || 'personal').toLowerCase(),
+                        });
+                    }
+                });
+                frag.appendChild(row);
+            });
+            resultsEl.innerHTML = '';
+            resultsEl.appendChild(frag);
+            resultsEl.style.display = 'block';
+        }
+
+        function cacheSearchUsers(users) {
+            if (!Array.isArray(users) || !users.length) return;
+            const byId = new Map();
+            (window.__homeHeaderAllUsersCache || []).forEach(u => {
+                if (u && u.id) byId.set(String(u.id), u);
+            });
+            users.forEach(u => {
+                if (u && u.id) byId.set(String(u.id), u);
+            });
+            window.__homeHeaderAllUsersCache = Array.from(byId.values());
+        }
+
         window.handleHomeHeaderSearch = function (value) {
             homeHeaderSearchQuery = String(value || '').trim().toLowerCase().replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
             window.__homeHeaderMatchedAuthorIds = new Set();
@@ -1800,16 +1912,35 @@
                 window.applyHomeHeaderFilters();
                 return;
             }
-            window.__homeHeaderSearchLoading = true;
-            window.applyHomeHeaderFilters();
             const querySnapshot = homeHeaderSearchQuery;
+
+            // 1. Instant local match render (< 1ms) from cache before network request returns
+            const cachedExact = window.__homeHeaderSearchCache.get(querySnapshot);
+            const instantUsers = cachedExact || filterCachedSearchUsers(querySnapshot);
+            if (instantUsers.length > 0) {
+                instantUsers.forEach(u => {
+                    const uid = String(u && u.id || '').trim();
+                    if (uid) window.__homeHeaderMatchedAuthorIds.add(uid);
+                    [u && u.username, u && u.display_name, u && u.email].forEach(val => {
+                        const norm = String(val || '').toLowerCase().replace(/(?:♾️|♾|∞|@)/gu, '').replace(/[\s_-]+/g, '').trim();
+                        if (norm) window.__homeHeaderMatchedHandles.add(norm);
+                    });
+                });
+                renderHomeHeaderUserResults(instantUsers, querySnapshot);
+            }
+
+            window.__homeHeaderSearchLoading = !cachedExact;
+            window.applyHomeHeaderFilters();
+
+            // If we already have a fresh cached response for this exact query, skip redundant network fetch
+            if (cachedExact) return;
+
             void (async () => {
                 const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
                 homeHeaderSearchAbort = controller;
                 try {
                     const res = await fetch('/api/teams/search-users?q=' + encodeURIComponent(querySnapshot), {
                         credentials: 'include',
-                        cache: 'no-store',
                         signal: controller ? controller.signal : undefined
                     });
                     if (!res.ok) {
@@ -1821,11 +1952,14 @@
                     }
                     const json = await res.json();
                     const users = (json && json.success && Array.isArray(json.data)) ? json.data : [];
-                    if (!resultsEl || !homeHeaderSearchQuery || querySnapshot !== homeHeaderSearchQuery) return;
+                    window.__homeHeaderSearchCache.set(querySnapshot, users);
+                    cacheSearchUsers(users);
+                    const _notHomeHeader = document.getElementById('mainHeader')?.classList.contains('hidden') || document.getElementById('spaceCategoryHeader')?.style.display === 'flex';
+                    if (!resultsEl || !homeHeaderSearchQuery || querySnapshot !== homeHeaderSearchQuery || _notHomeHeader) return;
 
-                    // Record matched author IDs & normalized handles so posts match reliably even across email/display_name/username
+                    // Record matched author IDs & normalized handles
                     const matchedIds = [];
-                    users.slice(0, 8).forEach(u => {
+                    users.forEach(u => {
                         const uid = String(u && u.id || '').trim();
                         if (uid) {
                             window.__homeHeaderMatchedAuthorIds.add(uid);
@@ -1836,6 +1970,10 @@
                             if (norm) window.__homeHeaderMatchedHandles.add(norm);
                         });
                     });
+
+                    // 2. Render matched accounts IMMEDIATELY (never block on author post fetches!)
+                    window.__homeHeaderSearchLoading = false;
+                    renderHomeHeaderUserResults(users, querySnapshot);
 
                     // Sync any cached posts for matched authors into #socialFeed immediately
                     const feedEl = document.getElementById('socialFeed');
@@ -1859,16 +1997,14 @@
                         }
                     }
 
-                    // Re-apply immediately with matched IDs + cached posts
                     window.applyHomeHeaderFilters();
 
-                    // Guarantee DB posts exist in #socialFeed for matched users (fetch directly from DB when searching)
+                    // 3. Load DB posts in background without blocking the search dropdown
                     if (feedEl && typeof buildDbPostCard === 'function' && matchedIds.length > 0) {
-                        await Promise.all(matchedIds.slice(0, 5).map(async (uid) => {
+                        void Promise.all(matchedIds.slice(0, 5).map(async (uid) => {
                             try {
                                 const pRes = await fetch('/api/posts/feed?feed_type=author&author_id=' + encodeURIComponent(uid) + '&limit=all', {
                                     credentials: 'include',
-                                    cache: 'no-store',
                                     signal: controller ? controller.signal : undefined
                                 });
                                 if (!pRes.ok) return;
@@ -1893,62 +2029,12 @@
                                     feedEl.appendChild(frag);
                                 }
                             } catch {}
-                        }));
-                    }
-
-                    if (querySnapshot !== homeHeaderSearchQuery) return;
-                    window.__homeHeaderSearchLoading = false;
-                    window.applyHomeHeaderFilters();
-
-                    if (users.length === 0) {
-                        resultsEl.innerHTML = '';
-                        resultsEl.style.display = 'none';
-                        return;
-                    }
-                    resultsEl.innerHTML = '';
-                    users.slice(0, 8).forEach(u => {
-                        const row = document.createElement('div');
-                        row.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;background:#11131a;border:1px solid rgba(0,240,255,0.28);border-radius:10px;cursor:pointer;';
-                        const displayName = String(u.display_name || u.username || 'User').trim();
-                        const username = String(u.username || '').replace(/^(?:♾️|♾|∞|@)+/u, '').trim();
-                        const initial = displayName.charAt(0).toUpperCase() || 'U';
-                        const avatarHtml = u.avatar_url
-                            ? `<img src="${escapeHtml(u.avatar_url)}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;flex-shrink:0;" />`
-                            : `<div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#00f0ff,#ff007f);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;">${escapeHtml(initial)}</div>`;
-                        const avatarTag = String(u.avatar_tag || '@AVATAR').trim();
-                        const allAvatars = Array.isArray(u.avatars) ? u.avatars : [];
-                        const hasMulti = Boolean(u.has_multiple_avatars || allAvatars.length > 1);
-                        const plusHtml = hasMulti
-                            ? `<button type="button" onclick="event.stopPropagation(); var ex=this.parentElement.nextElementSibling; if(ex){ex.style.display=ex.style.display==='flex'?'none':'flex';}" title="View all avatars" aria-label="View all avatars" style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:5px;border-radius:4px;border:1px solid rgba(250,204,21,0.55);background:rgba(250,204,21,0.14);color:#facc15;font-size:0.78rem;font-weight:900;line-height:1;cursor:pointer;vertical-align:middle;">+</button>`
-                            : '';
-                        const extraAvatarsHtml = hasMulti
-                            ? `<div style="display:none;flex-wrap:wrap;gap:4px;margin-top:4px;">${allAvatars.map(a => `<span style="padding:1px 6px;border-radius:999px;background:rgba(250,204,21,0.12);border:1px solid rgba(250,204,21,0.35);color:#facc15;font-size:0.7rem;font-weight:700;">${escapeHtml(a)}</span>`).join('')}</div>`
-                            : '';
-                        const areaOfRegion = String(u.area_of_region || '').trim();
-                        const regionHtml = areaOfRegion
-                            ? `<div style="color:#d1d5db;font-size:0.76rem;display:flex;align-items:center;gap:5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><i class="fa-solid fa-map-location-dot" style="color:#cbd5e1;flex-shrink:0;"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(areaOfRegion)}</span></div>`
-                            : '';
-                        row.innerHTML = `${avatarHtml}<div style="min-width:0;flex:1;"><div style="color:#fff;font-weight:700;font-size:0.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(displayName)}</div><div style="color:rgba(0,240,255,0.85);font-size:0.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">∞${escapeHtml(username)}</div><div style="color:#facc15;font-weight:700;font-size:0.78rem;display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><span>${escapeHtml(avatarTag)}</span>${plusHtml}</div>${extraAvatarsHtml}${regionHtml}</div>`;
-                        row.addEventListener('click', () => {
-                            const resultsDropdown = document.getElementById('homeHeaderUserResults');
-                            if (resultsDropdown) {
-                                resultsDropdown.style.display = 'none';
-                                resultsDropdown.innerHTML = '';
-                            }
-                            if (typeof window.openProfileFromAccountEntity === 'function') {
-                                window.openProfileFromAccountEntity({
-                                    id: String(u.id || ''),
-                                    owner_id: String(u.id || ''),
-                                    username: username,
-                                    display_name: displayName,
-                                    avatar_url: u.avatar_url || '',
-                                    account_type: String(u.account_type || 'personal').toLowerCase(),
-                                });
+                        })).then(() => {
+                            if (querySnapshot === homeHeaderSearchQuery) {
+                                window.applyHomeHeaderFilters();
                             }
                         });
-                        resultsEl.appendChild(row);
-                    });
-                    resultsEl.style.display = 'block';
+                    }
                 } catch {
                     if (querySnapshot === homeHeaderSearchQuery) {
                         window.__homeHeaderSearchLoading = false;
@@ -1957,7 +2043,6 @@
                 }
             })();
         };
-
 
 
         window.__infinityCache = window.__infinityCache || {
@@ -2465,7 +2550,7 @@
             const _spClose = document.getElementById('studentProfilePage'); if (_spClose) _spClose.style.display = 'none';
             (document.getElementById('personalProfilePage') || { style: {} }).style.display = 'none';
             socialPage.style.display = 'flex';
-            document.getElementById('mainHeader').classList.add('hidden');
+            document.getElementById('mainHeader').classList.add('hidden'); const _hhr = document.getElementById('homeHeaderUserResults'); if (_hhr) _hhr.style.display = 'none'; const _hhe = document.getElementById('homeHeaderEmptyState'); if (_hhe) _hhe.style.display = 'none';
             categoryHeader.style.display = 'flex';
             if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
             if (backBtn) backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> SPACE';
@@ -3005,7 +3090,7 @@
             const _spClose = document.getElementById('studentProfilePage'); if (_spClose) _spClose.style.display = 'none';
             (document.getElementById('personalProfilePage') || { style: {} }).style.display = 'none';
             socialPage.style.display = 'flex';
-            document.getElementById('mainHeader').classList.add('hidden');
+            document.getElementById('mainHeader').classList.add('hidden'); const _hhr = document.getElementById('homeHeaderUserResults'); if (_hhr) _hhr.style.display = 'none'; const _hhe = document.getElementById('homeHeaderEmptyState'); if (_hhe) _hhe.style.display = 'none';
             categoryHeader.style.display = 'flex';
             if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
             document.getElementById('spaceCategoryTitle').textContent = title;
@@ -3050,7 +3135,7 @@
             const _spClose = document.getElementById('studentProfilePage'); if (_spClose) _spClose.style.display = 'none';
             (document.getElementById('personalProfilePage') || { style: {} }).style.display = 'none';
             socialPage.style.display = 'flex';
-            document.getElementById('mainHeader').classList.add('hidden');
+            document.getElementById('mainHeader').classList.add('hidden'); const _hhr = document.getElementById('homeHeaderUserResults'); if (_hhr) _hhr.style.display = 'none'; const _hhe = document.getElementById('homeHeaderEmptyState'); if (_hhe) _hhe.style.display = 'none';
             categoryHeader.style.display = 'flex';
             if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
             if (backBtn) backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> SPACE';
@@ -3182,7 +3267,7 @@
             const _spClose = document.getElementById('studentProfilePage'); if (_spClose) _spClose.style.display = 'none';
             (document.getElementById('personalProfilePage') || { style: {} }).style.display = 'none';
             socialPage.style.display = 'flex';
-            document.getElementById('mainHeader').classList.add('hidden');
+            document.getElementById('mainHeader').classList.add('hidden'); const _hhr = document.getElementById('homeHeaderUserResults'); if (_hhr) _hhr.style.display = 'none'; const _hhe = document.getElementById('homeHeaderEmptyState'); if (_hhe) _hhe.style.display = 'none';
             categoryHeader.style.display = 'flex';
             if (typeof window.syncPinnedWelcomeVisibility === 'function') window.syncPinnedWelcomeVisibility();
             if (backBtn) backBtn.innerHTML = '<i class="fa-solid fa-arrow-left"></i> SPACE';
@@ -3245,7 +3330,7 @@
                 isMarketOpen = true;
                 isJobsOpen = false;
             }
-            document.getElementById('mainHeader').classList.add('hidden');
+            document.getElementById('mainHeader').classList.add('hidden'); const _hhr = document.getElementById('homeHeaderUserResults'); if (_hhr) _hhr.style.display = 'none'; const _hhe = document.getElementById('homeHeaderEmptyState'); if (_hhe) _hhe.style.display = 'none';
             const _sf = document.getElementById('socialFeed');
             restoreFeedOriginalOrder(_sf);
             _sf.querySelectorAll('.social-post-card').forEach(post => post.style.display = 'flex');
@@ -3761,14 +3846,14 @@
             const firstBatchSize = Math.min(6, matchingCards.length);
             const token = Date.now() + '-' + Math.random();
 
-            // Show first 6 slots in the 2x3 grid; hide 7+ until user scrolls down
+            // Show ALL existing matching images/videos immediately (no 6-item cap)
             matchingCards.forEach((card, idx) => {
-                if (idx < firstBatchSize) {
-                    delete card.dataset.batchHidden;
-                    card.style.display = 'flex';
-                } else {
-                    card.dataset.batchHidden = 'true';
-                    card.style.display = 'none';
+                delete card.dataset.batchHidden;
+                card.style.display = 'flex';
+                const mImg = card.querySelector('.post-media-container img');
+                if (mImg) {
+                    mImg.decoding = 'async';
+                    mImg.loading = idx < 6 ? 'eager' : 'lazy';
                 }
             });
 
@@ -3792,21 +3877,22 @@
                 mediaListItems = [matchingCards[0]];
                 currentMediaIndex = 0;
                 updateFullScreenNavButtons();
-                setMediaBatchPill('Loading 1/' + firstBatchSize + '...');
+
             }
 
             // Step 2: Sequentially load 1 -> 2 -> 3 -> 4 -> 5 -> 6 in strict order
             (async () => {
+                let loadedReadyCount = 0;
                 for (let i = 0; i < firstBatchSize; i++) {
                     if (!state.active || state.token !== token) return;
                     const card = matchingCards[i];
-                    if (i > 0) {
-                        setMediaBatchPill('Loading ' + (i + 1) + '/' + firstBatchSize + '...');
-                    }
+
                     await waitForCardMediaLoad(card, 3500);
                     if (!state.active || state.token !== token) return;
-                    if (i > 0 && Boolean(card.querySelector('.post-media-container img, .post-media-container video, .post-media-container iframe'))) {
-                        if (!mediaListItems.includes(card)) {
+                    const mediaEl = card.querySelector('.post-media-container img, .post-media-container video, .post-media-container iframe');
+                    if (mediaEl) {
+                        loadedReadyCount++;
+                        if (i > 0 && !mediaListItems.includes(card)) {
                             mediaListItems.push(card);
                         }
                         updateFullScreenNavButtons();
@@ -3814,21 +3900,15 @@
                 }
                 if (!state.active || state.token !== token) return;
                 setMediaBatchPill('');
-                // Step 3: Immediately zoom out to the 6-image (3x2) viewport grid (Image 2 format)
-                if (!state.userClosedViewer) {
-                    const viewer = document.getElementById('fullScreenViewer');
-                    window.scrollTo({ top: 0, behavior: 'auto' });
-                    if (viewer && viewer.style.display !== 'none') {
-                        viewer.classList.add('media-zoom-out');
-                        window.__mediaBatchZoomTimer = setTimeout(() => {
-                            window.__mediaBatchZoomTimer = null;
-                            if (!state.active || state.token !== token) return;
-                            closeFullScreenViewer({ zoomOut: true });
-                            window.scrollTo({ top: 0, behavior: 'auto' });
-                        }, 360);
-                    } else {
-                        closeFullScreenViewer({ zoomOut: true });
+                // Step 3: ONLY zoom out to the 6-item (3x2) grid when all 6 are actually available & loaded.
+                // Otherwise stay inside full-screen viewer so user can view fully and click Next -> Next.
+                if (firstBatchSize >= 6 && loadedReadyCount >= 6 && !state.userClosedViewer) {
+                    if (window.__mediaBatchZoomTimer) {
+                        clearTimeout(window.__mediaBatchZoomTimer);
+                        window.__mediaBatchZoomTimer = null;
                     }
+                    closeFullScreenViewer({ zoomOut: true });
+                    window.scrollTo({ top: 0, behavior: 'auto' });
                 }
             })();
 
@@ -6069,9 +6149,9 @@
                     : text;
 
                 const defaultCatalogImages = {
-                    product: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80',
-                    service: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=500&q=80',
-                    vacancy: 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=500&q=80'
+                    product: '',
+                    service: '',
+                    vacancy: ''
                 };
                 let activeCatalogUid = null;
                 try {
@@ -6264,6 +6344,79 @@
         }
         window.selectProductHubCategory = selectProductHubCategory;
 
+        function gateHubCardMedia(card, index) {
+            if (!card) return;
+            const mediaBox = card.querySelector('.product-feed-media-box, .post-media-container');
+            const img = mediaBox ? mediaBox.querySelector('img') : null;
+            const vid = mediaBox ? mediaBox.querySelector('video') : null;
+            if (img) {
+                img.decoding = 'async';
+                img.loading = index < 6 ? 'eager' : 'lazy';
+                if (index < 3 && 'fetchPriority' in img) {
+                    try { img.fetchPriority = 'high'; } catch {}
+                }
+                const reveal = () => {
+                    delete card.dataset.hubMediaPending;
+                    delete card.dataset.hubMediaFailed;
+                };
+                if (img.complete && img.naturalWidth > 0) {
+                    reveal();
+                } else {
+                    card.dataset.hubMediaPending = 'true';
+                    img.addEventListener('load', reveal, { once: true });
+                    img.addEventListener('error', () => {
+                        delete card.dataset.hubMediaPending;
+                        card.dataset.hubMediaFailed = 'true';
+                    }, { once: true });
+                }
+            } else if (vid) {
+                vid.preload = index < 4 ? 'metadata' : 'none';
+                const revealV = () => {
+                    delete card.dataset.hubMediaPending;
+                    delete card.dataset.hubMediaFailed;
+                };
+                if (vid.readyState >= 1) {
+                    revealV();
+                } else {
+                    card.dataset.hubMediaPending = 'true';
+                    vid.addEventListener('loadeddata', revealV, { once: true });
+                    vid.addEventListener('loadedmetadata', revealV, { once: true });
+                    vid.addEventListener('error', () => {
+                        delete card.dataset.hubMediaPending;
+                        card.dataset.hubMediaFailed = 'true';
+                    }, { once: true });
+                }
+            }
+        }
+
+        function renderHubCardsList(hubFeed, posts, localCards) {
+            const seenIds = new Set();
+            const frag = document.createDocumentFragment();
+            let idx = 0;
+            (Array.isArray(posts) ? posts : []).forEach(post => {
+                if (post && post.id) {
+                    const pid = String(post.id);
+                    if (seenIds.has(pid)) return;
+                    seenIds.add(pid);
+                }
+                const card = buildDbPostCard(post);
+                if (!card) return;
+                syncFeedProductCardSelection(card);
+                gateHubCardMedia(card, idx++);
+                frag.appendChild(card);
+            });
+            (Array.isArray(localCards) ? localCards : []).forEach(srcCard => {
+                const pid = String(srcCard.dataset.postId || '').trim();
+                if (pid && seenIds.has(pid)) return;
+                if (pid) seenIds.add(pid);
+                const clone = srcCard.cloneNode(true);
+                syncFeedProductCardSelection(clone);
+                gateHubCardMedia(clone, idx++);
+                frag.appendChild(clone);
+            });
+            hubFeed.replaceChildren(frag);
+        }
+
         async function renderProductHubFeed() {
             const hubFeed = document.getElementById('productHubFeed');
             if (!hubFeed) return;
@@ -6271,61 +6424,47 @@
             window.__infinityPendingFeeds.add('productHubFeed');
             if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
             try {
+                const socialFeed = document.getElementById('socialFeed');
+                const localCards = socialFeed
+                    ? Array.from(socialFeed.querySelectorAll('.social-post-card.product-post-card:not(.service-post-card)'))
+                    : [];
 
-            const seenIds = new Set();
-            const frag = document.createDocumentFragment();
+                // Fast path: use cached/allHomeLoaded posts immediately
+                const cachedHome = (window.__infinityCache && window.__infinityCache.allHomeLoaded && Array.isArray(window.__infinityCache.productPosts))
+                    ? window.__infinityCache.productPosts.filter(post => {
+                        const typeTokens = [
+                            ...String(post?.type || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
+                            ...(Array.isArray(post?.types) ? post.types.map(t => String(t).toLowerCase().trim()).filter(Boolean) : [])
+                        ];
+                        return typeTokens.includes('product');
+                    })
+                    : null;
+                const fastPosts = cachedHome || (Array.isArray(window.__productHubPostsCache) ? window.__productHubPostsCache : null);
 
-            // Include any local/home-feed product cards already rendered in #socialFeed
-            const socialFeed = document.getElementById('socialFeed');
-            const localCards = socialFeed
-                ? Array.from(socialFeed.querySelectorAll('.social-post-card.product-post-card:not(.service-post-card)'))
-                : [];
+                if (fastPosts && typeof buildDbPostCard === 'function') {
+                    renderHubCardsList(hubFeed, fastPosts, localCards);
+                    filterProductItems();
+                    if (cachedHome) return;
+                } else if (localCards.length > 0 && typeof buildDbPostCard === 'function') {
+                    renderHubCardsList(hubFeed, [], localCards);
+                    filterProductItems();
+                }
 
-            if (window.__infinityCache && window.__infinityCache.allHomeLoaded && typeof buildDbPostCard === 'function') {
-                window.__infinityCache.productPosts.forEach(post => {
-                    const typeTokens = [
-                        ...String(post?.type || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean),
-                        ...(Array.isArray(post?.types) ? post.types.map(t => String(t).toLowerCase().trim()).filter(Boolean) : [])
-                    ];
-                    if (!typeTokens.includes('product')) return;
-                    if (post && post.id) seenIds.add(String(post.id));
-                    const card = buildDbPostCard(post);
-                    syncFeedProductCardSelection(card);
-                    frag.appendChild(card);
-                });
-            } else {
                 try {
                     const res = await fetch('/api/posts/feed?feed_type=home&post_type=product&limit=all', {
-                        credentials: 'include',
-                        cache: 'no-store'
+                        credentials: 'include'
                     });
                     if (res.ok) {
                         const json = await res.json();
                         if (json && json.success && Array.isArray(json.data) && typeof buildDbPostCard === 'function') {
-                            json.data.forEach(post => {
-                                if (post && post.id) seenIds.add(String(post.id));
-                                const card = buildDbPostCard(post);
-                                syncFeedProductCardSelection(card);
-                                frag.appendChild(card);
-                            });
+                            window.__productHubPostsCache = json.data;
+                            renderHubCardsList(hubFeed, json.data, localCards);
+                            filterProductItems();
                         }
                     }
                 } catch (err) {
                     console.warn('Could not load product posts for Product Hub:', err);
                 }
-            }
-
-            localCards.forEach(srcCard => {
-                const pid = String(srcCard.dataset.postId || '').trim();
-                if (pid && seenIds.has(pid)) return;
-                if (pid) seenIds.add(pid);
-                const clone = srcCard.cloneNode(true);
-                syncFeedProductCardSelection(clone);
-                frag.appendChild(clone);
-            });
-
-            hubFeed.replaceChildren(frag);
-            filterProductItems();
             } finally {
                 if (window.__infinityPendingFeeds) window.__infinityPendingFeeds.delete('productHubFeed');
                 if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
@@ -6404,7 +6543,7 @@
             const costVal = val2 ? val2 : 'COST';
             const sub = `Product • ₹${costVal}`;
             const desc = val3 || 'No description added.';
-            const defaultImg = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
+            const defaultImg = '';
             const img = productUploadedImgUrl || defaultImg;
 
             if (currentEditingProductCard) {
@@ -6882,49 +7021,36 @@
             window.__infinityPendingFeeds.add('serviceHubFeed');
             if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
             try {
-            const seenIds = new Set();
-            const frag = document.createDocumentFragment();
-            const socialFeed = document.getElementById('socialFeed');
-            const localCards = socialFeed ? Array.from(socialFeed.querySelectorAll('.social-post-card.service-post-card')) : [];
+                const socialFeed = document.getElementById('socialFeed');
+                const localCards = socialFeed ? Array.from(socialFeed.querySelectorAll('.social-post-card.service-post-card')) : [];
 
-            if (window.__infinityCache && window.__infinityCache.allHomeLoaded && typeof buildDbPostCard === 'function') {
-                window.__infinityCache.servicePosts.forEach(post => {
-                    if (post && post.id) seenIds.add(String(post.id));
-                    const card = buildDbPostCard(post);
-                    syncFeedProductCardSelection(card);
-                    frag.appendChild(card);
-                });
-            } else {
+                const cachedHome = (window.__infinityCache && window.__infinityCache.allHomeLoaded && Array.isArray(window.__infinityCache.servicePosts))
+                    ? window.__infinityCache.servicePosts
+                    : null;
+                const fastPosts = cachedHome || (Array.isArray(window.__serviceHubPostsCache) ? window.__serviceHubPostsCache : null);
+
+                if (fastPosts && typeof buildDbPostCard === 'function') {
+                    renderHubCardsList(hubFeed, fastPosts, localCards);
+                    filterServiceItems();
+                    if (cachedHome) return;
+                } else if (localCards.length > 0 && typeof buildDbPostCard === 'function') {
+                    renderHubCardsList(hubFeed, [], localCards);
+                    filterServiceItems();
+                }
+
                 try {
                     const res = await fetch('/api/posts/feed?feed_type=home&post_type=service&limit=all', {
-                        credentials: 'include',
-                        cache: 'no-store'
+                        credentials: 'include'
                     });
                     if (res.ok) {
                         const json = await res.json();
                         if (json && json.success && Array.isArray(json.data) && typeof buildDbPostCard === 'function') {
-                            json.data.forEach(post => {
-                                if (post && post.id) seenIds.add(String(post.id));
-                                const card = buildDbPostCard(post);
-                                syncFeedProductCardSelection(card);
-                                frag.appendChild(card);
-                            });
+                            window.__serviceHubPostsCache = json.data;
+                            renderHubCardsList(hubFeed, json.data, localCards);
+                            filterServiceItems();
                         }
                     }
                 } catch {}
-            }
-
-            localCards.forEach(srcCard => {
-                const pid = String(srcCard.dataset.postId || '').trim();
-                if (pid && seenIds.has(pid)) return;
-                if (pid) seenIds.add(pid);
-                const clone = srcCard.cloneNode(true);
-                syncFeedProductCardSelection(clone);
-                frag.appendChild(clone);
-            });
-
-            hubFeed.replaceChildren(frag);
-            filterServiceItems();
             } finally {
                 if (window.__infinityPendingFeeds) window.__infinityPendingFeeds.delete('serviceHubFeed');
                 if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
@@ -7002,7 +7128,7 @@
             const title = val1;
             const sub = val2 ? val2 : 'Service';
             const desc = val3 || 'No description added.';
-            const defaultImg = 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=500&q=80';
+            const defaultImg = '';
             const img = serviceUploadedImgUrl || defaultImg;
 
             if (currentEditingServiceCard) {
@@ -7487,7 +7613,7 @@
             const costVal = val2 ? val2 : 'COST';
             const sub = `Salary: ₹${costVal.replace(/^₹\s*/, '').replace(/\s*\/\s*month$/i, '')} / month`;
             const desc = val3 || 'No description added.';
-            const defaultImg = 'https://images.unsplash.com/photo-1521737711867-e3b97375f902?auto=format&fit=crop&w=500&q=80';
+            const defaultImg = '';
             const img = vacancyUploadedImgUrl || defaultImg;
 
             if (currentEditingVacancyCard) {
@@ -7850,6 +7976,20 @@
 
             feed.querySelectorAll('.social-post-card').forEach(card => {
                 if (card.dataset.profileEditable === 'true') return;
+                // Never wipe/replace real DB posts with "Write your post..." / "Save Post" editors
+                if (card.dataset.postId || card.dataset.dbId || card.dataset.dbSynced === 'true') return;
+                // Remove empty placeholder/default cards before/after DB load
+                const _tEl = card.querySelector('.post-text');
+                const _hasT = Boolean(_tEl && String(_tEl.textContent || '').trim());
+                const _mEl = card.querySelector('.post-media-container');
+                const _hasM = Boolean(_mEl && Array.from(_mEl.querySelectorAll('img, video, audio, source, iframe')).some(el => {
+                    const s = (el.getAttribute('src') || '').trim();
+                    return s !== '' && s !== '#';
+                }));
+                if (!_hasT && !_hasM) {
+                    card.remove();
+                    return;
+                }
 
                 const type = card.dataset.type;
                 const caption = card.querySelector('.post-text');
@@ -8209,15 +8349,15 @@
                     if (parsed && parsed.profile) {
                         const p = parsed.profile;
                         const cleaned = String(p.username || '').trim().replace(/^(?:♾️|♾|∞|@)+/u, '');
-                        const handle = cleaned ? '∞' + cleaned : '∞username';
-                        const displayName = p.display_name || handle;
-                        const initial = String(p.display_name || cleaned || parsed.user?.email || 'U').trim().charAt(0).toUpperCase() || 'U';
+                        const handle = cleaned ? '∞' + cleaned : '';
+                        const displayName = p.display_name || handle || '';
+                        const initial = String(p.display_name || cleaned || parsed.user?.email || '').trim().charAt(0).toUpperCase() || '';
                         const avatarUrl = String(p.avatar_url || '').trim();
                         return { displayName, handle, initial, avatarUrl };
                     }
                 }
             } catch {}
-            return { displayName: 'NAME', handle: '∞username', initial: 'V', avatarUrl: '' };
+            return { displayName: '', handle: '', initial: '', avatarUrl: '' };
         }
 
         function openVisitorFeedPage() {
@@ -8531,8 +8671,12 @@
             const image = document.createElement('img');
             image.className = 'item-card-img';
             image.alt = entry.title;
-            image.src = entry.image;
-            image.style.cssText = 'width:100%;height:130px;object-fit:cover;border-radius:8px;margin-bottom:10px;';
+            if (entry.image) {
+                image.src = entry.image;
+            } else {
+                image.style.display = 'none';
+            }
+            image.style.cssText += 'width:100%;height:130px;object-fit:cover;border-radius:8px;margin-bottom:10px;';
 
             const title = document.createElement('div');
             title.className = 'item-title';
@@ -8675,8 +8819,17 @@
                 mirror.dataset.title = `${title} ${subtitle} ${description}`.toLowerCase();
                 mirror.querySelector('.item-title').textContent = title;
                 mirror.querySelector('.item-sub').textContent = subtitle;
-                mirror.querySelector('.item-card-img').src = image;
-                mirror.querySelector('.item-card-img').alt = title;
+                const mirrorImg = mirror.querySelector('.item-card-img');
+                if (mirrorImg) {
+                    if (image) {
+                        mirrorImg.src = image;
+                        mirrorImg.style.display = '';
+                    } else {
+                        mirrorImg.removeAttribute('src');
+                        mirrorImg.style.display = 'none';
+                    }
+                    mirrorImg.alt = title;
+                }
             });
 
             const linkedPost = Array.from(document.querySelectorAll('#socialFeed .social-post-card[data-business-listing-id]'))
@@ -8953,7 +9106,7 @@
                     const res = await fetch('/api/business/catalog?user_id=' + encodeURIComponent(targetUid), { credentials: 'include', cache: 'no-store' });
                     if (res.ok) {
                         const json = await res.json();
-                        const defaultImg = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
+                        const defaultImg = '';
                         if (json?.success && Array.isArray(json.data)) {
                             json.data.forEach(item => {
                                 if (!item || !item.id || !item.item_type) return;
@@ -9148,7 +9301,7 @@
                 sub = `Salary: ₹${salary} / month`;
             }
             const desc = val3 || 'No description added.';
-            const defaultImg = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
+            const defaultImg = '';
             const img = allInfoUploadedImgUrl || defaultImg;
             const type = currentAllInfoTab === 'info-view-services' ? 'service' :
                 currentAllInfoTab === 'info-view-vacancies' ? 'vacancy' : 'product';
@@ -9249,7 +9402,7 @@
 
         function syncBusinessInfoCardsToJobsCatalog(onlyType) {
             const types = onlyType && businessListingViews[onlyType] ? [onlyType] : Object.keys(businessListingViews);
-            const defaultImg = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
+            const defaultImg = '';
             types.forEach(t => {
                 const views = businessListingViews[t];
                 const infoContainer = document.getElementById(views.info);
@@ -9291,7 +9444,7 @@
                     if (c) c.querySelectorAll('[data-business-listing-id]').forEach(el => el.remove());
                 });
 
-                const defaultImg = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
+                const defaultImg = '';
                 json.data.forEach(item => {
                     if (!item || !item.id || !item.item_type) return;
                     const views = businessListingViews[item.item_type];
@@ -9331,7 +9484,7 @@
                 if (!res.ok) return;
                 const json = await res.json();
                 if (!json || !json.success || !Array.isArray(json.data)) return;
-                const defaultImg = 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=500&q=80';
+                const defaultImg = '';
                 json.data.forEach(item => {
                     if (!item || !item.id || !item.item_type) return;
                     addBusinessListing(
@@ -11573,7 +11726,6 @@
 
     function applyBusinessDataToDom(data) {
         if (!data) return;
-        const _defaultYellowBanner = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='400'%3E%3Crect width='100%25' height='100%25' fill='%23f5d538'/%3E%3C/svg%3E";
         const _bizBannerImg = document.getElementById('display-profile-banner-img');
         if (_bizBannerImg) {
             if (data.banner_url) {
@@ -11581,8 +11733,10 @@
                 _bizBannerImg.src = (!isData && typeof normalizeExternalMediaUrl === 'function')
                     ? normalizeExternalMediaUrl(data.banner_url)
                     : data.banner_url;
+                _bizBannerImg.style.display = 'block';
             } else {
-                _bizBannerImg.src = _defaultYellowBanner;
+                _bizBannerImg.removeAttribute('src');
+                _bizBannerImg.style.display = 'none';
             }
         }
         const authBizDom = getAuthBusinessIdentity();
@@ -13033,11 +13187,17 @@
                 avatar.className = 'jn-avatar';
                 avatar.style.cursor = 'pointer';
                 const imgSrc = (network.image_url || network.image || '').trim();
-                avatar.src = imgSrc || 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
                 avatar.alt = network.name || network.username || 'Network';
-                avatar.onerror = function () {
-                    this.src = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
-                };
+                if (imgSrc) {
+                    avatar.src = imgSrc;
+                    avatar.onerror = function () {
+                        this.onerror = null;
+                        this.removeAttribute('src');
+                        this.style.visibility = 'hidden';
+                    };
+                } else {
+                    avatar.style.visibility = 'hidden';
+                }
                 avatar.addEventListener('click', (ev) => {
                     ev.stopPropagation();
                     if (typeof window.openProfileFromAccountEntity === 'function') {
@@ -16091,7 +16251,7 @@
         try {
             const res = await fetch('/api/teams/search-users?q=' + encodeURIComponent(query || ''), { credentials: 'include' });
             const json = await res.json().catch(() => ({}));
-            const list = Array.isArray(json?.data) ? json.data.slice(0, 12) : [];
+            const list = Array.isArray(json?.data) ? json.data : [];
             if (!list.length) {
                 resultsEl.innerHTML = '<div style="padding:10px;color:#94a3b8;font-size:0.82rem;">No matching accounts found</div>';
                 return;

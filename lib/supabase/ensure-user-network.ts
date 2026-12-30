@@ -34,7 +34,7 @@ export async function ensureUserNetwork(admin: SupabaseClient, profile: NetworkP
   let { data: existing, error: findErr } = await admin
     .from("networks")
     .select("*")
-    .or(`and(owner_id.eq.${profile.id},account_type.eq.${accountType}),username.ilike.${handle}`)
+    .or(`owner_id.eq.${profile.id},username.ilike.${handle}`)
     .order("created_at", { ascending: false })
     .limit(1);
 
@@ -44,7 +44,7 @@ export async function ensureUserNetwork(admin: SupabaseClient, profile: NetworkP
       ({ data: existing, error: findErr } = await admin
         .from("networks")
         .select("*")
-        .or(`and(owner_id.eq.${profile.id},account_type.eq.${accountType}),username.ilike.${handle}`)
+        .or(`owner_id.eq.${profile.id},username.ilike.${handle}`)
         .order("created_at", { ascending: false })
         .limit(1));
     } else {
@@ -57,17 +57,42 @@ export async function ensureUserNetwork(admin: SupabaseClient, profile: NetworkP
     }
   }
 
-  if (Array.isArray(existing) && existing.length > 0) {
-    return existing[0];
-  }
-
-  const displayName = String(profile.display_name || handle.replace(/^@/, "")).trim().slice(0, 60) || handle;
-  const category =
+  const defaultCategory =
     accountType === "business"
       ? "Business"
       : accountType === "creator"
         ? "Jobs & Careers"
-        : "General";
+        : accountType === "student"
+          ? "Education"
+          : accountType === "government"
+            ? "Government"
+            : accountType === "company"
+              ? "Company"
+              : "General";
+
+  if (Array.isArray(existing) && existing.length > 0) {
+    const row = existing[0];
+    const rowType = String(row.account_type || "").trim().toLowerCase();
+    if (rowType !== accountType) {
+      const updates: Record<string, string> = { account_type: accountType };
+      const rowCat = String(row.category || "").trim();
+      if (!rowCat || ["General", "Business", "Jobs & Careers", "Education", "Government", "Company"].includes(rowCat)) {
+        updates.category = defaultCategory;
+      }
+      const { data: synced } = await admin
+        .from("networks")
+        .update(updates)
+        .eq("id", row.id)
+        .select("*")
+        .maybeSingle();
+      if (synced) return synced;
+      return { ...row, ...updates };
+    }
+    return row;
+  }
+
+  const displayName = String(profile.display_name || handle.replace(/^(?:♾️|♾|∞|@)+/u, "")).trim().slice(0, 60) || handle;
+  const category = defaultCategory;
 
   const payload = {
     id: uuidv4(),
@@ -111,7 +136,7 @@ export async function ensureUserNetwork(admin: SupabaseClient, profile: NetworkP
     const { data: retry } = await admin
       .from("networks")
       .select("*")
-      .or(`and(owner_id.eq.${profile.id},account_type.eq.${accountType}),username.ilike.${handle}`)
+      .or(`owner_id.eq.${profile.id},username.ilike.${handle}`)
       .limit(1);
     return Array.isArray(retry) && retry.length > 0 ? retry[0] : null;
   }

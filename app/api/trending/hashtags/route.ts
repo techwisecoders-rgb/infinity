@@ -5,7 +5,9 @@ export async function GET(request: Request) {
   const supabase = await createClient();
   
   const { searchParams } = new URL(request.url);
-  const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 50);
+  const rawLimit = searchParams.get("limit");
+  const parsedLimit = rawLimit && rawLimit !== "all" ? parseInt(rawLimit, 10) : NaN;
+  const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 100000;
   const since = searchParams.get("since");
 
   const { data, error } = await supabase.rpc("get_trending_hashtags", {

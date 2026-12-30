@@ -10,7 +10,9 @@ export async function GET(request: Request) {
   if (authError || !user) return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED", message: "Authentication required" } }, { status: 401 });
 
   const { searchParams } = new URL(request.url);
-  const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 50);
+  const rawLimit = searchParams.get("limit");
+  const parsedLimit = rawLimit && rawLimit !== "all" ? parseInt(rawLimit, 10) : NaN;
+  const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 100000;
   const cursor = searchParams.get("cursor");
 
   const { data, error } = await supabase.rpc("get_conversations_with_details", {

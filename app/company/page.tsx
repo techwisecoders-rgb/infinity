@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import "./company.css";
 
 
@@ -1279,126 +1280,35 @@ export default function CompanyPage() {
                     OUR BOARD OF DIRECTORS
                   </div>
 
-                  {/* Middle Chair (Centerpiece) */}
-                  <div
+                  {/* Ideal Family Button -> /family */}
+                  <Link
+                    href="/family"
                     style={{
+                      display: "block",
+                      width: "100%",
                       background: "rgba(255, 0, 127, 0.12)",
                       border: "1px solid orange",
-                      padding: "10px 8px",
-                      marginBottom: "10px",
+                      padding: "16px 10px",
+                      marginBottom: "6px",
                       boxShadow: "0 0 12px rgba(255, 0, 127, 0.2)",
+                      textDecoration: "none",
+                      cursor: "pointer",
+                      textAlign: "center",
                     }}
                   >
                     <div
                       style={{
                         fontFamily: "'Orbitron', sans-serif",
-                        fontSize: "0.95rem",
+                        fontSize: "1.25rem",
                         fontWeight: 900,
                         color: "#ffffff",
-                        marginTop: "3px",
-                        letterSpacing: "0.5px",
+                        letterSpacing: "0.35em",
+                        wordSpacing: "0.45em",
                       }}
                     >
-                      KUTIKUPPALA PRIYANKA
+                      IDEAL FAMILY
                     </div>
-                  </div>
-
-                  {/* Left & Right Chairs */}
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "8px",
-                      marginBottom: "8px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        background: "rgba(0, 240, 255, 0.08)",
-                        border: "1px solid rgba(0, 240, 255, 0.45)",
-                        padding: "9px 6px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontFamily: "'Rajdhani', sans-serif",
-                          fontSize: "0.9rem",
-                          fontWeight: 700,
-                          color: "#ffffff",
-                          marginTop: "3px",
-                        }}
-                      >
-                        TAMMINENI JHANSIRANI
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        background: "rgba(0, 240, 255, 0.08)",
-                        border: "1px solid rgba(0, 240, 255, 0.45)",
-                        padding: "9px 6px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontFamily: "'Rajdhani', sans-serif",
-                          fontSize: "0.9rem",
-                          fontWeight: 700,
-                          color: "#ffffff",
-                          marginTop: "3px",
-                        }}
-                      >
-                        TAMMINENI RAMANARAO
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Left First & Right Second Chairs */}
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      gap: "8px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        background: "rgba(0, 255, 102, 0.07)",
-                        border: "1px solid rgba(0, 255, 102, 0.4)",
-                        padding: "9px 6px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontFamily: "'Rajdhani', sans-serif",
-                          fontSize: "0.9rem",
-                          fontWeight: 700,
-                          color: "#ffffff",
-                          marginTop: "3px",
-                        }}
-                      >
-                        PERUMALLA SURYA KOWSHIK
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        background: "rgba(0, 255, 102, 0.07)",
-                        border: "1px solid rgba(0, 255, 102, 0.4)",
-                        padding: "9px 6px",
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontFamily: "'Rajdhani', sans-serif",
-                          fontSize: "0.9rem",
-                          fontWeight: 700,
-                          color: "#ffffff",
-                          marginTop: "3px",
-                        }}
-                      >
-                        MALLU MOUNITH REDDY
-                      </div>
-                    </div>
-                  </div>
+                  </Link>
                 </div>
                 <PostActions />
               </div>

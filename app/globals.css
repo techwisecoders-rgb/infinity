@@ -255,7 +255,7 @@
             width: 76px;
             height: 76px;
             border-radius: 50%;
-            background: #ffffff;
+            background: transparent;
             border: 2px solid rgba(0, 240, 255, 0.55);
             box-shadow: 0 0 14px rgba(0, 240, 255, 0.25);
             flex-shrink: 0;
@@ -1343,7 +1343,7 @@
             width: 100%;
             height: auto;
             position: relative;
-            background: #1e1e24;
+            background: transparent;
         }
 
         .business-profile-img-container img {
@@ -5419,9 +5419,9 @@ body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:n
     box-sizing: border-box;
 }
 
-/* === DEFAULT YELLOW COVER & WHITE PROFILE PIC FOR BUSINESS ACCOUNTS === */
+/* === BUSINESS PROFILE BANNER & AVATAR (NO DEFAULT FILL) === */
 #userInfoSection .business-profile-img-container {
-  background: #f5d538 !important;
+  background: transparent !important;
   min-height: 0;
   height: auto;
   overflow: hidden;
@@ -5435,7 +5435,7 @@ body:has(#allInfoHubOverlay:not([style*="display: none"]):not([style*="display:n
 }
 #userInfoSection .profile-feed-avatar-wrap,
 #userFeedSection .profile-feed-avatar-wrap {
-  background: #ffffff !important;
+  background: transparent !important;
 }
 
 
@@ -5462,13 +5462,27 @@ body.viewing-other-profile #studentFloatingBellBtn,
   display: none !important;
 }
 
-/* Always hide home search results dropdown when any profile or requests overlay is open */
+/* Always hide home search results & empty state whenever not on the main Home header view */
+body:has(#mainHeader.hidden) #homeHeaderUserResults,
+body:has(#mainHeader.hidden) #homeHeaderEmptyState,
+body:has(#spaceCategoryHeader:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#spaceCategoryHeader:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderEmptyState,
+body:has(#marketMatrixPage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#marketMatrixPage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderEmptyState,
+body:has(#jobsMatrixPage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#jobsMatrixPage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderEmptyState,
 body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#userProfilePage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderEmptyState,
 body:has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#studentProfilePage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderEmptyState,
 body:has(#workerProfileOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#workerProfileOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderEmptyState,
 body:has(#visitorFeedPage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#visitorFeedPage:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderEmptyState,
 body:has(#authorProfileOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
-body:has(#accountRequestsOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults {
+body:has(#authorProfileOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderEmptyState,
+body:has(#accountRequestsOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderUserResults,
+body:has(#accountRequestsOverlay:not([style*="display: none"]):not([style*="display:none"])) #homeHeaderEmptyState {
   display: none !important;
 }
 
@@ -6392,9 +6406,9 @@ body {
 }
 
 #fullScreenViewer.media-zoom-out {
-    transform: scale(0.32) !important;
+    display: none !important;
     opacity: 0 !important;
-    transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease !important;
+    transition: none !important;
     pointer-events: none !important;
 }
 
@@ -6428,6 +6442,12 @@ body {
     box-sizing: border-box;
 }
 
+.social-feed:not(.matrix-grid) .post-header {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+    box-sizing: border-box !important;
+}
+
 .social-feed:not(.matrix-grid) .post-text {
     width: auto !important;
     max-width: 100% !important;
@@ -6459,4 +6479,12 @@ body {
 .social-feed:not(.matrix-grid) .post-actions .action-btn {
     padding-left: 0 !important;
     padding-right: 0 !important;
+}
+
+/* === HUB CARD MEDIA GATE (never show product/service info tab alone before image loads) === */
+#productHubFeed .social-post-card[data-hub-media-pending="true"],
+#serviceHubFeed .social-post-card[data-hub-media-pending="true"],
+#productHubFeed .social-post-card[data-hub-media-failed="true"],
+#serviceHubFeed .social-post-card[data-hub-media-failed="true"] {
+    display: none !important;
 }
