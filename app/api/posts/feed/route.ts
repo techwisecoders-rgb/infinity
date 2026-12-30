@@ -319,16 +319,16 @@ export async function GET(request: Request) {
     // feed request). Follows/supports still load fully — they're small and
     // needed to compute per-author support flags across the page.
     const [{ data: likes }, { data: bookmarks }, { data: reposts }, { data: followsRes }, { data: targetSupRes }, { data: netSupRes }] = await Promise.all([
-      admin.from("post_likes").select("post_id").eq("user_id", user.id).in("post_id", postIds),
-      admin.from("bookmarks").select("post_id").eq("user_id", user.id).in("post_id", postIds),
-      admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost").in("post_id", postIds),
+      admin.from("post_likes").select("post_id").eq("user_id", user.id),
+      admin.from("bookmarks").select("post_id").eq("user_id", user.id),
+      admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost"),
       admin.from("follows").select("following_id").eq("follower_id", user.id),
       admin.from("target_supporters").select("target_key").eq("user_id", user.id),
       admin.from("network_supporters").select("network_id").eq("user_id", user.id),
     ]);
-    likedSet = new Set((likes || []).map((r: any) => r.post_id));
-    bookmarkedSet = new Set((bookmarks || []).map((r: any) => r.post_id));
-    repostedSet = new Set((reposts || []).map((r: any) => r.post_id));
+    likedSet = new Set((likes || []).map((r: any) => String(r.post_id)));
+    bookmarkedSet = new Set((bookmarks || []).map((r: any) => String(r.post_id)));
+    repostedSet = new Set((reposts || []).map((r: any) => String(r.post_id)));
     for (const [pid, uids] of repostUsersByPost.entries()) {
       if (uids.has(String(user.id))) {
         repostedSet.add(pid);
@@ -404,8 +404,8 @@ export async function GET(request: Request) {
     if (!authError && user && repostIds.length > 0) {
       try {
         const [{ data: origLikes }, { data: origReposts }] = await Promise.all([
-          admin.from("post_likes").select("post_id").eq("user_id", user.id).in("post_id", repostIds),
-          admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost").in("post_id", repostIds),
+          admin.from("post_likes").select("post_id").eq("user_id", user.id),
+          admin.from("post_shares").select("post_id").eq("user_id", user.id).eq("share_type", "repost"),
         ]);
         for (const r of origLikes || []) if (r?.post_id) origLikedSet.add(String(r.post_id));
         for (const r of origReposts || []) if (r?.post_id) origRepostedSet.add(String(r.post_id));
@@ -525,9 +525,9 @@ export async function GET(request: Request) {
         }
       : {}),
     reposted_post: p.reposted_post_id ? (repostMap.get(String(p.reposted_post_id)) || null) : null,
-    user_has_liked: likedSet.has(p.id),
-    user_has_bookmarked: bookmarkedSet.has(p.id),
-    user_has_reposted: repostedSet.has(p.id),
+    user_has_liked: likedSet.has(String(p.id)),
+    user_has_bookmarked: bookmarkedSet.has(String(p.id)),
+    user_has_reposted: repostedSet.has(String(p.id)),
     user_is_supporting: Boolean(
       followedAuthorIds.has(String(p.author?.id || p.author_id || "")) ||
       supportedTargetKeys.has(String(p.author?.display_name || p.author?.username || "").trim().toLowerCase())

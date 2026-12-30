@@ -243,13 +243,6 @@
   letter-spacing: 0.6px;
   color: #f4fbff;
 }
-.auth-account-option-government .auth-account-radio {
-  position: absolute;
-  right: 16px;
-  width: 22px;
-  height: 22px;
-  border-width: 1.5px;
-}
 .auth-field-label-sub {
   font-size: 0.72em;
   letter-spacing: 0.6px;

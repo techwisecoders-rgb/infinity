@@ -704,16 +704,43 @@
         });
 
         function applyLikeStateToMatchingCards(postId, liked, likeCountNum) {
-            const formatted = formatCommentCount(Math.max(0, Number(likeCountNum) || 0));
+            const countVal = Math.max(0, Number(likeCountNum) || 0);
+            const isLiked = Boolean(liked);
+            const formatted = formatCommentCount(countVal);
             document.querySelectorAll(`.social-post-card[data-post-id="${postId}"], .repost-origin-block[data-post-id="${postId}"]`).forEach(card => {
                 const likeBtn = getCardOwnActionButtons(card).find(b => b.querySelector('i.fa-heart'));
                 if (!likeBtn) return;
-                likeBtn.classList.toggle('liked', Boolean(liked));
+                likeBtn.classList.toggle('liked', isLiked);
                 const icon = likeBtn.querySelector('i');
-                if (icon) icon.className = liked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+                if (icon) icon.className = isLiked ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
                 const countEl = likeBtn.querySelector('.action-count');
                 if (countEl) countEl.textContent = formatted;
             });
+            // Keep all in-memory feed/hub caches synced so red heart + count stay consistent across every view
+            const pidStr = String(postId);
+            const syncArr = (arr) => {
+                if (!Array.isArray(arr)) return;
+                arr.forEach(p => {
+                    if (!p) return;
+                    if (String(p.id) === pidStr) {
+                        p.user_has_liked = isLiked;
+                        p.like_count = countVal;
+                    }
+                    if (p.reposted_post && String(p.reposted_post.id) === pidStr) {
+                        p.reposted_post.user_has_liked = isLiked;
+                        p.reposted_post.like_count = countVal;
+                    }
+                });
+            };
+            syncArr(window.__productHubPostsCache);
+            syncArr(window.__serviceHubPostsCache);
+            if (window.__infinityCache) {
+                syncArr(window.__infinityCache.productPosts);
+                syncArr(window.__infinityCache.servicePosts);
+                if (window.__infinityCache.postsByAuthorId && typeof window.__infinityCache.postsByAuthorId.forEach === 'function') {
+                    window.__infinityCache.postsByAuthorId.forEach(list => syncArr(list));
+                }
+            }
         }
 
         function toggleLike(btn) {
@@ -2018,6 +2045,9 @@
                                 authorPosts.forEach(p => {
                                     if (!p || !p.id) return;
                                     const pidEsc = String(p.id).replace(/"/g, '');
+                                    if (typeof applyLikeStateToMatchingCards === 'function') {
+                                        applyLikeStateToMatchingCards(String(p.id), Boolean(p.user_has_liked), Number(p.like_count || 0));
+                                    }
                                     if (feedEl.querySelector('.social-post-card[data-post-id="' + pidEsc + '"]')) return;
                                     const built = buildDbPostCard(p);
                                     if (built) {

@@ -204,7 +204,7 @@ export default function LoginClient({
                   >
                     {option.value !== "government" && <Icon size={19} strokeWidth={1.8} />}
                     <span className="auth-account-option-text"><strong>{option.label}</strong>{option.description ? <small>{option.description}</small> : null}</span>
-                    <span className="auth-account-radio">{selected && <Check size={option.value === "government" ? 13 : 11} />}</span>
+                    {option.value !== "government" && <span className="auth-account-radio">{selected && <Check size={11} />}</span>}
                   </button>
                 );
               })}
