@@ -40,7 +40,7 @@ async function pgSelectPlaygroundTeams() {
       `SELECT id, creator_id, account_type, game, team_name, required_members, description, tagged_members, post_id, created_at
        FROM public.playground_teams
        ORDER BY created_at DESC
-       LIMIT 100`
+       `
     );
     return res.rows;
   } finally {

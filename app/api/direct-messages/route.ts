@@ -50,10 +50,29 @@ export async function GET() {
     return NextResponse.json({ success: true, data: [] });
   }
 
-  const { data: profiles } = await admin
-    .from("profiles")
-    .select("id, username, display_name, avatar_url")
-    .in("id", peerIds);
+  const [{ data: profiles }, { data: wpRows }, { data: bpRows }, { data: spRows }] = await Promise.all([
+    admin.from("profiles").select("id, username, display_name, avatar_url, bio").in("id", peerIds),
+    admin.from("worker_profiles").select("*").in("user_id", peerIds),
+    admin.from("business_profiles").select("*").in("user_id", peerIds),
+    admin.from("student_profiles").select("user_id, bio").in("user_id", peerIds),
+  ]);
+
+  const bioFallbackMap = new Map<string, string>();
+  for (const wp of (wpRows ?? []) as any[]) {
+    const uid = wp?.user_id ? String(wp.user_id) : "";
+    const b = String(wp?.describe_work || wp?.about || wp?.bio || wp?.description || wp?.sections?.about?.text || "").trim();
+    if (uid && b) bioFallbackMap.set(uid, b);
+  }
+  for (const bp of (bpRows ?? []) as any[]) {
+    const uid = bp?.user_id ? String(bp.user_id) : "";
+    const b = String(bp?.about_business || bp?.description || bp?.about || bp?.tagline || "").trim();
+    if (uid && b && !bioFallbackMap.has(uid)) bioFallbackMap.set(uid, b);
+  }
+  for (const sp of (spRows ?? []) as any[]) {
+    const uid = sp?.user_id ? String(sp.user_id) : "";
+    const b = String(sp?.bio || "").trim();
+    if (uid && b && !bioFallbackMap.has(uid)) bioFallbackMap.set(uid, b);
+  }
 
   const profileMap = new Map<string, any>();
   for (const p of profiles ?? []) {
@@ -71,6 +90,7 @@ export async function GET() {
         username: uname ? `∞${uname}` : "",
         display_name: String(p.display_name || uname || "User"),
         avatar_url: p.avatar_url || null,
+        bio: String(p.bio || "").trim() || bioFallbackMap.get(pid) || "",
         last_message: last.content,
         last_at: last.created_at,
       };

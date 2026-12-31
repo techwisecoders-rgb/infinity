@@ -15,7 +15,7 @@ function normalizeAccountType(value: unknown): string {
 function detectItemType(mimeType: string, fileName: string): "image" | "video" | "audio" | "file" {
   const m = String(mimeType || "").toLowerCase();
   const n = String(fileName || "").toLowerCase();
-  if (m.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(n)) return "image";
+  if (m.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic|heif|ico|jfif|tiff?)$/.test(n)) return "image";
   if (m.startsWith("video/") || /\.(mp4|webm|mov|mkv|avi)$/.test(n)) return "video";
   if (m.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|aac|flac)$/.test(n)) return "audio";
   return "file";
@@ -148,21 +148,34 @@ export async function POST(request: Request) {
   const admin = createAdminClient();
 
   if (uploadedFile) {
-    if (itemType === "image" && process.env.IMGBB_API_KEY) {
-      mediaUrl = await uploadToImgBB(uploadedFile, process.env.IMGBB_API_KEY);
-    }
-    if (!mediaUrl) {
+    if (itemType === "image") {
+      // All images MUST upload to ImgBB only (never directly to Supabase Storage)
+      const imgbbKey = String(process.env.IMGBB_API_KEY ?? "").trim();
+      if (!imgbbKey) {
+        return NextResponse.json(
+          { success: false, error: { code: "IMGBB_CONFIG_ERROR", message: "IMGBB_API_KEY is not configured. Images can only be uploaded to ImgBB." } },
+          { status: 500 }
+        );
+      }
+      mediaUrl = await uploadToImgBB(uploadedFile, imgbbKey);
+      if (!mediaUrl) {
+        return NextResponse.json(
+          { success: false, error: { code: "IMGBB_UPLOAD_ERROR", message: "Failed to upload image to ImgBB" } },
+          { status: 502 }
+        );
+      }
+    } else {
       mediaUrl = await uploadToSupabaseStorage(admin, effectiveOwnerId, uploadedFile);
-    }
-    if (!mediaUrl && uploadedFile.size <= 4 * 1024 * 1024) {
-      const buf = Buffer.from(await uploadedFile.arrayBuffer());
-      mediaUrl = `data:${mimeType || "application/octet-stream"};base64,${buf.toString("base64")}`;
-    }
-    if (!mediaUrl) {
-      return NextResponse.json(
-        { success: false, error: { code: "UPLOAD_ERROR", message: "Could not upload file" } },
-        { status: 500 }
-      );
+      if (!mediaUrl && uploadedFile.size <= 4 * 1024 * 1024) {
+        const buf = Buffer.from(await uploadedFile.arrayBuffer());
+        mediaUrl = `data:${mimeType || "application/octet-stream"};base64,${buf.toString("base64")}`;
+      }
+      if (!mediaUrl) {
+        return NextResponse.json(
+          { success: false, error: { code: "UPLOAD_ERROR", message: "Could not upload file" } },
+          { status: 500 }
+        );
+      }
     }
   } else if (!content) {
     return NextResponse.json(

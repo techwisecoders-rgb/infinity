@@ -5044,7 +5044,7 @@
             if (!rawUrl) return;
             if (mainUrlInput) mainUrlInput.value = rawUrl;
             if (preview) {
-                preview.innerHTML = `<video controls playsinline preload="metadata" src="${normalizeExternalMediaUrl(rawUrl)}" style="width:100%;max-height:180px;border-radius:8px;margin-top:8px;background:#000;display:block;"></video>`;
+                preview.innerHTML = `<video controls playsinline preload="auto" src="${normalizeExternalMediaUrl(rawUrl)}" style="width:100%;max-height:180px;border-radius:8px;margin-top:8px;background:#000;display:block;"></video>`;
             }
         };
 
@@ -5087,7 +5087,7 @@
             const url = json.data.url;
             if (urlInput) urlInput.value = url;
             if (preview && url) {
-                preview.innerHTML = `<video controls playsinline preload="metadata" src="${url}" style="width:100%;max-height:180px;border-radius:8px;margin-top:8px;background:#000;display:block;"></video>`;
+                preview.innerHTML = `<video controls playsinline preload="auto" src="${url}" style="width:100%;max-height:180px;border-radius:8px;margin-top:8px;background:#000;display:block;"></video>`;
             }
         };
 
@@ -8626,6 +8626,7 @@
             const homeContent = document.querySelector('#userInfoSection .business-profile-content-body');
             const staffSection = document.getElementById('businessStaffSection');
             const allItemsSection = document.getElementById('businessAllItemsSection');
+            const infoBackBtn = document.getElementById('businessInfoBackBtn');
 
             if (tab === 'home') {
                 // Show home content (all business info cards)
@@ -8636,6 +8637,7 @@
                 }
                 if (staffSection) staffSection.style.display = 'none';
                 if (allItemsSection) allItemsSection.style.display = 'none';
+                if (infoBackBtn) infoBackBtn.style.display = 'none';
             } else if (tab === 'staff') {
                 // Hide home content, show staff section immediately below header
                 if (homeContent) {
@@ -8645,6 +8647,7 @@
                 }
                 if (staffSection) staffSection.style.display = 'block';
                 if (allItemsSection) allItemsSection.style.display = 'none';
+                if (infoBackBtn) infoBackBtn.style.display = 'inline-flex';
             }
         }
         // ── ALL ITEMS / INFO HUB INTEGRATION SCRIPT ──
@@ -9844,7 +9847,7 @@
                             return;
                         }
                         const mediaUrl = json.data.url;
-                        preview.innerHTML = `<video controls playsinline preload="metadata" src="${mediaUrl}" style="width:100%; height:auto; border-radius:8px; margin-top:8px; background:#000; display:block;"></video>`;
+                        preview.innerHTML = `<video controls playsinline preload="auto" src="${mediaUrl}" style="width:100%; height:auto; border-radius:8px; margin-top:8px; background:#000; display:block;"></video>`;
                         const captionText = card.querySelector('.post-text')?.textContent?.trim() || '';
                         await savePostCardToDatabase(card, 'video', captionText, mediaUrl);
                     });
@@ -9892,7 +9895,7 @@
                             const nUrl = normalizeExternalMediaUrl(mediaUrl);
                             preview.innerHTML = `<img src="${nUrl}" referrerpolicy="no-referrer" alt="Post image" onerror="window.handleInfinityImageError(this, '${mediaUrl.replace(/'/g, "\\'")}')" style="width:100%; height:auto; border-radius:8px; margin-top:8px; display:block;">`;
                         } else if (type === 'video') {
-                            preview.innerHTML = `<video controls playsinline preload="metadata" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, \'${mediaUrl.replace(/\'/g, "\\\'")}\', \'video\')" src="${normalizeExternalMediaUrl(mediaUrl)}" style="width:100%; height:auto; border-radius:8px; margin-top:8px; background:#000; display:block; cursor:pointer;"></video>`;
+                            preview.innerHTML = `<video controls playsinline preload="auto" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, \'${mediaUrl.replace(/\'/g, "\\\'")}\', \'video\')" src="${normalizeExternalMediaUrl(mediaUrl)}" style="width:100%; height:auto; border-radius:8px; margin-top:8px; background:#000; display:block; cursor:pointer;"></video>`;
                         } else if (type === 'audio') {
                             preview.innerHTML = `<audio controls src="${mediaUrl}" style="width:100%; margin-top:8px;"></audio>`;
                         }
@@ -10726,10 +10729,10 @@
             if (embedUrl) {
                 return `<div class="post-media-container"><iframe src="${escapeHtmlSafe(embedUrl)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="width:100%; aspect-ratio:16/9; border:1px solid rgba(255,255,255,0.1); border-radius:8px; background:#000;"></iframe></div>`;
             }
-            return `<div class="post-media-container"><video controls playsinline preload="metadata" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'video')" src="${url}" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:#000; display:block; cursor:pointer;"></video></div>`;
+            return `<div class="post-media-container"><video controls playsinline preload="auto" referrerpolicy="no-referrer" onclick="if(event.target===this){this.paused?this.play():this.pause()}" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'video')" src="${url}" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:#000; display:block; cursor:pointer;"></video></div>`;
         }
         if (post.type === 'audio') {
-            return `<div class="post-media-container"><audio controls preload="metadata" referrerpolicy="no-referrer" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'audio')" src="${url}" style="width:100%; margin-top:5px;"></audio></div>`;
+            return `<div class="post-media-container"><audio controls preload="auto" referrerpolicy="no-referrer" onerror="window.handleInfinityMediaError(this, '${rawEscaped}', 'audio')" src="${url}" style="width:100%; margin-top:5px;"></audio></div>`;
         }
         return `<div class="post-media-container"><img src="${url}" loading="eager" decoding="async" fetchpriority="high" referrerpolicy="no-referrer" alt="Post media" onerror="window.handleInfinityImageError(this, '${rawEscaped}')" style="width:100%; height:auto; border-radius:8px; border:1px solid rgba(255,255,255,0.1); display:block;"></div>`;
     }
@@ -14055,10 +14058,10 @@
                             row.className = 'jn-chat-item';
                             const avatar = u.avatar_url || 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
                             row.innerHTML =
-                                '<img class="jn-avatar" src="' + escapeHtml(avatar) + '" alt="">' +
+                                '<img class="jn-avatar" loading="eager" decoding="sync" src="' + escapeHtml(avatar) + '" alt="">' +
                                 '<div class="jn-chat-info">' +
-                                    '<div class="jn-chat-header"><span class="jn-chat-name">' + escapeHtml(u.username || u.display_name) + '</span></div>' +
-                                    '<div class="jn-chat-sub">' + escapeHtml(u.last_message || u.display_name || '') + '</div>' +
+                                    '<div class="jn-chat-header"><span class="jn-chat-name">' + escapeHtml(u.display_name || u.username) + '</span></div>' +
+                                    '<div class="jn-chat-sub">' + escapeHtml(u.bio || '') + '</div>' +
                                 '</div>' +
                                 '<button type="button" class="jn-support-btn">CHAT</button>';
                             const avEl = row.querySelector('.jn-avatar');
@@ -14086,10 +14089,10 @@
                             row.className = 'jn-chat-item';
                             const avatar = u.avatar_url || 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
                             row.innerHTML =
-                                '<img class="jn-avatar" src="' + escapeHtml(avatar) + '" alt="">' +
+                                '<img class="jn-avatar" loading="eager" decoding="sync" src="' + escapeHtml(avatar) + '" alt="">' +
                                 '<div class="jn-chat-info">' +
-                                    '<div class="jn-chat-header"><span class="jn-chat-name">' + escapeHtml(u.username || u.display_name) + '</span></div>' +
-                                    '<div class="jn-chat-sub">' + escapeHtml(u.display_name || '') + '</div>' +
+                                    '<div class="jn-chat-header"><span class="jn-chat-name">' + escapeHtml(u.display_name || u.username) + '</span></div>' +
+                                    '<div class="jn-chat-sub">' + escapeHtml(u.bio || '') + '</div>' +
                                 '</div>' +
                                 '<button type="button" class="jn-support-btn">CHAT</button>';
                             const avEl = row.querySelector('.jn-avatar');
@@ -14129,10 +14132,10 @@
                     row.className = 'jn-chat-item';
                     const avatar = u.avatar_url || 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
                     row.innerHTML =
-                        '<img class="jn-avatar" src="' + escapeHtml(avatar) + '" alt="">' +
+                        '<img class="jn-avatar" loading="eager" decoding="sync" src="' + escapeHtml(avatar) + '" alt="">' +
                         '<div class="jn-chat-info">' +
-                            '<div class="jn-chat-header"><span class="jn-chat-name">' + highlightMatchedPrefix(u.username || u.display_name, trimmed) + '</span></div>' +
-                            '<div class="jn-chat-sub">' + escapeHtml(u.display_name || '') + '</div>' +
+                            '<div class="jn-chat-header"><span class="jn-chat-name">' + highlightMatchedPrefix(u.display_name || u.username, trimmed) + '</span></div>' +
+                            '<div class="jn-chat-sub">' + escapeHtml(u.bio || '') + '</div>' +
                         '</div>' +
                         '<button type="button" class="jn-support-btn">CHAT</button>';
                     const avEl = row.querySelector('.jn-avatar');
@@ -16843,7 +16846,7 @@
             } catch {
                 listEl.innerHTML = '<div style="padding:10px;color:#ef4444;font-size:0.86rem;">Failed to load members.</div>';
             }
-        }, 180);
+        }, 0);
     };
 
     window.submitPlaygroundTeam = async function () {
@@ -17111,7 +17114,7 @@
     };
 
     window.handleViewOnlyFileSelection = function (input) {
-        const files = Array.from(input?.files || []).filter(f => f && f.type && f.type.startsWith('image/'));
+        const files = Array.from(input?.files || []).filter(f => f && ((f.type && f.type.startsWith('image/')) || /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif|ico|jfif|tiff?)$/i.test(f.name || '')));
         voiSelectedFiles = files;
         const prev = document.getElementById('voiSelectedPreview');
         if (!prev) return;
@@ -17151,7 +17154,6 @@
                 if (url) uploadedUrls.push(url);
             }
             if (!uploadedUrls.length) {
-                alert('Image upload failed. Please try again.');
                 return;
             }
             const res = await fetch('/api/view-only-images', {
@@ -17164,6 +17166,7 @@
                     file_url: (voiActiveCategory === 'library' ? (document.getElementById('voiBookFileUrlInput')?.value.trim() || null) : null),
                 }),
             });
+            const errJson = res.ok ? null : await res.json().catch(() => ({}));
             if (res.ok) {
                 window.closeViewOnlyUploadModal();
                 await window.loadViewOnlyImages(voiActiveCategory || 'library');
@@ -17171,10 +17174,11 @@
                     void window.syncViewOnlyImagesIntoImageFeed();
                 }
             } else {
-                alert('Failed to save uploaded images to database.');
+                const msg = errJson?.error?.message || errJson?.error || (res.status === 401 ? 'Please sign in to upload images.' : 'Failed to save uploaded images to database.');
+                alert(msg);
             }
-        } catch {
-            alert('Network error uploading images.');
+        } catch (err) {
+            alert(err?.message || 'Network error uploading images.');
         } finally {
             if (btn) {
                 btn.disabled = false;
@@ -19134,9 +19138,9 @@ window.openPostCommentsById = async function (postId) {
             const hideInnerSupport = activeReviewsIsOwn || (meId && String(r.target_user_id) === meId);
             let mediaHtml = '';
             if (r.post_type === 'image' && r.media_url) {
-                mediaHtml = `<div class="review-content-media"><img src="${escRev(r.media_url)}" alt="Review image" loading="lazy" /></div>`;
+                mediaHtml = `<div class="review-content-media"><img src="${escRev(r.media_url)}" alt="Review image" loading="eager" decoding="sync" /></div>`;
             } else if (r.post_type === 'video' && r.media_url) {
-                mediaHtml = `<div class="review-content-media"><video src="${escRev(r.media_url)}" controls playsinline preload="metadata"></video></div>`;
+                mediaHtml = `<div class="review-content-media"><video src="${escRev(r.media_url)}" controls playsinline preload="auto"></video></div>`;
             }
             const delBtn = isMine
                 ? `<button type="button" class="review-action-btn" onclick="window.deleteAccountReview('${escRev(r.id)}')" title="Delete review" style="color:#f87171;"><i class="fa-solid fa-trash"></i></button>`

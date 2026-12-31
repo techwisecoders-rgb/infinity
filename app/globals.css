@@ -4128,7 +4128,7 @@ body.viewing-other-profile .fixed-footer:not(#accountFeedFooter):not(#acctReqSta
   position: relative;
   width: 100%;
   min-height: 120px;
-  background: linear-gradient(135deg, #fde047 0%, #eab308 100%);
+  background: #0a0c12;
   overflow: hidden;
 }
 #studentProfilePage .sp-banner-img {
@@ -6174,11 +6174,17 @@ body:not(.viewing-other-profile):has(#studentProfilePage:not([style*="display: n
     transform: scale(1.1);
 }
 
-/* Hide yellow requests bell floater when viewing another user's business account (Image 1 format) */
+/* Hide duplicate yellow bell floater (keep #businessFloatingBellBtn so icons never overlap) */
+.biz-bell-floater-btn,
 body.viewing-other-profile .biz-bell-floater-btn,
 [data-readonly="true"] .biz-bell-floater-btn,
 #apInfoSection .biz-bell-floater-btn,
 .readonly-business-info .biz-bell-floater-btn {
+    display: none !important;
+}
+
+/* Hide Business banner back button ONLY on Business Info tab (keep it visible on Staff) */
+#userInfoSection:has(#btn-business-home.active) #businessInfoBackBtn {
     display: none !important;
 }
 

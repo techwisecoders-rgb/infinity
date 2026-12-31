@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from "uuid";
 const BUCKET_NAME = "worker-media";
 const MAX_FILE_SIZE = 32 * 1024 * 1024; // 32MB (ImgBB free limit)
 const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100MB for direct video uploads
-const ALLOWED_FOLDERS = new Set(["profile", "cover", "resume", "works", "banner", "requests"]);
+const ALLOWED_FOLDERS = new Set(["profile", "cover", "resume", "works", "banner", "requests", "view-only"]);
 
 function isValidUuid(val: unknown): val is string {
   return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val.trim());
@@ -96,23 +96,37 @@ export async function POST(request: Request) {
     );
   }
 
-  // Try ImgBB Free API for image uploads, with automatic Supabase Storage fallback for exotic formats
+  // All images MUST upload to ImgBB only (never directly to Supabase Storage)
   if (isImage) {
     const imgbbKey = String(process.env.IMGBB_API_KEY ?? "").trim();
-    if (imgbbKey) {
-      try {
-        const uploaded = await uploadToImgBB(file, imgbbKey);
-        return NextResponse.json({
-          success: true,
-          data: {
-            url: uploaded.url,
-            delete_url: uploaded.deleteUrl ?? null,
-            provider: "imgbb",
+    if (!imgbbKey) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "IMGBB_CONFIG_ERROR",
+            message: "IMGBB_API_KEY is not configured. Images can only be uploaded to ImgBB.",
           },
-        });
-      } catch (err) {
-        console.warn("[ImgBB fallback to storage]", err instanceof Error ? err.message : err);
-      }
+        },
+        { status: 500 }
+      );
+    }
+    try {
+      const uploaded = await uploadToImgBB(file, imgbbKey);
+      return NextResponse.json({
+        success: true,
+        data: {
+          url: uploaded.url,
+          delete_url: uploaded.deleteUrl ?? null,
+          provider: "imgbb",
+        },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "ImgBB image upload failed";
+      return NextResponse.json(
+        { success: false, error: { code: "IMGBB_UPLOAD_ERROR", message: msg } },
+        { status: 502 }
+      );
     }
   }
 

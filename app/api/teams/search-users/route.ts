@@ -30,7 +30,7 @@ export async function GET(request: Request) {
 
   let profQuery = admin
     .from("profiles")
-    .select("id, username, display_name, avatar_url, account_type")
+    .select("id, username, display_name, avatar_url, account_type, bio")
     .order("username", { ascending: true });
 
   if (accountTypeFilter) {
@@ -41,10 +41,11 @@ export async function GET(request: Request) {
   }
 
   // Single parallel batch across profiles, worker_profiles, and business_profiles using select("*") to avoid schema-cache errors
-  const [{ data: profRows, error: profErr }, { data: wpRows }, { data: bpRows }] = await Promise.all([
+  const [{ data: profRows, error: profErr }, { data: wpRows }, { data: bpRows }, { data: spRows }] = await Promise.all([
     profQuery,
     admin.from("worker_profiles").select("*"),
     admin.from("business_profiles").select("*"),
+    admin.from("student_profiles").select("user_id, bio"),
   ]);
 
   if (profErr) {
@@ -62,6 +63,7 @@ export async function GET(request: Request) {
   const avatarListMap = new Map<string, string[]>();
   const workerPhotoMap = new Map<string, string>();
   const regionMap = new Map<string, string>();
+  const bioMap = new Map<string, string>();
   const addAvatars = (uid: string, list: string[]) => {
     if (!uid || list.length === 0) return;
     const existing = avatarListMap.get(uid) || [];
@@ -86,6 +88,8 @@ export async function GET(request: Request) {
     if (wp.profession) addAvatars(uid, parseAvatarList(wp.profession));
     const wpRegion = String(wp.area_of_region || (wp.sections?.areaOfRegion?.text && wp.sections.areaOfRegion.text !== "Add service coverage region" ? wp.sections.areaOfRegion.text : "") || "").trim();
     if (wpRegion && !regionMap.has(uid)) regionMap.set(uid, wpRegion);
+    const wpBio = String(wp.describe_work || wp.about || wp.bio || wp.description || (wp.sections?.about?.text && wp.sections.about.text !== "Add about info" ? wp.sections.about.text : "") || "").trim();
+    if (wpBio && !bioMap.has(uid)) bioMap.set(uid, wpBio);
   }
 
   for (const bp of (bpRows ?? []) as any[]) {
@@ -98,6 +102,14 @@ export async function GET(request: Request) {
     }
     const bpRegion = String(bp.area_of_region || "").trim();
     if (bpRegion) regionMap.set(uid, bpRegion);
+    const bpBio = String(bp.about_business || bp.description || bp.about || bp.tagline || "").trim();
+    if (bpBio && !bioMap.has(uid)) bioMap.set(uid, bpBio);
+  }
+
+  for (const sp of (spRows ?? []) as any[]) {
+    const uid = sp?.user_id ? String(sp.user_id) : "";
+    const spBio = String(sp?.bio || "").trim();
+    if (uid && spBio && !bioMap.has(uid)) bioMap.set(uid, spBio);
   }
 
   const normalizedQ = rawQuery.toLowerCase();
@@ -121,7 +133,7 @@ export async function GET(request: Request) {
     if (extraIds.length > 0) {
       const { data: extraProfiles } = await admin
         .from("profiles")
-        .select("id, username, display_name, avatar_url, account_type")
+        .select("id, username, display_name, avatar_url, account_type, bio")
         .in("id", extraIds);
       for (const ep of extraProfiles ?? []) {
         if (ep && ep.id) profileMap.set(String(ep.id), ep);
@@ -154,6 +166,7 @@ export async function GET(request: Request) {
         avatars,
         has_multiple_avatars: avatars.length > 1,
         area_of_region: regionMap.get(uid) || "",
+        bio: String(p.bio || "").trim() || bioMap.get(uid) || "",
       };
     })
     .filter((p) => Boolean(p.username || p.display_name))

@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureFamilySchema, isMissingFamilySchemaError } from "@/lib/supabase/ensure-family-schema";
-import { v4 as uuidv4 } from "uuid";
 
-const BUCKET_NAME = "family-media";
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const HOUSE3_SLOT = 2;
 
@@ -41,31 +39,6 @@ async function uploadToImgBB(file: File, apiKey: string): Promise<string | null>
     const json = await res.json().catch(() => ({}));
     if (res.ok && json?.success && json?.data) {
       return json.data.display_url || json.data.url || json.data.image?.url || null;
-    }
-  } catch {}
-  return null;
-}
-
-async function uploadToSupabaseStorage(
-  admin: ReturnType<typeof createAdminClient>,
-  slotIndex: number,
-  file: File
-): Promise<string | null> {
-  try {
-    const { data: buckets } = await admin.storage.listBuckets();
-    if (!buckets?.some((b) => b.name === BUCKET_NAME)) {
-      await admin.storage.createBucket(BUCKET_NAME, { public: true }).catch(() => {});
-    }
-    const ext = (file.name.split(".").pop() || "jpg").replace(/[^a-zA-Z0-9]/g, "") || "jpg";
-    const path = `slot-${slotIndex}/${Date.now()}-${uuidv4()}.${ext}`;
-    const buf = Buffer.from(await file.arrayBuffer());
-    const { error } = await admin.storage.from(BUCKET_NAME).upload(path, buf, {
-      contentType: file.type || "image/jpeg",
-      upsert: false,
-    });
-    if (!error) {
-      const { data: pub } = admin.storage.from(BUCKET_NAME).getPublicUrl(path);
-      if (pub?.publicUrl) return pub.publicUrl;
     }
   } catch {}
   return null;
@@ -132,7 +105,8 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (!String(file.type || "").startsWith("image/")) {
+    const isImg = String(file.type || "").startsWith("image/") || /\.(jpe?g|png|gif|webp|bmp|svg|avif|heic|heif|ico|jfif|tiff?)$/i.test(file.name || "");
+    if (!isImg) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_FILE_TYPE", message: "Only image files are allowed" } },
         { status: 400 }
@@ -151,18 +125,19 @@ export async function POST(request: Request) {
     } = await supabase.auth.getUser();
 
     const admin = createAdminClient();
-    const imgbbKey = process.env.IMGBB_API_KEY || "";
-    let photoUrl: string | null = null;
-    if (imgbbKey) {
-      photoUrl = await uploadToImgBB(file, imgbbKey);
+    // All images MUST upload to ImgBB only (never directly to Supabase Storage)
+    const imgbbKey = String(process.env.IMGBB_API_KEY ?? "").trim();
+    if (!imgbbKey) {
+      return NextResponse.json(
+        { success: false, error: { code: "IMGBB_CONFIG_ERROR", message: "IMGBB_API_KEY is not configured. Images can only be uploaded to ImgBB." } },
+        { status: 500 }
+      );
     }
-    if (!photoUrl) {
-      photoUrl = await uploadToSupabaseStorage(admin, slotIndex, file);
-    }
+    const photoUrl = await uploadToImgBB(file, imgbbKey);
     if (!photoUrl) {
       return NextResponse.json(
-        { success: false, error: { code: "UPLOAD_FAILED", message: "Failed to upload family photo" } },
-        { status: 500 }
+        { success: false, error: { code: "IMGBB_UPLOAD_ERROR", message: "Failed to upload image to ImgBB" } },
+        { status: 502 }
       );
     }
 
