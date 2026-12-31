@@ -386,7 +386,7 @@ export async function GET(request: Request) {
     }
     const origLikedSet = new Set<string>();
     const origRepostedSet = new Set<string>();
-    if (  user && repostIds.length > 0) {
+    if (user && repostIds.length > 0) {
       try {
         const [{ data: origLikes }, { data: origReposts }] = await Promise.all([
           admin.from("post_likes").select("post_id").eq("user_id", user.id),
