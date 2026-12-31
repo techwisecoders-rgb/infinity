@@ -157,7 +157,8 @@ async function sendSmtpMail(params: {
       return reader!.readResponse(expectedPrefix);
     };
 
-    await sendCmd("EHLO infinity.local", "2");
+    const ehloDomain = (user.includes("@") ? user.split("@")[1] : "") || "companyinfinity.com";
+    await sendCmd(`EHLO ${ehloDomain}`, "2");
 
     if (port !== 465) {
       await sendCmd("STARTTLS", "2");
@@ -170,7 +171,7 @@ async function sendSmtpMail(params: {
         socket.once("timeout", () => reject(new Error("SMTP TLS handshake timed out")));
       });
       reader = createLineReader(socket);
-      await sendCmd("EHLO infinity.local", "2");
+      await sendCmd(`EHLO ${ehloDomain}`, "2");
     }
 
     await sendCmd("AUTH LOGIN", "3");
@@ -182,10 +183,14 @@ async function sendSmtpMail(params: {
     await sendCmd("DATA", "3");
 
     const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, "utf8").toString("base64")}?=`;
+    const messageIdDomain = (user.includes("@") ? user.split("@")[1] : "") || "companyinfinity.com";
+    const messageId = `<${crypto.randomUUID()}@${messageIdDomain}>`;
     const message = [
       `From: ${from}`,
       `To: <${to}>`,
       `Subject: ${encodedSubject}`,
+      `Date: ${new Date().toUTCString()}`,
+      `Message-ID: ${messageId}`,
       "MIME-Version: 1.0",
       "Content-Type: text/html; charset=UTF-8",
       "",

@@ -1,14 +1,18 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import "./family.css";
 
+const FAMILY_PASSWORD = "family";
+const FAMILY_UNLOCK_KEY = "infinity_family_unlocked";
+const HOUSE3_IDX = 2;
+
 const MEMBERS = [
-  { id: 0, color: "#f5c96b" }, // Gold
-  { id: 1, color: "#ff7aa2" }, // Rose
-  { id: 2, color: "#5ce1e6" }, // Cyan
-  { id: 3, color: "#a78bfa" }, // Violet
-  { id: 4, color: "#34d399" }, // Emerald
+  { id: 0, color: "#f5c96b", caption: "తమ్మినేని వారి కుటుంబం" }, // Gold
+  { id: 1, color: "#ff7aa2", caption: "With Love On Kutikuppala's 💞" }, // Rose
+  { id: 2, color: "#5ce1e6", caption: "దుంపల వారిపై ప్రేమతో" }, // Cyan (2 parallel frames)
+  { id: 3, color: "#a78bfa", caption: "With Love On Seepana's Family" }, // Violet
+  { id: 4, color: "#34d399", caption: 'With Love On "Babai💞Pinni"' }, // Emerald
 ];
 
 const STAR_EDGES: Array<[number, number]> = [
@@ -100,37 +104,101 @@ function createHouseSVG(m: { id: number; color: string }, idx: number): string {
   `;
 }
 
+function buildPhotoCanvasHTML(src: string, alt: string): string {
+  if (src) {
+    return `<img src="${src}" alt="${alt}" />`;
+  }
+  return `
+    <div class="photo-placeholder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+        <circle cx="8.5" cy="8.5" r="1.5"></circle>
+        <polyline points="21 15 16 10 5 21"></polyline>
+      </svg>
+      <span class="photo-hint">Tap to add</span>
+    </div>
+  `;
+}
+
 export default function FamilyPage() {
+  const [unlocked, setUnlocked] = useState(false);
+  const [passwordInput, setPasswordInput] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+
   const stageRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const photoFrameRef = useRef<HTMLDivElement | null>(null);
-  const photoCanvasRef = useRef<HTMLDivElement | null>(null);
+  const photoFrameBox1Ref = useRef<HTMLDivElement | null>(null);
+  const photoFrameBox2Ref = useRef<HTMLDivElement | null>(null);
+  const photoCanvas1Ref = useRef<HTMLDivElement | null>(null);
+  const photoCanvas2Ref = useRef<HTMLDivElement | null>(null);
+  const photoCaptionRef = useRef<HTMLDivElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const coreNodeRef = useRef<HTMLDivElement | null>(null);
   const nodesLayerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    document.title = "నా పంచ ప్రాణాలు";
+    try {
+      if (sessionStorage.getItem(FAMILY_UNLOCK_KEY) === "1") {
+        setUnlocked(true);
+      }
+    } catch {}
+  }, []);
+
+  const handleUnlock = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (passwordInput.trim().toLowerCase() === FAMILY_PASSWORD) {
+      setPasswordError("");
+      try {
+        sessionStorage.setItem(FAMILY_UNLOCK_KEY, "1");
+      } catch {}
+      setUnlocked(true);
+    } else {
+      setPasswordError("Incorrect password. Family access only.");
+    }
+  };
+
+  useEffect(() => {
+    if (!unlocked) return;
+
     const stage = stageRef.current;
     const canvas = canvasRef.current;
     const photoFrame = photoFrameRef.current;
-    const photoCanvas = photoCanvasRef.current;
+    const photoFrameBox1 = photoFrameBox1Ref.current;
+    const photoFrameBox2 = photoFrameBox2Ref.current;
+    const photoCanvas1 = photoCanvas1Ref.current;
+    const photoCanvas2 = photoCanvas2Ref.current;
+    const photoCaption = photoCaptionRef.current;
     const photoInput = photoInputRef.current;
     const coreNode = coreNodeRef.current;
     const nodesLayer = nodesLayerRef.current;
-    if (!stage || !canvas || !photoFrame || !photoCanvas || !photoInput || !coreNode || !nodesLayer) {
+    if (
+      !stage ||
+      !canvas ||
+      !photoFrame ||
+      !photoFrameBox1 ||
+      !photoFrameBox2 ||
+      !photoCanvas1 ||
+      !photoCanvas2 ||
+      !photoCaption ||
+      !photoInput ||
+      !coreNode ||
+      !nodesLayer
+    ) {
       return;
     }
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    document.title = "నా పంచ ప్రాణాలు";
-
     let disposed = false;
     const photos: string[] = ["", "", "", "", ""];
+    let house3Extra = "";
     let activeIndex = -1;
     let hoveredIndex = -1;
     let topHouseIndex = -1;
+    let activeSubIndex = 0;
     let time = 0;
     let baseRotation = 0;
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -153,7 +221,7 @@ export default function FamilyPage() {
       canvas.style.height = `${H}px`;
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-      const houseSize = Math.max(48, Math.min(68, Math.min(W, H) * 0.155));
+      const houseSize = Math.max(44, Math.min(60, Math.min(W, H) * 0.135));
       stage.style.setProperty("--house-size", `${houseSize}px`);
     };
 
@@ -180,16 +248,16 @@ export default function FamilyPage() {
 
     const getGeometry = () => {
       const cx = W * 0.5 + pointer.x * 7;
-      const cy = H * 0.66 + pointer.y * 5;
-      const houseSize = parseFloat(getComputedStyle(stage).getPropertyValue("--house-size")) || 60;
+      const cy = H * 0.675 + pointer.y * 5;
+      const houseSize = parseFloat(getComputedStyle(stage).getPropertyValue("--house-size")) || 56;
       const maxRadiusByWidth = W * 0.5 - houseSize * 0.72;
-      const maxRadiusByHeight = H * 0.24;
-      const radius = Math.max(82, Math.min(maxRadiusByWidth, maxRadiusByHeight));
+      const maxRadiusByHeight = H * 0.215;
+      const radius = Math.max(76, Math.min(maxRadiusByWidth, maxRadiusByHeight));
       const breath = 1 + Math.sin(time * 0.9) * 0.01;
 
       const verts: Array<{ x: number; y: number; angle: number }> = [];
       for (let i = 0; i < 5; i++) {
-        const angle = -Math.PI / 2 + (i * Math.PI * 2) / 5 + baseRotation;
+        const angle = -Math.PI / 2 - (i * Math.PI * 2) / 5 + baseRotation;
         verts.push({
           x: cx + Math.cos(angle) * radius * breath,
           y: cy + Math.sin(angle) * radius * breath,
@@ -201,28 +269,26 @@ export default function FamilyPage() {
 
     const renderPhotoFrame = (idx: number) => {
       if (idx < 0 || idx > 4) {
-        photoFrame.classList.remove("open");
+        photoFrame.classList.remove("open", "is-dual");
         return;
       }
       const m = MEMBERS[idx];
       photoFrame.style.setProperty("--frame-accent", m.color);
       photoFrame.style.setProperty("--frame-glow", hexToRgba(m.color, 0.44));
 
-      const src = photos[idx];
-      if (src) {
-        photoCanvas.innerHTML = `<img src="${src}" alt="House ${idx + 1} photo" />`;
+      const isDual = idx === HOUSE3_IDX;
+      photoFrame.classList.toggle("is-dual", isDual);
+
+      photoCanvas1.innerHTML = buildPhotoCanvasHTML(photos[idx], `House ${idx + 1} photo 1`);
+
+      if (isDual) {
+        photoFrameBox2.style.display = "block";
+        photoCanvas2.innerHTML = buildPhotoCanvasHTML(house3Extra, "House 3 photo 2");
       } else {
-        photoCanvas.innerHTML = `
-          <div class="photo-placeholder">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
-              <circle cx="8.5" cy="8.5" r="1.5"></circle>
-              <polyline points="21 15 16 10 5 21"></polyline>
-            </svg>
-            <span class="photo-hint">Tap to add photo</span>
-          </div>
-        `;
+        photoFrameBox2.style.display = "none";
       }
+
+      photoCaption.textContent = m.caption;
       photoFrame.classList.add("open");
     };
 
@@ -233,41 +299,61 @@ export default function FamilyPage() {
         for (let i = 0; i < 5; i++) {
           photos[i] = typeof json.data[i] === "string" ? json.data[i] : "";
         }
+        house3Extra = typeof json.house3Extra === "string" ? json.house3Extra : "";
         if (topHouseIndex >= 0) renderPhotoFrame(topHouseIndex);
       })
       .catch(() => {});
 
-    const openPhotoPicker = () => {
+    const openPhotoPicker = (subIndex: number) => {
       if (topHouseIndex < 0) return;
+      activeSubIndex = topHouseIndex === HOUSE3_IDX ? subIndex : 0;
       pickingPhoto = true;
       photoInput.value = "";
       photoInput.click();
     };
 
-    const onPhotoFrameClick = (e: Event) => {
+    const onFrame1Click = (e: Event) => {
       e.stopPropagation();
-      openPhotoPicker();
+      openPhotoPicker(0);
     };
-    const onPhotoFrameKey = (e: KeyboardEvent) => {
+    const onFrame1Key = (e: KeyboardEvent) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        openPhotoPicker();
+        openPhotoPicker(0);
       }
     };
+    const onFrame2Click = (e: Event) => {
+      e.stopPropagation();
+      openPhotoPicker(1);
+    };
+    const onFrame2Key = (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openPhotoPicker(1);
+      }
+    };
+
     const onPhotoInputChange = async (e: Event) => {
       const input = e.target as HTMLInputElement;
       const file = input.files?.[0];
       pickingPhoto = false;
       if (!file || topHouseIndex < 0) return;
       const idx = topHouseIndex;
+      const subIdx = idx === HOUSE3_IDX ? activeSubIndex : 0;
       try {
         const formData = new FormData();
         formData.append("slot_index", String(idx));
+        formData.append("sub_index", String(subIdx));
         formData.append("file", file);
         const res = await fetch("/api/family", { method: "POST", body: formData });
         const json = await res.json().catch(() => null);
         if (disposed || !res.ok || !json?.success || !json?.data?.photo_url) return;
-        photos[idx] = String(json.data.photo_url);
+        const url = String(json.data.photo_url);
+        if (idx === HOUSE3_IDX && subIdx === 1) {
+          house3Extra = url;
+        } else {
+          photos[idx] = url;
+        }
         if (topHouseIndex === idx) renderPhotoFrame(idx);
       } catch {}
     };
@@ -275,8 +361,10 @@ export default function FamilyPage() {
       pickingPhoto = false;
     };
 
-    photoFrame.addEventListener("click", onPhotoFrameClick);
-    photoFrame.addEventListener("keydown", onPhotoFrameKey);
+    photoFrameBox1.addEventListener("click", onFrame1Click);
+    photoFrameBox1.addEventListener("keydown", onFrame1Key);
+    photoFrameBox2.addEventListener("click", onFrame2Click);
+    photoFrameBox2.addEventListener("keydown", onFrame2Key);
     photoInput.addEventListener("change", onPhotoInputChange);
     window.addEventListener("focus", onWindowFocus);
 
@@ -363,7 +451,7 @@ export default function FamilyPage() {
       harmonyFlash = Math.max(0, harmonyFlash - 0.015);
 
       if (!pickingPhoto) {
-        baseRotation = (baseRotation + 0.0028) % (Math.PI * 2);
+        baseRotation = (baseRotation + 0.018) % (Math.PI * 2);
       }
 
       ctx.clearRect(0, 0, W, H);
@@ -383,9 +471,7 @@ export default function FamilyPage() {
         topHouseIndex = nowAtTop;
         nodeEls.forEach((el, i) => el.classList.toggle("at-top", i === topHouseIndex));
         renderPhotoFrame(topHouseIndex);
-        if (topHouseIndex >= 0) {
-          spawnShockwave(verts[topHouseIndex].x, verts[topHouseIndex].y, MEMBERS[topHouseIndex].color, Math.min(W, H) * 0.3);
-        }
+
       }
 
       const nebulaGrad = ctx.createRadialGradient(cx, cy, radius * 0.08, cx, cy, radius * 2.1);
@@ -409,7 +495,7 @@ export default function FamilyPage() {
 
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(time * 0.12);
+      ctx.rotate(time * 0.65);
       ctx.strokeStyle = `rgba(245, 201, 107, ${0.15 + harmonyFlash * 0.25})`;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 9]);
@@ -429,7 +515,7 @@ export default function FamilyPage() {
         ctx.stroke();
       }
 
-      ctx.rotate(time * 0.08);
+      ctx.rotate(-time * 0.45);
       ctx.strokeStyle = "rgba(92, 225, 230, 0.18)";
       ctx.lineWidth = 1.1;
       ctx.setLineDash([14, 12, 3, 12]);
@@ -495,20 +581,20 @@ export default function FamilyPage() {
       }
 
       const corePulse = 1 + Math.sin(time * 2.0) * 0.1;
-      const coreGlow = ctx.createRadialGradient(cx, cy, 3, cx, cy, 36 * corePulse + harmonyFlash * 30);
+      const coreGlow = ctx.createRadialGradient(cx, cy, 3, cx, cy, 34 * corePulse + harmonyFlash * 28);
       coreGlow.addColorStop(0, "rgba(255, 252, 232, 0.94)");
       coreGlow.addColorStop(0.32, "rgba(245, 201, 107, 0.58)");
       coreGlow.addColorStop(0.68, "rgba(92, 225, 230, 0.18)");
       coreGlow.addColorStop(1, "rgba(245, 201, 107, 0)");
       ctx.fillStyle = coreGlow;
       ctx.beginPath();
-      ctx.arc(cx, cy, 36 * corePulse + harmonyFlash * 30, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 34 * corePulse + harmonyFlash * 28, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.strokeStyle = `rgba(255, 244, 204, ${0.46 + harmonyFlash * 0.48})`;
       ctx.lineWidth = 1.3;
       ctx.beginPath();
-      ctx.arc(cx, cy, 22 * corePulse, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 20 * corePulse, 0, Math.PI * 2);
       ctx.stroke();
 
       for (let i = shockwaves.length - 1; i >= 0; i--) {
@@ -558,8 +644,10 @@ export default function FamilyPage() {
       window.removeEventListener("resize", resize);
       window.removeEventListener("focus", onWindowFocus);
       ro?.disconnect();
-      photoFrame.removeEventListener("click", onPhotoFrameClick);
-      photoFrame.removeEventListener("keydown", onPhotoFrameKey);
+      photoFrameBox1.removeEventListener("click", onFrame1Click);
+      photoFrameBox1.removeEventListener("keydown", onFrame1Key);
+      photoFrameBox2.removeEventListener("click", onFrame2Click);
+      photoFrameBox2.removeEventListener("keydown", onFrame2Key);
       photoInput.removeEventListener("change", onPhotoInputChange);
       coreNode.removeEventListener("click", onCoreClick);
       coreNode.removeEventListener("keydown", onCoreKey);
@@ -567,45 +655,100 @@ export default function FamilyPage() {
       stage.removeEventListener("pointerleave", onPointerLeave);
       nodesLayer.innerHTML = "";
     };
-  }, []);
+  }, [unlocked]);
 
   return (
     <div className="family-page-root">
       <main className="mobile-frame" id="stage" ref={stageRef} aria-label="Five-star constellation mobile view">
-        <canvas id="cosmos" ref={canvasRef} />
-        <div className="vignette" />
-
-        <h1 className="mobile-heading">నా పంచ ప్రాణాలు</h1>
-
-        <div
-          className="photo-frame-slot"
-          id="photo-frame"
-          ref={photoFrameRef}
-          role="button"
-          tabIndex={0}
-          aria-label="Tap to add or change photo for the top house"
-        >
-          <div className="photo-frame-inner">
-            <div className="photo-canvas" id="photo-canvas" ref={photoCanvasRef}>
-              <div className="photo-placeholder">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="3" ry="3" />
-                  <circle cx="8.5" cy="8.5" r="1.5" />
-                  <polyline points="21 15 16 10 5 21" />
-                </svg>
-                <span className="photo-hint">1:1 Photo</span>
-              </div>
+        {!unlocked ? (
+          <section className="family-lock-screen" aria-label="Family access lock">
+            <div className="family-lock-card">
+              <div className="family-lock-icon" aria-hidden="true">🔒</div>
+              <h1 className="family-lock-title">నా పంచ ప్రాణాలు</h1>
+              <p className="family-lock-subtitle">Enter password for family access</p>
+              <form className="family-lock-form" onSubmit={handleUnlock}>
+                <input
+                  type="password"
+                  className="family-lock-input"
+                  value={passwordInput}
+                  onChange={(e) => {
+                    setPasswordInput(e.target.value);
+                    if (passwordError) setPasswordError("");
+                  }}
+                  placeholder="Password"
+                  autoComplete="off"
+                  autoFocus
+                />
+                <button type="submit" className="family-lock-btn">Open</button>
+                <div className="family-lock-error" role="alert">{passwordError}</div>
+              </form>
             </div>
-          </div>
-        </div>
+          </section>
+        ) : (
+          <>
+            <canvas id="cosmos" ref={canvasRef} />
+            <div className="vignette" />
 
-        <input type="file" id="photo-input" ref={photoInputRef} accept="image/*" />
+            <h1 className="mobile-heading">నా పంచ ప్రాణాలు</h1>
 
-        <div id="core-node" ref={coreNodeRef} role="button" tabIndex={0} aria-label="Send harmony pulse across all five houses" />
+            <div className="photo-frame-slot" id="photo-frame" ref={photoFrameRef}>
+              <div className="photo-frames-row">
+                <div
+                  className="photo-frame-box"
+                  ref={photoFrameBox1Ref}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Tap to add or change photo"
+                >
+                  <div className="photo-frame-inner">
+                    <div className="photo-canvas" ref={photoCanvas1Ref}>
+                      <div className="photo-placeholder">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="3" y="3" width="18" height="18" rx="3" ry="3" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <polyline points="21 15 16 10 5 21" />
+                        </svg>
+                        <span className="photo-hint">Tap to add</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
-        <div id="nodes-layer" ref={nodesLayerRef} />
+                <div
+                  className="photo-frame-box"
+                  ref={photoFrameBox2Ref}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Tap to add or change second photo for house 3"
+                  style={{ display: "none" }}
+                >
+                  <div className="photo-frame-inner">
+                    <div className="photo-canvas" ref={photoCanvas2Ref}>
+                      <div className="photo-placeholder">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="3" y="3" width="18" height="18" rx="3" ry="3" />
+                          <circle cx="8.5" cy="8.5" r="1.5" />
+                          <polyline points="21 15 16 10 5 21" />
+                        </svg>
+                        <span className="photo-hint">Tap to add</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-        <footer className="mobile-footer">IDEAL FAMILY</footer>
+              <div className="photo-frame-caption" ref={photoCaptionRef} />
+            </div>
+
+            <input type="file" id="photo-input" ref={photoInputRef} accept="image/*" />
+
+            <div id="core-node" ref={coreNodeRef} role="button" tabIndex={0} aria-label="Send harmony pulse across all five houses" />
+
+            <div id="nodes-layer" ref={nodesLayerRef} />
+
+            <footer className="mobile-footer">IDEAL FAMILY</footer>
+          </>
+        )}
       </main>
     </div>
   );

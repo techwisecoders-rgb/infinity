@@ -6,6 +6,27 @@ import { v4 as uuidv4 } from "uuid";
 
 const BUCKET_NAME = "family-media";
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const HOUSE3_SLOT = 2;
+
+function parseHouse3Urls(raw: string): [string, string] {
+  const s = String(raw || "").trim();
+  if (!s) return ["", ""];
+  if (s.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(s);
+      if (Array.isArray(parsed)) {
+        return [String(parsed[0] || ""), String(parsed[1] || "")];
+      }
+    } catch {}
+  }
+  return [s, ""];
+}
+
+function serializeHouse3Urls(pair: [string, string]): string {
+  const [a, b] = pair;
+  if (!b) return a || "";
+  return JSON.stringify([a || "", b]);
+}
 
 async function uploadToImgBB(file: File, apiKey: string): Promise<string | null> {
   try {
@@ -72,14 +93,21 @@ export async function GET() {
   }
 
   const photos = ["", "", "", "", ""];
+  let house3Extra = "";
   for (const row of data || []) {
     const idx = Number(row.slot_index);
     if (Number.isInteger(idx) && idx >= 0 && idx <= 4) {
-      photos[idx] = String(row.photo_url || "");
+      if (idx === HOUSE3_SLOT) {
+        const [first, second] = parseHouse3Urls(String(row.photo_url || ""));
+        photos[idx] = first;
+        house3Extra = second;
+      } else {
+        photos[idx] = String(row.photo_url || "");
+      }
     }
   }
 
-  return NextResponse.json({ success: true, data: photos });
+  return NextResponse.json({ success: true, data: photos, house3Extra });
 }
 
 export async function POST(request: Request) {
@@ -93,6 +121,9 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    const subRaw = formData.get("sub_index");
+    const subIndex = Number(subRaw) === 1 && slotIndex === HOUSE3_SLOT ? 1 : 0;
 
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
@@ -135,9 +166,21 @@ export async function POST(request: Request) {
       );
     }
 
+    let valueToStore = photoUrl;
+    if (slotIndex === HOUSE3_SLOT) {
+      const { data: existingRow } = await admin
+        .from("family")
+        .select("photo_url")
+        .eq("slot_index", HOUSE3_SLOT)
+        .maybeSingle();
+      const pair = parseHouse3Urls(String(existingRow?.photo_url || ""));
+      pair[subIndex] = photoUrl;
+      valueToStore = serializeHouse3Urls(pair);
+    }
+
     const payload = {
       slot_index: slotIndex,
-      photo_url: photoUrl,
+      photo_url: valueToStore,
       updated_by: user?.id || null,
       updated_at: new Date().toISOString(),
     };
@@ -154,7 +197,10 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ success: true, data: { slot_index: slotIndex, photo_url: photoUrl } });
+    return NextResponse.json({
+      success: true,
+      data: { slot_index: slotIndex, sub_index: subIndex, photo_url: photoUrl },
+    });
   } catch (err) {
     return NextResponse.json(
       { success: false, error: { code: "SERVER_ERROR", message: err instanceof Error ? err.message : "Upload failed" } },

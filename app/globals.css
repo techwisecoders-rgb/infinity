@@ -6466,19 +6466,66 @@ body {
 }
 
 .social-feed:not(.matrix-grid) .post-actions {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: clamp(4px, 1.8vw, 10px) !important;
     padding-left: 12px !important;
     padding-right: 12px !important;
     box-sizing: border-box !important;
+    overflow: hidden !important;
 }
 
-.social-feed:not(.matrix-grid) .post-actions .action-group-left {
+.social-feed:not(.matrix-grid) .post-actions .action-group-left,
+.social-feed:not(.matrix-grid) .post-actions .action-group-right {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: clamp(6px, 2.4vw, 11px) !important;
+    min-width: 0 !important;
+    flex-shrink: 1 !important;
     padding-left: 0 !important;
-    overflow: visible !important;
+    padding-right: 0 !important;
 }
 
 .social-feed:not(.matrix-grid) .post-actions .action-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    gap: clamp(2px, 0.9vw, 5px) !important;
+    font-size: clamp(0.88rem, 3.8vw, 1.05rem) !important;
     padding-left: 0 !important;
     padding-right: 0 !important;
+    line-height: 1 !important;
+}
+
+.social-feed:not(.matrix-grid) .post-actions .action-count {
+    font-size: clamp(0.72rem, 3vw, 0.86rem) !important;
+    white-space: nowrap !important;
+}
+
+@media (max-width: 390px) {
+    .social-feed:not(.matrix-grid) .post-actions {
+        padding-left: 10px !important;
+        padding-right: 10px !important;
+        gap: 6px !important;
+    }
+    .social-feed:not(.matrix-grid) .post-actions .action-group-left,
+    .social-feed:not(.matrix-grid) .post-actions .action-group-right {
+        gap: 7px !important;
+    }
+    .social-feed:not(.matrix-grid) .post-actions .action-btn {
+        font-size: 0.92rem !important;
+        gap: 3px !important;
+    }
+    .social-feed:not(.matrix-grid) .post-actions .action-count {
+        font-size: 0.74rem !important;
+    }
 }
 
 /* === HUB CARD MEDIA GATE (never show product/service info tab alone before image loads) === */

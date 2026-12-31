@@ -131,22 +131,27 @@ export async function POST(request: Request) {
     }
 
     if (isSmtpConfigured()) {
-      let expiresInSeconds = 600;
-      let otpSent = true;
       try {
-        const res = await sendEmailOtp(email, mode === "register" ? "register" : "login");
-        expiresInSeconds = res.expiresInSeconds;
+        const { expiresInSeconds } = await sendEmailOtp(email, mode === "register" ? "register" : "login");
+        return NextResponse.json({
+          success: true,
+          message: `A 6-digit verification code has been sent to ${email}. Check your inbox (and spam folder).`,
+          data: { email, account_type, expires_in: expiresInSeconds },
+        });
       } catch (smtpErr) {
-        otpSent = false;
-        console.warn("Send OTP email failed:", smtpErr);
+        console.error("Send OTP email failed:", smtpErr);
+        const msg = smtpErr instanceof Error ? smtpErr.message : "Could not send verification email.";
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "OTP_SEND_FAILED",
+              message: `Could not send the verification code email (${msg}). Please check SMTP settings and try again.`,
+            },
+          },
+          { status: 502 },
+        );
       }
-      return NextResponse.json({
-        success: true,
-        message: otpSent
-          ? `A 6-digit verification code has been sent to ${email}. Check your inbox (and spam folder).`
-          : `Enter the 6-digit verification code to continue.`,
-        data: { email, account_type, expires_in: expiresInSeconds },
-      });
     }
 
     const { data: existingPrimaryAuthId } = await admin.rpc("get_auth_user_id_by_email", { p_email: email });

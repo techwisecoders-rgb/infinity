@@ -54,10 +54,27 @@ export async function GET(request: Request) {
   const admin = createAdminClient();
 
   if (fetchAll) {
-    let { data: networks, error } = await admin
-      .from("networks")
-      .select("*")
-      .order("created_at", { ascending: false });
+    // Run every independent read in parallel so GET /api/networks?all=true finishes in a single round-trip
+    const [
+      initialNetworksRes,
+      allProfilesRes,
+      workerProfsRes,
+      bizProfsRes,
+      allSupportRes,
+      allFollowRes,
+      allTargetSupRes,
+    ] = await Promise.all([
+      admin.from("networks").select("*").order("created_at", { ascending: false }),
+      admin.from("profiles").select("id, username, display_name, account_type, avatar_url, bio"),
+      admin.from("worker_profiles").select("user_id, profile_image, profession, sections").then((r) => r, () => ({ data: null })),
+      admin.from("business_profiles").select("user_id, tagline, description, about").then((r) => r, () => ({ data: null })),
+      admin.from("network_supporters").select("network_id, user_id").then((r) => r, () => ({ data: null })),
+      admin.from("follows").select("follower_id, following_id").then((r) => r, () => ({ data: null })),
+      admin.from("target_supporters").select("target_key, user_id").then((r) => r, () => ({ data: null })),
+    ]);
+
+    let networks = initialNetworksRes.data;
+    let error = initialNetworksRes.error;
 
     if (isMissingSchemaError(error) && (await ensureNetworksSchema())) {
       ({ data: networks, error } = await admin
@@ -77,133 +94,102 @@ export async function GET(request: Request) {
     const handleAvatarMap = new Map<string, string>();
     const ownerBioMap = new Map<string, string>();
     const ownerAccountTypeMap = new Map<string, string>();
+    const ownerMetaMap = new Map<string, { displayName: string; username: string }>();
     const cleanBioText = (val: unknown): string => {
       const s = String(val ?? "").replace(/\s+/g, " ").trim();
       if (!s) return "";
       if (/^Official channel for\s+/i.test(s)) return "";
       return s;
     };
-    // Ensure every existing profile has a corresponding channel/network
-    try {
-      const { data: allProfiles } = await admin
-        .from("profiles")
-        .select("id, username, display_name, account_type, avatar_url, bio");
-      if (Array.isArray(allProfiles)) {
-        for (const p of allProfiles as Array<{ id?: string; username?: string | null; account_type?: string | null; avatar_url?: string | null; bio?: string | null }>) {
-          if (p?.id) {
-            const uid = String(p.id);
-            const at = String(p.account_type || "").trim().toLowerCase();
-            if (at) ownerAccountTypeMap.set(uid, at);
-            const pb = cleanBioText(p.bio);
-            if (pb) ownerBioMap.set(uid, pb);
-            if (isRealImageUrl(p?.avatar_url)) {
-              ownerAvatarMap.set(uid, String(p.avatar_url));
-              const h = normalizeNetworkUsername(p?.username);
-              if (h) handleAvatarMap.set(h, String(p.avatar_url));
-            }
-          }
-        }
-      }
-      try {
-        const { data: workerProfs } = await admin
-          .from("worker_profiles")
-          .select("user_id, profile_image, profession, sections");
-        if (Array.isArray(workerProfs)) {
-          for (const wp of workerProfs as Array<{ user_id?: string; profile_image?: string | null; profession?: string | null; sections?: any }>) {
-            const uid = wp?.user_id ? String(wp.user_id) : "";
-            if (!uid) continue;
-            if (isRealImageUrl(wp?.profile_image) && !ownerAvatarMap.has(uid)) {
-              ownerAvatarMap.set(uid, String(wp.profile_image));
-            }
-            if (!ownerBioMap.has(uid)) {
-              const secAbout = typeof wp?.sections?.about?.text === "string" ? wp.sections.about.text : (typeof wp?.sections?.about === "string" ? wp.sections.about : "");
-              const wb = cleanBioText(secAbout || wp?.profession);
-              if (wb) ownerBioMap.set(uid, wb);
-            }
-          }
-        }
-      } catch {}
-      try {
-        const { data: bizProfs } = await admin
-          .from("business_profiles")
-          .select("user_id, tagline, description, about");
-        if (Array.isArray(bizProfs)) {
-          for (const bp of bizProfs as Array<{ user_id?: string; tagline?: string | null; description?: string | null; about?: string | null }>) {
-            const uid = bp?.user_id ? String(bp.user_id) : "";
-            if (!uid || ownerBioMap.has(uid)) continue;
-            const bb = cleanBioText(bp?.tagline || bp?.description || bp?.about);
-            if (bb) ownerBioMap.set(uid, bb);
-          }
-        }
-      } catch {
-        try {
-          const { data: bizFallback } = await admin
-            .from("business_profiles")
-            .select("user_id, tagline");
-          if (Array.isArray(bizFallback)) {
-            for (const bp of bizFallback as Array<{ user_id?: string; tagline?: string | null }>) {
-              const uid = bp?.user_id ? String(bp.user_id) : "";
-              if (!uid || ownerBioMap.has(uid)) continue;
-              const bb = cleanBioText(bp?.tagline);
-              if (bb) ownerBioMap.set(uid, bb);
-            }
-          }
-        } catch {}
-      }
-      if (Array.isArray(allProfiles) && allProfiles.length > 0) {
-        const existingUsernames = new Set(
-          (networks ?? []).map((n: any) => normalizeNetworkUsername(n.username)).filter(Boolean)
-        );
-        const existingOwnerIds = new Set(
-          (networks ?? []).map((n: any) => String(n.owner_id || "")).filter(Boolean)
-        );
-        const missing = allProfiles.filter((p: any) => {
-          const acctType = normalizeAccountType(p.account_type) || "personal";
-          if (acctType === "company") return false;
-          const handle = normalizeNetworkUsername(p.username || p.display_name);
-          if (!p?.id || !handle) return false;
-          return !existingUsernames.has(handle) && !existingOwnerIds.has(String(p.id));
+
+    const allProfiles = Array.isArray(allProfilesRes.data) ? allProfilesRes.data : [];
+    for (const p of allProfiles as Array<{ id?: string; username?: string | null; display_name?: string | null; account_type?: string | null; avatar_url?: string | null; bio?: string | null }>) {
+      if (p?.id) {
+        const uid = String(p.id);
+        ownerMetaMap.set(uid, {
+          displayName: String(p.display_name || "").trim().toLowerCase(),
+          username: String(p.username || "").replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase(),
         });
-        if (missing.length > 0) {
-          for (const p of missing) {
-            const created = await ensureUserNetwork(admin, p);
-            if (created) {
-              const ch = normalizeNetworkUsername(created.username);
-              if (ch) existingUsernames.add(ch);
-              if (p.id) existingOwnerIds.add(String(p.id));
-              networks = [created, ...(networks ?? [])];
-            }
-          }
+        const at = String(p.account_type || "").trim().toLowerCase();
+        if (at) ownerAccountTypeMap.set(uid, at);
+        const pb = cleanBioText(p.bio);
+        if (pb) ownerBioMap.set(uid, pb);
+        if (isRealImageUrl(p?.avatar_url)) {
+          ownerAvatarMap.set(uid, String(p.avatar_url));
+          const h = normalizeNetworkUsername(p?.username);
+          if (h) handleAvatarMap.set(h, String(p.avatar_url));
         }
       }
-    } catch {}
+    }
+
+    const workerProfs = Array.isArray((workerProfsRes as any)?.data) ? (workerProfsRes as any).data : [];
+    for (const wp of workerProfs as Array<{ user_id?: string; profile_image?: string | null; profession?: string | null; sections?: any }>) {
+      const uid = wp?.user_id ? String(wp.user_id) : "";
+      if (!uid) continue;
+      if (isRealImageUrl(wp?.profile_image) && !ownerAvatarMap.has(uid)) {
+        ownerAvatarMap.set(uid, String(wp.profile_image));
+      }
+      if (!ownerBioMap.has(uid)) {
+        const secAbout = typeof wp?.sections?.about?.text === "string" ? wp.sections.about.text : (typeof wp?.sections?.about === "string" ? wp.sections.about : "");
+        const wb = cleanBioText(secAbout || wp?.profession);
+        if (wb) ownerBioMap.set(uid, wb);
+      }
+    }
+
+    const bizProfs = Array.isArray((bizProfsRes as any)?.data) ? (bizProfsRes as any).data : [];
+    for (const bp of bizProfs as Array<{ user_id?: string; tagline?: string | null; description?: string | null; about?: string | null }>) {
+      const uid = bp?.user_id ? String(bp.user_id) : "";
+      if (!uid || ownerBioMap.has(uid)) continue;
+      const bb = cleanBioText(bp?.tagline || bp?.description || bp?.about);
+      if (bb) ownerBioMap.set(uid, bb);
+    }
+
+    // Never block GET /api/networks on sequential DB inserts for missing profiles:
+    // include them immediately in the response and backfill them in parallel in the background.
+    if (allProfiles.length > 0) {
+      const existingUsernames = new Set(
+        (networks ?? []).map((n: any) => normalizeNetworkUsername(n.username)).filter(Boolean)
+      );
+      const existingOwnerIds = new Set(
+        (networks ?? []).map((n: any) => String(n.owner_id || "")).filter(Boolean)
+      );
+      const missing = allProfiles.filter((p: any) => {
+        const acctType = normalizeAccountType(p.account_type) || "personal";
+        if (acctType === "company") return false;
+        const handle = normalizeNetworkUsername(p.username || p.display_name);
+        if (!p?.id || !handle) return false;
+        return !existingUsernames.has(handle) && !existingOwnerIds.has(String(p.id));
+      });
+      if (missing.length > 0) {
+        const synthetic = missing.map((p: any) => {
+          const handle = normalizeNetworkUsername(p.username || p.display_name);
+          const acctType = normalizeAccountType(p.account_type) || "personal";
+          const displayName = String(p.display_name || p.username || "Network").trim();
+          return {
+            id: `pending-${p.id}`,
+            owner_id: p.id,
+            account_type: acctType,
+            name: displayName,
+            username: handle,
+            description: ownerBioMap.get(String(p.id)) || "",
+            category: "General",
+            image_url: isRealImageUrl(p.avatar_url) ? p.avatar_url : null,
+            supporters_count: 0,
+            created_at: new Date().toISOString(),
+          };
+        });
+        networks = [...synthetic, ...(networks ?? [])];
+        void Promise.allSettled(missing.map((p: any) => ensureUserNetwork(admin, p)));
+      }
+    }
 
     const viewerIdParam = String(url.searchParams.get("viewer_id") ?? "").trim();
     const isValidViewerUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(viewerIdParam);
     const effectiveViewerId = isValidViewerUuid ? viewerIdParam : (user && !authError ? user.id : "");
 
-    const ownerMetaMap = new Map<string, { displayName: string; username: string }>();
-    try {
-      const { data: profMeta } = await admin
-        .from("profiles")
-        .select("id, username, display_name");
-      if (Array.isArray(profMeta)) {
-        for (const p of profMeta as Array<{ id?: string; username?: string | null; display_name?: string | null }>) {
-          if (p?.id) {
-            ownerMetaMap.set(String(p.id), {
-              displayName: String(p.display_name || "").trim().toLowerCase(),
-              username: String(p.username || "").replace(/^(?:♾️|♾|∞|@)+/u, "").trim().toLowerCase(),
-            });
-          }
-        }
-      }
-    } catch {}
-
-    const [{ data: allSupportRows }, { data: allFollowRows }, { data: allTargetSupRows }] = await Promise.all([
-      admin.from("network_supporters").select("network_id, user_id"),
-      admin.from("follows").select("follower_id, following_id"),
-      admin.from("target_supporters").select("target_key, user_id"),
-    ]);
+    const allSupportRows = (allSupportRes as any)?.data;
+    const allFollowRows = (allFollowRes as any)?.data;
+    const allTargetSupRows = (allTargetSupRes as any)?.data;
 
     const netSupUsersMap = new Map<string, Set<string>>();
     if (Array.isArray(allSupportRows)) {
@@ -262,7 +248,7 @@ export async function GET(request: Request) {
       const authoritativeType = ownerAccountTypeMap.get(ownerId) || "";
       const storedType = String(n.account_type || "").trim().toLowerCase();
       const netAcctType = (authoritativeType || storedType || "personal").trim().toLowerCase();
-      if (authoritativeType && storedType !== authoritativeType && n.id) {
+      if (authoritativeType && storedType !== authoritativeType && n.id && !String(n.id).startsWith("pending-")) {
         void admin.from("networks").update({ account_type: authoritativeType }).eq("id", n.id);
       }
       const isCompanySeed = netAcctType === "company";
@@ -380,10 +366,11 @@ export async function GET(request: Request) {
     if (ownerIds.length > 0) {
       const avatarByOwner = new Map<string, string>();
       const avatarByHandle = new Map<string, string>();
-      const { data: profRows } = await admin
-        .from("profiles")
-        .select("id, username, avatar_url")
-        .in("id", ownerIds);
+      const [profRowsRes, wpRowsRes] = await Promise.all([
+        admin.from("profiles").select("id, username, avatar_url").in("id", ownerIds).then((r) => r, () => ({ data: null })),
+        admin.from("worker_profiles").select("user_id, profile_image").in("user_id", ownerIds).then((r) => r, () => ({ data: null })),
+      ]);
+      const profRows = (profRowsRes as any)?.data;
       if (Array.isArray(profRows)) {
         for (const p of profRows as Array<{ id?: string; username?: string | null; avatar_url?: string | null }>) {
           if (p?.id && isRealImageUrl(p?.avatar_url)) {
@@ -393,19 +380,14 @@ export async function GET(request: Request) {
           }
         }
       }
-      try {
-        const { data: wpRows } = await admin
-          .from("worker_profiles")
-          .select("user_id, profile_image")
-          .in("user_id", ownerIds);
-        if (Array.isArray(wpRows)) {
-          for (const wp of wpRows as Array<{ user_id?: string; profile_image?: string | null }>) {
-            if (wp?.user_id && isRealImageUrl(wp?.profile_image) && !avatarByOwner.has(String(wp.user_id))) {
-              avatarByOwner.set(String(wp.user_id), String(wp.profile_image));
-            }
+      const wpRows = (wpRowsRes as any)?.data;
+      if (Array.isArray(wpRows)) {
+        for (const wp of wpRows as Array<{ user_id?: string; profile_image?: string | null }>) {
+          if (wp?.user_id && isRealImageUrl(wp?.profile_image) && !avatarByOwner.has(String(wp.user_id))) {
+            avatarByOwner.set(String(wp.user_id), String(wp.profile_image));
           }
         }
-      } catch {}
+      }
       rows = rows.map((r: any) => ({
         ...r,
         image_url: avatarByOwner.get(String(r.owner_id)) || avatarByHandle.get(normalizeNetworkUsername(r.username)) || (isRealImageUrl(r.image_url) ? r.image_url : null),

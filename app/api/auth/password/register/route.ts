@@ -86,28 +86,28 @@ export async function POST(request: Request) {
     }
 
     if (isSmtpConfigured()) {
-      let expiresInSeconds = 600;
-      let otpSent = true;
       try {
-        const res = await sendEmailOtp(email, "register");
-        expiresInSeconds = res.expiresInSeconds;
+        const { expiresInSeconds } = await sendEmailOtp(email, "register");
+        return NextResponse.json({
+          success: true,
+          requiresOtp: true,
+          message: `A 6-digit verification code has been sent to ${email}. Enter it below to complete registration.`,
+          data: {
+            email,
+            username,
+            account_type,
+            expires_in: expiresInSeconds,
+          },
+        });
       } catch (smtpErr) {
-        otpSent = false;
-        console.warn("Registration OTP email send failed:", smtpErr);
+        console.error("Registration OTP email send failed:", smtpErr);
+        const msg = smtpErr instanceof Error ? smtpErr.message : "Could not send verification email.";
+        return apiError(
+          `Could not send the verification code email (${msg}). Please check SMTP settings and try again.`,
+          502,
+          "OTP_SEND_FAILED",
+        );
       }
-      return NextResponse.json({
-        success: true,
-        requiresOtp: true,
-        message: otpSent
-          ? `A 6-digit verification code has been sent to ${email}. Enter it below to complete registration.`
-          : `Enter the 6-digit verification code below to complete registration.`,
-        data: {
-          email,
-          username,
-          account_type,
-          expires_in: expiresInSeconds,
-        },
-      });
     }
 
     // If the real email already exists in auth.users for another account type, avoid mutating its metadata.
@@ -139,7 +139,11 @@ export async function POST(request: Request) {
           "AUTH_DATABASE_TRIGGER_ERROR",
         );
       }
-      console.warn("Proceeding to OTP entry despite Supabase OTP send failure:", error.message);
+      return apiError(
+        error.message || "Could not send the verification code email. Please check Supabase email settings and try again.",
+        502,
+        "OTP_SEND_FAILED",
+      );
     }
 
     return NextResponse.json({

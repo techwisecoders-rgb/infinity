@@ -6451,15 +6451,13 @@
             const hubFeed = document.getElementById('productHubFeed');
             if (!hubFeed) return;
             if (!window.__infinityPendingFeeds) window.__infinityPendingFeeds = new Set();
-            window.__infinityPendingFeeds.add('productHubFeed');
-            if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
             try {
                 const socialFeed = document.getElementById('socialFeed');
                 const localCards = socialFeed
                     ? Array.from(socialFeed.querySelectorAll('.social-post-card.product-post-card:not(.service-post-card)'))
                     : [];
 
-                // Fast path: use cached/allHomeLoaded posts immediately
+                // Fast path: use cached/allHomeLoaded posts immediately with zero shimmer delay
                 const cachedHome = (window.__infinityCache && window.__infinityCache.allHomeLoaded && Array.isArray(window.__infinityCache.productPosts))
                     ? window.__infinityCache.productPosts.filter(post => {
                         const typeTokens = [
@@ -6478,6 +6476,9 @@
                 } else if (localCards.length > 0 && typeof buildDbPostCard === 'function') {
                     renderHubCardsList(hubFeed, [], localCards);
                     filterProductItems();
+                } else {
+                    window.__infinityPendingFeeds.add('productHubFeed');
+                    if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
                 }
 
                 try {
@@ -7048,8 +7049,6 @@
             const hubFeed = document.getElementById('serviceHubFeed');
             if (!hubFeed) return;
             if (!window.__infinityPendingFeeds) window.__infinityPendingFeeds = new Set();
-            window.__infinityPendingFeeds.add('serviceHubFeed');
-            if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
             try {
                 const socialFeed = document.getElementById('socialFeed');
                 const localCards = socialFeed ? Array.from(socialFeed.querySelectorAll('.social-post-card.service-post-card')) : [];
@@ -7066,6 +7065,9 @@
                 } else if (localCards.length > 0 && typeof buildDbPostCard === 'function') {
                     renderHubCardsList(hubFeed, [], localCards);
                     filterServiceItems();
+                } else {
+                    window.__infinityPendingFeeds.add('serviceHubFeed');
+                    if (typeof window.checkActiveFeedShimmer === 'function') window.checkActiveFeedShimmer();
                 }
 
                 try {
@@ -13121,49 +13123,33 @@
             }
         });
 
-        window.openJoinNetworkPage = async function () {
-            const overlay = document.getElementById('joinNetworkOverlay');
-            const listEl = document.getElementById('jnChatList');
-            if (!overlay || !listEl) return;
-
-            const footer = document.querySelector('.fixed-footer');
-            if (footer) footer.style.display = 'flex';
-            overlay.style.display = 'block';
-            overlay.scrollTop = 0;
-
-            const _jnCntInit = document.getElementById('jnTotalAccountsCount');
-            if (_jnCntInit) _jnCntInit.textContent = '...';
-            listEl.innerHTML = '<div class="jn-empty-state">Loading networks...</div>';
-            joinNetworkSearchQuery = '';
-            joinNetworkFilterType = 'all';
-            const _jnSearchEl = document.getElementById('joinNetworkSearchInput');
-            if (_jnSearchEl) _jnSearchEl.value = '';
-            const _jnDd = document.getElementById('joinNetworkFilterDropdown');
-            if (_jnDd) {
-                _jnDd.style.display = 'none';
-                _jnDd.querySelectorAll('.header-filter-option').forEach(opt => opt.classList.toggle('active', opt.dataset.jnFilter === 'all'));
+        function readAllNetworksCache() {
+            if (Array.isArray(window.__allNetworksCache) && window.__allNetworksCache.length > 0) {
+                return window.__allNetworksCache;
             }
-
-            const activeIdentity = getActiveAccountIdentity();
-            let networks = [];
             try {
-                const joinUrl = '/api/networks?all=true' + (activeIdentity?.id ? ('&viewer_id=' + encodeURIComponent(activeIdentity.id)) : '');
-                const res = await fetch(joinUrl, {
-                    credentials: 'include',
-                    cache: 'no-store'
-                });
-                if (res.ok) {
-                    const json = await res.json();
-                    if (json && json.success && Array.isArray(json.data)) {
-                        networks = json.data;
+                const raw = localStorage.getItem('allNetworksCache_v1');
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        window.__allNetworksCache = parsed;
+                        return parsed;
                     }
                 }
             } catch {}
+            return [];
+        }
 
-            if (networks.length === 0) {
-                const cached = getCachedNetworks();
-                if (cached.length > 0) networks = cached;
-            }
+        function writeAllNetworksCache(list) {
+            if (!Array.isArray(list)) return;
+            window.__allNetworksCache = list;
+            try {
+                localStorage.setItem('allNetworksCache_v1', JSON.stringify(list));
+            } catch {}
+        }
+
+        function renderJoinNetworkListItems(listEl, rawNetworks, activeIdentity) {
+            let networks = Array.isArray(rawNetworks) ? rawNetworks : [];
             if (activeIdentity) {
                 networks = networks.filter(n => {
                     if (!n) return false;
@@ -13195,7 +13181,7 @@
                 return;
             }
 
-            listEl.replaceChildren();
+            const frag = document.createDocumentFragment();
             networks.forEach(network => {
                 const item = document.createElement('div');
                 item.className = 'jn-chat-item';
@@ -13243,8 +13229,6 @@
 
                 const cleanedDescName = String(network.description || '').replace(/^Official channel for\s+/i, '').trim();
                 const accountName = String(network.name || cleanedDescName || network.username || 'Network').trim();
-                const rawHandle = String(network.username || '').trim();
-                const displayHandle = rawHandle ? (rawHandle.startsWith('∞') ? rawHandle : '∞' + rawHandle.replace(/^(?:♾️|♾|∞|@)+/u, '')) : '';
 
                 const nameDiv = document.createElement('div');
                 nameDiv.className = 'jn-chat-name';
@@ -13273,8 +13257,64 @@
 
                 item.appendChild(avatar);
                 item.appendChild(info);
-                listEl.appendChild(item);
+                frag.appendChild(item);
             });
+            listEl.replaceChildren(frag);
+            if (typeof window.applyJoinNetworkFilters === 'function') {
+                window.applyJoinNetworkFilters();
+            }
+        }
+
+        window.openJoinNetworkPage = async function () {
+            const overlay = document.getElementById('joinNetworkOverlay');
+            const listEl = document.getElementById('jnChatList');
+            if (!overlay || !listEl) return;
+
+            const footer = document.querySelector('.fixed-footer');
+            if (footer) footer.style.display = 'flex';
+            overlay.style.display = 'block';
+            overlay.scrollTop = 0;
+
+            joinNetworkSearchQuery = '';
+            joinNetworkFilterType = 'all';
+            const _jnSearchEl = document.getElementById('joinNetworkSearchInput');
+            if (_jnSearchEl) _jnSearchEl.value = '';
+            const _jnDd = document.getElementById('joinNetworkFilterDropdown');
+            if (_jnDd) {
+                _jnDd.style.display = 'none';
+                _jnDd.querySelectorAll('.header-filter-option').forEach(opt => opt.classList.toggle('active', opt.dataset.jnFilter === 'all'));
+            }
+
+            const activeIdentity = getActiveAccountIdentity();
+            const cachedAll = readAllNetworksCache();
+            if (cachedAll.length > 0) {
+                renderJoinNetworkListItems(listEl, cachedAll, activeIdentity);
+            } else {
+                const _jnCntInit = document.getElementById('jnTotalAccountsCount');
+                if (_jnCntInit) _jnCntInit.textContent = '...';
+                listEl.innerHTML = '<div class="jn-empty-state">Loading networks...</div>';
+            }
+
+            try {
+                const joinUrl = '/api/networks?all=true' + (activeIdentity?.id ? ('&viewer_id=' + encodeURIComponent(activeIdentity.id)) : '');
+                const res = await fetch(joinUrl, {
+                    credentials: 'include',
+                    cache: 'no-store'
+                });
+                if (res.ok) {
+                    const json = await res.json();
+                    if (json && json.success && Array.isArray(json.data)) {
+                        writeAllNetworksCache(json.data);
+                        renderJoinNetworkListItems(listEl, json.data, activeIdentity);
+                        return;
+                    }
+                }
+            } catch {}
+
+            if (cachedAll.length === 0) {
+                const fallback = getCachedNetworks();
+                renderJoinNetworkListItems(listEl, fallback, activeIdentity);
+            }
         };
 
         window.__pendingOwnAccountEntity = null;
@@ -14135,8 +14175,7 @@
         };
 
         window.onIndividualSearchInput = function (val) {
-            if (indSearchTimer) clearTimeout(indSearchTimer);
-            indSearchTimer = loadIndividualUsersAndChats(val);
+            loadIndividualUsersAndChats(val);
         };
 
         window.openIndividualChat = async function (peer) {
@@ -16358,9 +16397,7 @@
             searchInp.focus();
             searchInp.oninput = () => {
                 clearTimeout(spTagPickerDebounce);
-                spTagPickerDebounce = setTimeout(() => {
-                    renderStudentTagPickerResults(resultsEl, searchInp.value.trim(), targetInp, groupKey);
-                }, 180);
+                renderStudentTagPickerResults(resultsEl, searchInp.value.trim(), targetInp, groupKey);
             };
         }
         renderStudentTagPickerResults(resultsEl, searchInp ? searchInp.value.trim() : '', targetInp, groupKey);
