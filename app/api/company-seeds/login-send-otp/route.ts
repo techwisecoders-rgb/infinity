@@ -82,8 +82,9 @@ export async function POST(request: Request) {
       expiresInSeconds = res.expiresInSeconds;
     } catch (smtpErr) {
       console.error("[company-seeds/login-send-otp] SMTP send failed:", smtpErr);
+      const msg = smtpErr instanceof Error ? smtpErr.message : "Could not send verification email.";
       return NextResponse.json(
-        { success: false, error: { code: "OTP_SEND_FAILED", message: "Could not send the 6-digit OTP email. Please try again." } },
+        { success: false, error: { code: "OTP_SEND_FAILED", message: `Could not send the 6-digit OTP email (${msg}). Please try again.` } },
         { status: 502 },
       );
     }

@@ -5,11 +5,38 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ensureOtpCodesSchema } from "@/lib/supabase/ensure-otp-schema";
 import { withTimeout } from "@/lib/supabase/bounded";
 
+const SMTP_TIMEOUT_MS = 15000;
+
+function cleanEnv(value: string | undefined): string {
+  const trimmed = (value || "").trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function extractEmailAddress(value: string): string | null {
+  const angleMatch = value.match(/<([^<>\s]+@[^<>\s]+)>/);
+  if (angleMatch?.[1]) return angleMatch[1].trim();
+  const bareMatch = value.match(/([^\s<>"]+@[^\s<>"]+)/);
+  if (bareMatch?.[1]) return bareMatch[1].trim();
+  return null;
+}
+
+function normalizeSmtpBody(content: string): string {
+  // RFC 5321 requires CRLF line endings and dot-stuffing for lines starting with ".".
+  return content.replace(/\r?\n/g, "\r\n").replace(/^\./gm, "..");
+}
+
 export function isSmtpConfigured(): boolean {
   return Boolean(
-    process.env.SMTP_HOST?.trim() &&
-    process.env.SMTP_USER?.trim() &&
-    process.env.SMTP_PASS?.trim()
+    cleanEnv(process.env.SMTP_HOST) &&
+    cleanEnv(process.env.SMTP_USER) &&
+    cleanEnv(process.env.SMTP_PASS)
   );
 }
 
@@ -107,25 +134,39 @@ function createLineReader(socket: net.Socket | tls.TLSSocket) {
   return { readResponse, detach };
 }
 
-async function sendSmtpMail(params: {
+function parseEhloAuthMethods(ehloResponse: string): Set<string> {
+  const methods = new Set<string>();
+  for (const line of ehloResponse.split(/\r?\n/)) {
+    const match = line.match(/^\d{3}[ -]AUTH(?:=| )(.+)$/i);
+    if (!match?.[1]) continue;
+    for (const token of match[1].trim().split(/\s+/)) {
+      if (token) methods.add(token.toUpperCase());
+    }
+  }
+  return methods;
+}
+
+export async function sendSmtpMail(params: {
   host: string;
   port: number;
   user: string;
   pass: string;
   from: string;
+  envelopeFrom?: string;
   to: string;
   subject: string;
+  text: string;
   html: string;
 }): Promise<void> {
-  const { host, port, user, pass, from, to, subject, html } = params;
-
-  const rejectUnauthorized = process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== "false";
+  const { host, port, user, pass, from, to, subject, text, html } = params;
+  const envelopeFrom = (params.envelopeFrom || extractEmailAddress(from) || user).trim();
+  const rejectUnauthorized = cleanEnv(process.env.SMTP_TLS_REJECT_UNAUTHORIZED).toLowerCase() !== "false";
 
   let socket: net.Socket | tls.TLSSocket = port === 465
     ? tls.connect({ host, port, servername: host, rejectUnauthorized })
     : net.connect({ host, port });
 
-  socket.setTimeout(8000);
+  socket.setTimeout(SMTP_TIMEOUT_MS);
   let reader: ReturnType<typeof createLineReader> | null = null;
 
   // Hard deadline for the whole SMTP transaction. The socket timeout above is
@@ -135,18 +176,36 @@ async function sendSmtpMail(params: {
     try {
       socket.destroy(new Error("SMTP send timed out"));
     } catch {}
-  }, 8000);
+  }, SMTP_TIMEOUT_MS);
 
   try {
     await new Promise<void>((resolve, reject) => {
+      const onReady = () => {
+        socket.removeListener("error", onError);
+        socket.removeListener("timeout", onTimeout);
+        resolve();
+      };
+      const onError = (err: Error) => {
+        socket.removeListener("connect", onReady);
+        socket.removeListener("secureConnect", onReady);
+        socket.removeListener("timeout", onTimeout);
+        reject(err);
+      };
+      const onTimeout = () => {
+        socket.removeListener("connect", onReady);
+        socket.removeListener("secureConnect", onReady);
+        socket.removeListener("error", onError);
+        reject(new Error("SMTP connection timed out"));
+      };
+
       if (port === 465) {
         // Implicit TLS: "secureConnect" is the reliable ready event.
-        (socket as tls.TLSSocket).once("secureConnect", () => resolve());
+        (socket as tls.TLSSocket).once("secureConnect", onReady);
       } else {
-        socket.once("connect", () => resolve());
+        socket.once("connect", onReady);
       }
-      socket.once("error", reject);
-      socket.once("timeout", () => reject(new Error("SMTP connection timed out")));
+      socket.once("error", onError);
+      socket.once("timeout", onTimeout);
     });
 
     reader = createLineReader(socket);
@@ -157,34 +216,58 @@ async function sendSmtpMail(params: {
       return reader!.readResponse(expectedPrefix);
     };
 
-    const ehloDomain = (user.includes("@") ? user.split("@")[1] : "") || "companyinfinity.com";
-    await sendCmd(`EHLO ${ehloDomain}`, "2");
+    const ehloDomain = (envelopeFrom.includes("@") ? envelopeFrom.split("@")[1] : "") || "companyinfinity.com";
+    let ehloResponse = await sendCmd(`EHLO ${ehloDomain}`, "2");
 
-    if (port !== 465) {
+    if (port !== 465 && (port === 587 || /\bSTARTTLS\b/i.test(ehloResponse))) {
       await sendCmd("STARTTLS", "2");
       reader.detach();
       socket = tls.connect({ socket, servername: host, rejectUnauthorized });
-      socket.setTimeout(8000);
+      socket.setTimeout(SMTP_TIMEOUT_MS);
       await new Promise<void>((resolve, reject) => {
-        socket.once("secureConnect", () => resolve());
-        socket.once("error", reject);
-        socket.once("timeout", () => reject(new Error("SMTP TLS handshake timed out")));
+        const onReady = () => {
+          socket.removeListener("error", onError);
+          socket.removeListener("timeout", onTimeout);
+          resolve();
+        };
+        const onError = (err: Error) => {
+          socket.removeListener("secureConnect", onReady);
+          socket.removeListener("timeout", onTimeout);
+          reject(err);
+        };
+        const onTimeout = () => {
+          socket.removeListener("secureConnect", onReady);
+          socket.removeListener("error", onError);
+          reject(new Error("SMTP TLS handshake timed out"));
+        };
+        socket.once("secureConnect", onReady);
+        socket.once("error", onError);
+        socket.once("timeout", onTimeout);
       });
       reader = createLineReader(socket);
-      await sendCmd(`EHLO ${ehloDomain}`, "2");
+      ehloResponse = await sendCmd(`EHLO ${ehloDomain}`, "2");
     }
 
-    await sendCmd("AUTH LOGIN", "3");
-    await sendCmd(Buffer.from(user, "utf8").toString("base64"), "3");
-    await sendCmd(Buffer.from(pass, "utf8").toString("base64"), "2");
+    const authMethods = parseEhloAuthMethods(ehloResponse);
+    if (authMethods.size > 0 && !authMethods.has("LOGIN") && authMethods.has("PLAIN")) {
+      const plainToken = Buffer.from(`\0${user}\0${pass}`, "utf8").toString("base64");
+      await sendCmd(`AUTH PLAIN ${plainToken}`, "2");
+    } else {
+      await sendCmd("AUTH LOGIN", "3");
+      await sendCmd(Buffer.from(user, "utf8").toString("base64"), "3");
+      await sendCmd(Buffer.from(pass, "utf8").toString("base64"), "2");
+    }
 
-    await sendCmd(`MAIL FROM:<${user}>`, "2");
+    await sendCmd(`MAIL FROM:<${envelopeFrom}>`, "2");
     await sendCmd(`RCPT TO:<${to}>`, "2");
     await sendCmd("DATA", "3");
 
     const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, "utf8").toString("base64")}?=`;
-    const messageIdDomain = (user.includes("@") ? user.split("@")[1] : "") || "companyinfinity.com";
+    const messageIdDomain = (envelopeFrom.includes("@") ? envelopeFrom.split("@")[1] : "") || "companyinfinity.com";
     const messageId = `<${crypto.randomUUID()}@${messageIdDomain}>`;
+    const boundary = `----=_InfinityOtp_${crypto.randomBytes(12).toString("hex")}`;
+    const safeText = normalizeSmtpBody(text);
+    const safeHtml = normalizeSmtpBody(html);
     const message = [
       `From: ${from}`,
       `To: <${to}>`,
@@ -192,15 +275,30 @@ async function sendSmtpMail(params: {
       `Date: ${new Date().toUTCString()}`,
       `Message-ID: ${messageId}`,
       "MIME-Version: 1.0",
-      "Content-Type: text/html; charset=UTF-8",
+      "Auto-Submitted: auto-generated",
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
       "",
-      html,
+      `--${boundary}`,
+      "Content-Type: text/plain; charset=UTF-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      safeText,
+      "",
+      `--${boundary}`,
+      "Content-Type: text/html; charset=UTF-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      safeHtml,
+      "",
+      `--${boundary}--`,
       ".",
     ].join("\r\n");
 
     await sendCmd(message, "2");
     try {
-      socket.write("QUIT\r\n");
+      await sendCmd("QUIT", "2");
+    } catch {}
+    try {
       socket.end();
     } catch {}
   } finally {
@@ -216,7 +314,7 @@ export async function sendEmailOtp(email: string, purpose: "register" | "login")
   // Self-healing DDL only — never let a slow DB stall the OTP request.
   await withTimeout(ensureOtpCodesSchema(), 3000, false);
   const normalizedEmail = email.trim().toLowerCase();
-  const expiryMinutes = Math.max(1, Number(process.env.OTP_EXPIRY_MINUTES || 10));
+  const expiryMinutes = Math.max(1, Number(cleanEnv(process.env.OTP_EXPIRY_MINUTES)) || 10);
   const expiresInSeconds = expiryMinutes * 60;
   const otp = generateSixDigitOtp();
   const codeHash = hashOtpCode(normalizedEmail, otp);
@@ -243,24 +341,45 @@ export async function sendEmailOtp(email: string, purpose: "register" | "login")
     throw new Error(`Could not store verification code: ${insertError.message}`);
   }
 
-  const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.SMTP_USER!.trim();
-  const pass = process.env.SMTP_PASS!.trim();
-  const fromName = (process.env.SMTP_FROM || "INFINITY").trim();
-  const fromAddress = fromName.includes("@") ? fromName : `${fromName} <${user}>`;
+  const host = cleanEnv(process.env.SMTP_HOST);
+  const port = Number(cleanEnv(process.env.SMTP_PORT)) || 587;
+  const user = cleanEnv(process.env.SMTP_USER);
+  const rawPass = cleanEnv(process.env.SMTP_PASS);
+  // Google displays Gmail App Passwords in groups of 4 separated by spaces.
+  const pass = host.toLowerCase().includes("gmail.com") ? rawPass.replace(/\s+/g, "") : rawPass;
+  const configuredFrom = cleanEnv(process.env.SMTP_FROM) || "INFINITY";
+  const fromEmail = extractEmailAddress(configuredFrom);
+  const envelopeFrom = (user.includes("@") ? user : fromEmail) || user;
+  const fromAddress = configuredFrom.includes("<") && configuredFrom.includes(">")
+    ? configuredFrom
+    : fromEmail
+      ? `INFINITY <${fromEmail}>`
+      : `${configuredFrom} <${envelopeFrom}>`;
   const actionText = purpose === "register" ? "complete your Infinity registration" : "sign in to your Infinity account";
 
+  const plainText = [
+    "INFINITY VERIFICATION",
+    "",
+    `Your 6-digit verification code is: ${otp}`,
+    "",
+    `Enter this code to ${actionText}. This code expires in ${expiryMinutes} minutes.`,
+    "",
+    "Never share this code with anyone. If you did not request it, you can safely ignore this email.",
+  ].join("\n");
+
   await sendSmtpMail({
-    host: process.env.SMTP_HOST!.trim(),
+    host,
     port,
     user,
     pass,
     from: fromAddress,
+    envelopeFrom,
     to: normalizedEmail,
     subject: `${otp} is your Infinity 6-digit verification code`,
+    text: plainText,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background: #07101f; color: #f8fafc; border-radius: 12px; border: 1px solid rgba(57,232,244,0.25);">
-        <div style="font-size: 13px; letter-spacing: 0.14em; color: #39e8f4; font-weight: 700; margin-bottom: 12px;">♾️ INFINITY VERIFICATION</div>
+        <div style="font-size: 13px; letter-spacing: 0.14em; color: #39e8f4; font-weight: 700; margin-bottom: 12px;">&#9854;&#65039; INFINITY VERIFICATION</div>
         <h2 style="margin: 0 0 12px; font-size: 20px; color: #ffffff;">Your 6-digit verification code</h2>
         <p style="margin: 0 0 20px; font-size: 14px; color: #cbd5e1; line-height: 1.5;">
           Enter the code below to ${actionText}. This code expires in ${expiryMinutes} minutes.

@@ -67,35 +67,61 @@ export async function POST(request: Request) {
     }
 
     if (isSmtpConfigured()) {
-      let expiresInSeconds = 600;
-      let otpSent = true;
       try {
-        const res = await sendEmailOtp(email, "login");
-        expiresInSeconds = res.expiresInSeconds;
+        const { expiresInSeconds } = await sendEmailOtp(email, "login");
+        return NextResponse.json({
+          success: true,
+          requiresOtp: true,
+          message: `A 6-digit verification code has been sent to ${email}. Enter it below to reset your password.`,
+          data: { email, account_type, expires_in: expiresInSeconds },
+        });
       } catch (smtpErr) {
-        otpSent = false;
-        console.warn("Forgot password OTP email send failed:", smtpErr);
+        console.error("Forgot password OTP email send failed:", smtpErr);
+        const msg = smtpErr instanceof Error ? smtpErr.message : "Could not send verification email.";
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "OTP_SEND_FAILED",
+              message: `Could not send the verification code email (${msg}). Please check SMTP settings and try again.`,
+            },
+          },
+          { status: 502 },
+        );
       }
-      return NextResponse.json({
-        success: true,
-        requiresOtp: true,
-        message: otpSent
-          ? `A 6-digit verification code has been sent to ${email}. Enter it below to reset your password.`
-          : "Enter the 6-digit verification code below to reset your password.",
-        data: { email, account_type, expires_in: expiresInSeconds },
-      });
     }
 
     const supabase = await createClient();
     const { data: primaryAuthId } = await admin.rpc("get_auth_user_id_by_email", { p_email: email });
-    if (primaryAuthId) {
-      const { error: otpError } = await supabase.auth.signInWithOtp({
-        email,
-        options: { shouldCreateUser: false },
-      });
-      if (otpError) {
-        console.warn("Forgot password OTP send warning:", otpError.message);
-      }
+    if (!primaryAuthId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "OTP_SEND_FAILED",
+            message: "Could not send the verification code email. Configure SMTP_HOST, SMTP_USER, and SMTP_PASS on the server and try again.",
+          },
+        },
+        { status: 502 },
+      );
+    }
+
+    const { error: otpError } = await supabase.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: false },
+    });
+    if (otpError) {
+      console.error("Forgot password OTP send error:", otpError.message);
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "OTP_SEND_FAILED",
+            message: otpError.message || "Could not send the verification code email. Please check email settings and try again.",
+          },
+        },
+        { status: 502 },
+      );
     }
 
     return NextResponse.json({
